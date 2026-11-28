@@ -15,6 +15,9 @@
 -- when they land in a pickup zone or on a carrier and drop them when they land in a drop-off zone. AI fixed-wing
 -- transports start with troops on board and parachute them over their target zone, except the Anubis Hercules mod,
 -- which drops paratroopers from its own loadout (see the Hercules cargo plugin).
+--
+-- MOOSE only moves troops dropped inside a target zone, and only to the middle of it. The troop orders below follow the
+-- original CTLD script instead, for every troop group dropped: head for nearby enemies, otherwise for the objective.
 -------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 -- Assumed mass of one soldier with kit, in kg.
@@ -37,8 +40,21 @@ local FC3_LASER_CODE = 1113
 local ANUBIS_HERCULES = "Hercules"
 -- Descent rate of a paratrooper under canopy, in m/s; paratroopers reach the ground this long after jumping.
 local PARACHUTE_DESCENT_RATE = 5
--- Distance between two paratroopers on the ground, along the aircraft's track, in metres.
-local PARATROOPER_SPACING = 15
+-- Paratroopers land in squads of at most this many soldiers.
+local SQUAD_SIZE = 10
+-- Distance between two squads along the aircraft's track, and how far each may land from its spot, in metres.
+local SQUAD_SPACING = 150
+local SQUAD_SCATTER = 100
+-- Troops look for enemies this far around them when they are not in a target zone, in metres.
+local TROOP_SEARCH_DISTANCE = 4000
+-- Without an enemy to head for, troops move at most this far from where they were dropped, in metres.
+local TROOP_MOVE_DISTANCE = 2000
+-- Troops in a target zone without enemies spread out this far around its centre, in metres.
+local OBJECTIVE_RADIUS = 500
+-- Troops pick one of this many nearest enemy groups, so that squads split up.
+local TARGET_CHOICES = 3
+-- Seconds between two checks whether dropped troops need new orders.
+local TROOP_ORDER_INTERVAL = 30
 
 local SIDE_NAMES = { [1] = "red", [2] = "blue" }
 
@@ -59,6 +75,159 @@ local function setup()
     RetributionCTLD = { instances = {} }
     local instances = RetributionCTLD.instances
 
+    -- Troop orders ----------------------------------------------------------------------------------------------------------------------------------------
+
+    local function distance(a, b)
+        return math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+    end
+
+    local function random_point(centre, radius)
+        local angle = math.random() * 2 * math.pi
+        local range = math.sqrt(math.random()) * radius
+        return { x = centre.x + range * math.cos(angle), y = centre.y or 0, z = centre.z + range * math.sin(angle) }
+    end
+
+    --- The closest target zone the point is in, or nil.
+    local function target_zone_at(instance, point)
+        local closest, closest_distance = nil, nil
+        for _, name in ipairs(instance.target_zones) do
+            local zone = trigger.misc.getZone(name)
+            local range = zone and distance(zone.point, point)
+            if zone and range <= zone.radius and (not closest or range < closest_distance) then
+                closest, closest_distance = zone, range
+            end
+        end
+        return closest
+    end
+
+    --- Enemy ground groups with a unit inside the circle, nearest to the point first.
+    local function enemies_in(side, centre, radius, point)
+        local found = {}
+        local enemy_side = side == 2 and 1 or 2
+        for _, group in pairs(coalition.getGroups(enemy_side, Group.Category.GROUND) or {}) do
+            for _, unit in ipairs(group:getUnits() or {}) do
+                -- Late-activated groups, such as CTLD's own templates, are not in the battle.
+                if unit:isExist() and unit:isActive() and unit:getLife() > 0 then
+                    local position = unit:getPoint()
+                    if distance(position, centre) <= radius then
+                        table.insert(found, { unit = unit, point = position, range = distance(position, point) })
+                        break
+                    end
+                end
+            end
+        end
+        table.sort(found, function(a, b)
+            return a.range < b.range
+        end)
+        return found
+    end
+
+    --- Where troops at this point should go: { destination, target }, target being the enemy unit there, if any.
+    local function choose_objective(instance, point)
+        local zone = target_zone_at(instance, point)
+        local enemies
+        if zone then
+            enemies = enemies_in(instance.side, zone.point, zone.radius, point)
+        else
+            enemies = enemies_in(instance.side, point, TROOP_SEARCH_DISTANCE, point)
+        end
+        if #enemies > 0 then
+            local enemy = enemies[math.random(1, math.min(TARGET_CHOICES, #enemies))]
+            return { destination = random_point(enemy.point, 30), target = enemy.unit }
+        elseif zone then
+            return { destination = random_point(zone.point, OBJECTIVE_RADIUS) }
+        end
+        return { destination = random_point(point, TROOP_MOVE_DISTANCE) }
+    end
+
+    local function order_troops(instance, group_name, objective)
+        instance.troop_orders[group_name] = objective
+        -- The delay works around DCS ignoring tasks of groups that just spawned, and lets the order replace the one MOOSE
+        -- gives troops in a target zone.
+        TIMER:New(function()
+            local group = Group.getByName(group_name)
+            local position = group and RetUtils.getLeadPos(group)
+            if not position or instance.troop_orders[group_name] ~= objective then
+                return
+            end
+            local controller = group:getController()
+            controller:setOption(AI.Option.Ground.id.ALARM_STATE, AI.Option.Ground.val.ALARM_STATE.AUTO)
+            controller:setOption(AI.Option.Ground.id.ROE, AI.Option.Ground.val.ROE.OPEN_FIRE)
+            controller:setTask({
+                id = "Mission",
+                params = {
+                    route = {
+                        points = {
+                            RetUtils.groundWaypoint(position, "Off Road", 50),
+                            RetUtils.groundWaypoint(objective.destination, "Off Road", 50),
+                        },
+                    },
+                },
+            })
+        end):Start(3)
+    end
+
+    --- Gives a newly dropped troop group its first orders; review_troop_orders keeps it busy from then on.
+    local function send_troops(instance, group_name)
+        local position = RetUtils.getLeadPos(group_name)
+        if position then
+            order_troops(instance, group_name, choose_objective(instance, position))
+        end
+    end
+
+    local function review_troop_orders(instance)
+        for group_name, order in pairs(instance.troop_orders) do
+            local position = RetUtils.getLeadPos(group_name)
+            if not position then
+                instance.troop_orders[group_name] = nil
+            elseif order.target then
+                -- Go on once the enemy is dead, or has moved away from where the troops went looking for it.
+                local alive = order.target:isExist()
+                local arrived = distance(position, order.destination) < 100
+                if not alive or (arrived and distance(position, order.target:getPoint()) > 300) then
+                    order_troops(instance, group_name, choose_objective(instance, position))
+                end
+            else
+                -- Nothing to fight so far; keep the current destination unless an enemy turns up.
+                local objective = choose_objective(instance, position)
+                if objective.target then
+                    order_troops(instance, group_name, objective)
+                end
+            end
+        end
+    end
+
+    TIMER:New(function()
+        for _, instance in pairs(instances) do
+            local ok, err = pcall(review_troop_orders, instance)
+            if not ok then
+                env.error("DCSRetribution|CTLD plugin - troop order check failed: " .. tostring(err))
+            end
+        end
+    end):Start(TROOP_ORDER_INTERVAL, TROOP_ORDER_INTERVAL)
+
+    --- For troops dropped by other scripts, such as the Hercules cargo plugin.
+    function RetributionCTLD.adopt_troops(group_name)
+        local group = Group.getByName(group_name)
+        local instance = group and instances[group:getCoalition()]
+        if instance then
+            log("giving orders to %s", group_name)
+            send_troops(instance, group_name)
+        end
+    end
+
+    --- Positions for a troop group, in a loose ring around the centre.
+    local function troop_positions(centre, count, min_radius, max_radius)
+        local positions = {}
+        local start = math.random(0, 359)
+        for index = 1, count do
+            local angle = (start + 360 * (index - 1) / count) % 360
+            local position = centre:Translate(min_radius + math.random() * (max_radius - min_radius), angle):GetVec2()
+            positions[index] = { x = position.x, y = position.y, heading = angle }
+        end
+        return positions
+    end
+
     -- Per-coalition setup ---------------------------------------------------------------------------------------------------------------------------------
 
     local function instance_for(side)
@@ -76,8 +245,12 @@ local function setup()
             -- Transport unit name -> { paradrop_zone }, for the AI loop. paradrop_zone is the target zone a fixed-wing
             -- transport parachutes its troops over, nil for transports that land to unload.
             pilot_units = {},
-            -- Troop cargo by ascending size: { name, troops }.
+            -- Troop cargo by ascending size: { name, troops, template }.
             troops = {},
+            -- Names of the zones dropped troops fight for.
+            target_zones = {},
+            -- Dropped troop group name -> { destination, target }.
+            troop_orders = {},
         }
         local pilot_groups = instance.pilot_groups
         local ctld = CTLD:New(SIDE_NAMES[side], { "Retribution" }, SIDE_NAMES[side] == "blue" and "Blue CTLD" or "Red CTLD")
@@ -94,6 +267,15 @@ local function setup()
         ctld.enableslingload = toboolean(options.slingload)
         -- As with the original CTLD script, crates can be unpacked anywhere.
         ctld.dropcratesanywhere = true
+        -- As with the original CTLD script, troops leave a helicopter in a wide ring; MOOSE bunches them up.
+        function ctld:_GetUnitPositions(coordinate, _, _, template)
+            return troop_positions(coordinate, #_DATABASE:GetGroupTemplate(template).units, 25, 35)
+        end
+        function ctld:OnAfterTroopsDeployed(_, _, _, _, _, troops, cargo_type)
+            if troops and cargo_type ~= CTLD_CARGO.Enum.ENGINEERS then
+                send_troops(instance, troops:GetName())
+            end
+        end
         instance.ctld = ctld
         instances[side] = instance
         return instance
@@ -157,7 +339,9 @@ local function setup()
             set_capabilities(instance, flight.aircraft_type)
             add_zone(instance, flight.pickup_zone, CTLD.CargoZoneType.LOAD, SMOKECOLOR.Blue)
             add_zone(instance, flight.drop_off_zone, CTLD.CargoZoneType.DROP, SMOKECOLOR.Green)
-            -- Troops dropped near a target zone move into it.
+            if flight.target_zone and flight.target_zone ~= "" then
+                table.insert(instance.target_zones, flight.target_zone)
+            end
             add_zone(instance, flight.target_zone, CTLD.CargoZoneType.MOVE, SMOKECOLOR.Red)
         end
     end
@@ -177,7 +361,7 @@ local function setup()
         if instance then
             local troops = tonumber(template.troops)
             instance.ctld:AddTroopsCargo(template.name, { template.template }, CTLD_CARGO.Enum.TROOPS, troops, TROOP_MASS)
-            table.insert(instance.troops, { name = template.name, troops = troops })
+            table.insert(instance.troops, { name = template.name, troops = troops, template = template.template })
         end
     end
     for _, instance in pairs(instances) do
@@ -268,30 +452,37 @@ local function setup()
         return not unit:InAir() or not instance.ctld:IsUnitInAir(unit)
     end
 
-    --- Spawns the paratroopers of one troop template where they land, strung out along the aircraft's track.
-    local function land_paratroopers(instance, template, landing, heading, group, unit)
-        local ctld = instance.ctld
+    --- Splits a troop template into squads of at most SQUAD_SIZE soldiers, as a list of troop templates.
+    local function squads_of(instance, template)
         local template_group = _DATABASE:GetGroupTemplate(template)
         if not template_group then
             env.error("DCSRetribution|CTLD plugin - no troop template " .. tostring(template))
-            return
+            return {}
         end
-        local count = #template_group.units
-        local positions = {}
-        for index = 1, count do
-            local offset = (index - (count + 1) / 2) * PARATROOPER_SPACING
-            local position = landing:Translate(offset, heading):GetVec2()
-            positions[index] = { x = position.x, y = position.y, heading = heading }
+        local remaining = #template_group.units
+        local squads = {}
+        for index = #instance.troops, 1, -1 do
+            local troop = instance.troops[index]
+            while troop.troops > 0 and troop.troops <= math.min(SQUAD_SIZE, remaining) do
+                table.insert(squads, troop.template)
+                remaining = remaining - troop.troops
+            end
         end
+        return #squads > 0 and squads or { template }
+    end
+
+    --- Spawns a squad of paratroopers scattered around the point where it lands.
+    local function land_squad(instance, template, landing, group, unit)
+        local ctld = instance.ctld
+        local count = #_DATABASE:GetGroupTemplate(template).units
         ctld.TroopCounter = ctld.TroopCounter + 1
-        local troops = SPAWN:NewWithAlias(template, string.format("%s-%d", template, math.random(1, 100000)))
+        local troops = SPAWN:NewWithAlias(template, string.format("%s-P%d", template, ctld.TroopCounter))
             :InitDelayOff()
             :InitCoalition(ctld.coalition)
-            :InitSetUnitAbsolutePositions(positions)
+            :InitSetUnitAbsolutePositions(troop_positions(landing, count, 5, 40))
             :InitValidateAndRepositionGroundUnits(ctld.validateAndRepositionUnits)
             :SpawnFromVec2(landing:GetVec2())
         ctld.DroppedTroops[ctld.TroopCounter] = troops
-        -- Lets CTLD move the troops into the target zone, as with troops unloaded from a helicopter.
         ctld:__TroopsDeployed(1, group, unit, troops, CTLD_CARGO.Enum.TROOPS)
     end
 
@@ -308,7 +499,9 @@ local function setup()
                 if cargo:GetType() == CTLD_CARGO.Enum.TROOPS then
                     cargo:SetWasDropped(true)
                     for _, template in pairs(cargo:GetTemplates() or {}) do
-                        table.insert(templates, template)
+                        for _, squad in ipairs(squads_of(instance, template)) do
+                            table.insert(templates, squad)
+                        end
                     end
                 else
                     table.insert(remaining.Cargo, cargo)
@@ -323,10 +516,12 @@ local function setup()
         local height = math.max(landing.y - landing:GetLandHeight(), 0)
         local heading = unit:GetHeading() or 0
         local group = unit:GetGroup()
-        log("AI %s parachutes %d troop group(s) from %d m", unit_name, #templates, height)
+        log("AI %s parachutes %d squad(s) from %d m", unit_name, #templates, height)
         TIMER:New(function()
-            for _, template in ipairs(templates) do
-                local ok, err = pcall(land_paratroopers, instance, template, landing, heading, group, unit)
+            for index, template in ipairs(templates) do
+                local along = (index - (#templates + 1) / 2) * SQUAD_SPACING
+                local spot = landing:Translate(along, heading):Translate(math.random() * SQUAD_SCATTER, math.random(0, 359))
+                local ok, err = pcall(land_squad, instance, template, spot, group, unit)
                 if not ok then
                     env.error("DCSRetribution|CTLD plugin - paradrop failed: " .. tostring(err))
                 end
