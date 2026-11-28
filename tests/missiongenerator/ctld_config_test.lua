@@ -27,6 +27,8 @@ local smokes       -- zone names smoked
 local autolases
 local errors
 local spawns       -- groups spawned through SPAWN
+local ground_groups -- DCS ground groups by coalition
+local trigger_zones -- zone name -> { point, radius }
 
 -- Ground height under every mocked unit.
 local GROUND = 100
@@ -168,6 +170,8 @@ end
 local function setup(options, data)
     ctlds, timers, event_handlers, units, dcs_units, dcs_groups = {}, {}, {}, {}, {}, {}
     smokes, autolases, errors, spawns = {}, {}, {}, {}
+    ground_groups = { [1] = {}, [2] = {} }
+    trigger_zones = { ["C-130J target"] = { point = { x = 0, y = 0, z = 0 }, radius = 2500 } }
     RetributionCTLD = nil
 
     env = {
@@ -180,7 +184,21 @@ local function setup(options, data)
         addEventHandler = function(handler) table.insert(event_handlers, handler) end,
     }
     Unit = { getByName = function(name) return dcs_units[name] end }
-    Group = { getByName = function(name) return dcs_groups[name] end }
+    Group = { getByName = function(name) return dcs_groups[name] end, Category = { GROUND = 2 } }
+    coalition = { getGroups = function(side) return ground_groups[side] end }
+    trigger = { misc = { getZone = function(name) return trigger_zones[name] end } }
+    AI = { Option = { Ground = {
+        id = { ALARM_STATE = 9, ROE = 0 },
+        val = { ALARM_STATE = { AUTO = 0 }, ROE = { OPEN_FIRE = 2 } },
+    } } }
+    RetUtils = {
+        getLeadPos = function(group)
+            if type(group) == "string" then group = dcs_groups[group] end
+            local unit = group and group:getUnits()[1]
+            return unit and unit:isExist() and unit:getPoint() or nil
+        end,
+        groundWaypoint = function(point, formation) return { x = point.x, y = point.z, formation = formation } end,
+    }
     SMOKECOLOR = { Green = 0, Red = 1, White = 2, Orange = 3, Blue = 4 }
 
     CTLD = {
@@ -194,7 +212,7 @@ local function setup(options, data)
         ctlds[side] = ctld
         return ctld
     end
-    CTLD_CARGO = { Enum = { TROOPS = "Troops", VEHICLE = "Vehicle" } }
+    CTLD_CARGO = { Enum = { TROOPS = "Troops", ENGINEERS = "Engineers", VEHICLE = "Vehicle" } }
     function CTLD_CARGO:New(id, name, templates, cargo_type, moved, direct, crates, pos, dropped, mass)
         local cargo = { ID = id, Name = name, Templates = templates, CargoType = cargo_type, mass = mass }
         function cargo:SetStaticTypeAndShape(category, type_name) self.static = { category, type_name } end
@@ -477,16 +495,140 @@ local function test_fixed_wing_paradrop()
     check(#timers_with(60, nil) == 1, "no second drop")
 
     landing[1].fn()
-    check(#spawns == 1, "the troop group spawns on landing")
-    local spawn = spawns[1]
-    check(spawn.template == "CTLD Blue Troops (24)" and spawn.coalition == 2, "spawned from the template")
-    check(#spawn.positions == 24, "every paratrooper placed")
-    local first, last = spawn.positions[1], spawn.positions[24]
-    check(math.abs(last.y - first.y - 23 * 15) < 0.01 and math.abs(first.x - last.x) < 0.01, "strung out along the track")
-    check(math.abs((first.y + last.y) / 2 - 2000) < 0.01, "centred on the drop point")
-    check(first.heading == 90, "facing the aircraft's heading")
-    check(ctld.TroopCounter == 1 and ctld.DroppedTroops[1] ~= nil, "CTLD tracks the dropped troops")
-    check(#ctld.deployed == 1 and ctld.deployed[1].cargo_type == "Troops", "CTLD moves them into the target zone")
+    check(#spawns == 4, "24 troops land as squads: 10, 10, 2 and 2")
+    local soldiers, aliases = 0, {}
+    for _, spawn in ipairs(spawns) do
+        check(spawn.coalition == 2 and #spawn.positions <= 10, "small squads of the right coalition")
+        check(not aliases[spawn.alias], "every squad has its own name")
+        aliases[spawn.alias] = true
+        soldiers = soldiers + #spawn.positions
+        check(math.abs(spawn.vec2.x - 1000) <= 100, "squads land around the track")
+        check(math.abs(spawn.vec2.y - 2000) <= 325, "squads land around the drop point")
+        for _, position in ipairs(spawn.positions) do
+            local dx, dy = position.x - spawn.vec2.x, position.y - spawn.vec2.y
+            check(math.sqrt(dx * dx + dy * dy) <= 40.01, "soldiers scattered around their squad")
+        end
+    end
+    check(soldiers == 24, "nobody lost")
+    check(ctld.TroopCounter == 4 and ctld.DroppedTroops[4] ~= nil, "CTLD tracks the dropped troops")
+    check(#ctld.deployed == 4 and ctld.deployed[1].cargo_type == "Troops", "CTLD is told about every squad")
+end
+
+local function ground_group(name, side, x, z, options)
+    options = options or {}
+    local unit = { alive = true, x = x, z = z }
+    function unit:isExist() return self.alive end
+    function unit:isActive() return options.active ~= false end
+    function unit:getLife() return self.alive and 1 or 0 end
+    function unit:getPoint() return { x = self.x, y = 0, z = self.z } end
+    local group = { unit = unit, options = {} }
+    function group:getUnits() return { unit } end
+    function group:getCoalition() return side end
+    function group:getController()
+        return {
+            setOption = function(_, id, value) group.options[id] = value end,
+            setTask = function(_, task) group.task = task end,
+        }
+    end
+    dcs_groups[name] = group
+    table.insert(ground_groups[side], group)
+    return group
+end
+
+local function deploy(name)
+    ctlds.blue:OnAfterTroopsDeployed(nil, nil, nil, nil, nil, { GetName = function() return name end }, "Troops")
+end
+
+local function run_order_timers()
+    for _, t in ipairs(timers_with(3, nil)) do
+        t.fn()
+    end
+end
+
+local function destination_of(group)
+    local points = group.task.params.route.points
+    return points[#points]
+end
+
+local function range_to(group, x, z)
+    local point = destination_of(group)
+    return math.sqrt((point.x - x) ^ 2 + (point.y - z) ^ 2)
+end
+
+local function review_orders()
+    local reviews = timers_with(30, 30)
+    check(#reviews == 1, "one repeating troop order check")
+    reviews[1].fn()
+    run_order_timers()
+end
+
+local function test_troops_fight_for_target_zone()
+    setup({ airliftcrates = false })
+    local squad = ground_group("Squad", 2, 1500, 0)
+    local inside = ground_group("Inside", 1, 500, 0)
+    ground_group("Outside", 1, 2600, 0)
+    ground_group("Template", 1, 1400, 0, { active = false })
+    deploy("Squad")
+    check(squad.task == nil, "orders wait for the group to settle")
+    run_order_timers()
+    check(range_to(squad, 500, 0) <= 30, "heads for the enemy inside the target zone, not one outside or inactive")
+    check(squad.options[9] == 0 and squad.options[0] == 2, "alarm state auto, open fire")
+    check(destination_of(squad).formation == "Off Road", "moves off road")
+
+    local orders = RetributionCTLD.instances[2].troop_orders
+    local order = orders["Squad"]
+    review_orders()
+    check(orders["Squad"] == order, "keeps its orders while the enemy lives")
+
+    inside.unit.alive = false
+    review_orders()
+    check(range_to(squad, 0, 0) <= 500, "moves on to the objective once the zone is clear")
+
+    order = orders["Squad"]
+    review_orders()
+    check(orders["Squad"] == order, "holds the objective")
+
+    ground_group("Reinforcement", 1, -800, 0)
+    review_orders()
+    check(range_to(squad, -800, 0) <= 30, "meets an enemy that turns up later")
+
+    squad.unit.alive = false
+    review_orders()
+    check(next(orders) == nil, "dead troops are forgotten")
+    check(#errors == 0, "no errors")
+end
+
+local function test_troops_outside_target_zones()
+    setup({ airliftcrates = false })
+    local squad = ground_group("Squad", 2, 20000, 0)
+    ground_group("Far", 1, 24500, 0)
+    deploy("Squad")
+    run_order_timers()
+    check(range_to(squad, 20000, 0) <= 2000, "without enemies within 4 km, moves a little from the drop point")
+
+    ground_group("Near", 1, 23000, 0)
+    review_orders()
+    check(range_to(squad, 23000, 0) <= 30, "attacks an enemy within 4 km")
+end
+
+local function test_adopted_troops()
+    setup({ airliftcrates = false })
+    local squad = ground_group("Soldier_Group_12001", 2, 1000, 0)
+    ground_group("Enemy", 1, 100, 0)
+    RetributionCTLD.adopt_troops("Soldier_Group_12001")
+    RetributionCTLD.adopt_troops("No such group")
+    run_order_timers()
+    check(range_to(squad, 100, 0) <= 30, "troops dropped by the Hercules script get orders")
+end
+
+local function test_helicopter_troops_spread_out()
+    setup()
+    local positions = ctlds.blue:_GetUnitPositions(mock_coordinate(0, 0, 0), 5, 0, "CTLD Blue Troops (10)")
+    check(#positions == 10, "a position per soldier")
+    for _, position in ipairs(positions) do
+        local range = math.sqrt(position.x ^ 2 + position.y ^ 2)
+        check(range >= 24.9 and range <= 35.1, "soldiers in a wide ring")
+    end
 end
 
 local function test_paradrop_exclusions()
@@ -599,6 +741,10 @@ local tests = {
     test_players_and_dead_units_ignored,
     test_fixed_wing_paradrop,
     test_paradrop_exclusions,
+    test_troops_fight_for_target_zone,
+    test_troops_outside_target_zones,
+    test_adopted_troops,
+    test_helicopter_troops_spread_out,
     test_preload,
     test_airlift_crates,
     test_options_off,
