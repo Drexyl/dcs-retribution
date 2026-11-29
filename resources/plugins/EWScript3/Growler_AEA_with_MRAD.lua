@@ -11,7 +11,7 @@
 --  * Debug logging to dcs.log ("[EWS3]" prefix) behind DEBUG_LOG / DEBUG_VERBOSE, optional in-game debug
 --    messages to the jammer's coalition behind DEBUG_MESSAGES. The per-player MESSAGES=DEBUG menu still works.
 --  * Public API for mission generators:
---      AEA_RegisterJammer(unitName, {loadout="2xALQ99", ai=true|false, gated=true|false, maxTargets=n})
+--      AEA_RegisterJammer(unitName, {loadout="2xALQ99", ai=true|false, gated=true|false, armed=true|false, maxTargets=n})
 --      AEA_SetArmed(unitName, true|false)   -- mission window (JOIN->SPLIT, RACETRACK START->END)
 --      AEA_RegisterSelfProtect(unitName, {gen=1|2|3, pod="AN/ALQ-184 ECM", ai=true|false})
 --    The "[EA-18G]" unit name prefix is kept as a fallback (players, and AI when ai_enabled).
@@ -1525,6 +1525,7 @@ end
 --   cfg.loadout    : one of the LOADOUTS keys (default "2xALQ99")
 --   cfg.ai         : true for AI controlled jammers, false for player slots
 --   cfg.gated      : AI only - if true the jammer is only armed between AEA_SetArmed(name, true/false)
+--   cfg.armed      : AI only - true if the aircraft spawns with its mission window already open
 --   cfg.maxTargets : AI only - max simultaneously jammed groups (default from loadout)
 function AEA_RegisterJammer(unitName, cfg)
   if type(unitName) ~= "string" then return end
@@ -1549,6 +1550,7 @@ function AEA_RegisterJammer(unitName, cfg)
   end
   if ai then
     st.gated = cfg.gated ~= false
+    st.armed = cfg.armed == true
     st.maxTargets = tonumber(cfg.maxTargets) or maxTargetsForLoadout(st.loadout)
     st.band = "BOTH"
     st.dir = "AUTO"
@@ -1556,8 +1558,8 @@ function AEA_RegisterJammer(unitName, cfg)
     st.rwr = false
     st.xmit = false
   end
-  aeaLog("%s: registered (%s) loadout=%s maxTargets=%s gated=%s", unitName, ai and "AI" or "player",
-    tostring(st.loadout), tostring(st.maxTargets), tostring(st.gated))
+  aeaLog("%s: registered (%s) loadout=%s maxTargets=%s gated=%s armed=%s", unitName, ai and "AI" or "player",
+    tostring(st.loadout), tostring(st.maxTargets), tostring(st.gated), tostring(st.armed))
 end
 
 -- Arm / disarm an AI jammer (mission window, called from waypoint actions).

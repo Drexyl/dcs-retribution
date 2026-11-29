@@ -14,6 +14,10 @@ from __future__ import annotations
 
 from typing import Any, Optional, TYPE_CHECKING
 
+from dcs.point import MovingPoint
+from dcs.task import OptReactOnThreat
+
+from game.ato.flightstate import InFlight
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.weapons import WeaponType
 
@@ -26,6 +30,7 @@ PLUGIN_ID = "EWScript3"
 
 #: Waypoints opening the AI jamming window (closed at SPLIT / PATROL).
 WINDOW_OPEN_WAYPOINTS = {FlightWaypointType.JOIN, FlightWaypointType.PATROL_TRACK}
+WINDOW_CLOSE_WAYPOINTS = {FlightWaypointType.SPLIT, FlightWaypointType.PATROL}
 
 
 def ewscript3_enabled(settings: Settings) -> bool:
@@ -157,14 +162,54 @@ def flight_has_jamming_window(flight: Flight) -> bool:
     )
 
 
+def is_gated(flight: Flight, settings: Settings) -> bool:
+    """True if the flight's AI jammers are only armed inside the mission window."""
+    # Unset means the plugin default (on), as in the Lua script.
+    if ewscript3_option(settings, "ai_window_gating") is False:
+        return False
+    return flight_has_jamming_window(flight)
+
+
+def starts_inside_window(flight: Flight) -> bool:
+    """True if the flight spawns in the air with its jamming window already open.
+
+    Waypoints passed before the mission starts are not generated, so their arming
+    actions never run.
+    """
+    if not isinstance(flight.state, InFlight):
+        return False
+    inside = False
+    for wpt in flight.flight_plan.waypoints[: flight.state.waypoint_index + 1]:
+        if wpt.waypoint_type in WINDOW_OPEN_WAYPOINTS:
+            inside = True
+        elif wpt.waypoint_type in WINDOW_CLOSE_WAYPOINTS:
+            inside = False
+    return inside
+
+
+def set_react_to_threat(point: MovingPoint, value: OptReactOnThreat.Values) -> None:
+    """Set the group's reaction to threat, replacing any reaction already on the point."""
+    for i, task in enumerate(point.tasks):
+        if isinstance(task, OptReactOnThreat):
+            point.tasks[i] = OptReactOnThreat(value)
+            return
+    point.tasks.append(OptReactOnThreat(value))
+
+
 def register_jammer_script(
-    unit_name: str, loadout: str, ai: bool, gated: bool, max_targets: int
+    unit_name: str,
+    loadout: str,
+    ai: bool,
+    gated: bool,
+    max_targets: int,
+    armed: bool = False,
 ) -> str:
     unit = _lua_str(unit_name)
+    armed_cfg = ", armed=true" if armed else ""
     if ai:
         cfg = (
             f'{{loadout="{loadout}", ai=true, gated={str(gated).lower()}, '
-            f"maxTargets={max_targets}}}"
+            f"maxTargets={max_targets}{armed_cfg}}}"
         )
     else:
         cfg = f'{{loadout="{loadout}", ai=false}}'

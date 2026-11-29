@@ -6,10 +6,11 @@ from typing import Any, Iterable, Union
 from dcs import Mission
 from dcs.planes import AJS37, F_14A_135_GR, F_14B, JF_17, F_15ESE
 from dcs.point import MovingPoint, PointAction
-from dcs.task import RunScript
+from dcs.task import OptReactOnThreat, RunScript
 from dcs.unitgroup import FlyingGroup
 
 from game.ato import Flight, FlightWaypoint
+from game.ato.flightstate import InFlight
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.ato.starttype import StartType
 from game.ato.traveltime import GroundSpeed
@@ -211,13 +212,32 @@ class PydcsWaypointBuilder:
             return
         if not ewscript3.ewscript3_option(settings, "ai_enabled"):
             return
+        # Tasks of waypoints passed before the mission starts may be added to the spawn
+        # point, where they could run before the jammer is registered, or be out of date
+        # (JOIN for an escort past SPLIT). handle_ewscript3 sets the initial state instead.
+        state = self.flight.state
+        if isinstance(state, InFlight) and state.has_passed_waypoint(self.waypoint):
+            return
+        has_ai_jammer = False
         for unit, member in zip(self.group.units, self.flight.iter_members()):
             if member.is_player:
                 continue
             if ewscript3.jammer_loadout_key(member, self.flight) is None:
                 continue
+            has_ai_jammer = True
             waypoint.tasks.append(
                 RunScript(ewscript3.set_armed_script(unit.name, armed))
+            )
+        # Reaction to threat is a group option: hold course and jam while armed, evade
+        # again once disarmed. Ungated jammers stay passive (set at the first waypoint).
+        if has_ai_jammer and ewscript3.is_gated(self.flight, settings):
+            ewscript3.set_react_to_threat(
+                waypoint,
+                (
+                    OptReactOnThreat.Values.PassiveDefense
+                    if armed
+                    else OptReactOnThreat.Values.EvadeFire
+                ),
             )
 
     def offensive_jamming(self, waypoint: MovingPoint, action: str) -> None:

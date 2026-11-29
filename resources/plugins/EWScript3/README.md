@@ -91,6 +91,7 @@ so the jammer is not giving away its position (home-on-jam) or overheating the p
 
 1. **Mission window.** An AI jammer is *armed* at its JOIN waypoint (or RACETRACK START) and *disarmed* at
    SPLIT (or RACETRACK END). Flights without those waypoints are always armed.
+   Flights that start the mission in the air inside the window start armed.
 2. **Reactive XMIT.** While armed, the jammer transmits only when:
    * **Lit up:** an enemy radar it can hear is tracking a friendly aircraft within the protect radius (the
      jammer itself or the package it is escorting), or
@@ -101,6 +102,10 @@ so the jammer is not giving away its position (home-on-jam) or overheating the p
 4. **Power.** It runs at NORM, goes to HIGH while a missile threat is live, and drops to LOW at 70 % JMRS heat.
    The script's overheat lockout (120 s) still applies.
 5. Band BOTH, direction AUTO, max targets from the pod count.
+6. **Reaction to threat.** While armed the flight uses *Passive Defense* (countermeasures, no manoeuvring) so it
+   keeps jamming; outside the mission window it uses *Evade Fire*. Flights that are always armed use
+   *Passive Defense* for the whole mission. DCS sets this per group, so it applies to every AI aircraft in the
+   flight. Aircraft with only self-protection jammers keep *Evade Fire*.
 
 ## Options
 
@@ -131,7 +136,7 @@ so the jammer is not giving away its position (home-on-jam) or overheating the p
 Enable **DEBUG - write to dcs.log**, fly the mission and search `Saved Games\DCS\Logs\dcs.log` for `[EWS3]`:
 
 ```
-[EWS3] Growler-1: registered (AI) loadout=3xALQ99 maxTargets=6 gated=true
+[EWS3] Growler-1: registered (AI) loadout=3xALQ99 maxTargets=6 gated=true armed=false
 [EWS3] Growler-1: ARMED (mission window open)
 [EWS3] Growler-1: THREAT: LIT UP by SA-11 SA-11 Buk LN 9A310M1 (SA-11 site) tracking Strike-1
 [EWS3] Growler-1: XMIT ON - LIT UP by SA-11 ... (heat 0%)

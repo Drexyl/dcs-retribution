@@ -38,6 +38,7 @@ def _flight(
     waypoints = [SimpleNamespace(waypoint_type=t) for t in waypoint_types]
     return SimpleNamespace(
         blue=side,
+        state=None,
         squadron=SimpleNamespace(
             aircraft=SimpleNamespace(
                 has_built_in_jamming=built_in, has_built_in_ecm=built_in_ecm
@@ -403,3 +404,187 @@ def test_waypoint_window_only_for_ai_jammers() -> None:
     assert (
         'AEA_SetArmed("AI-1", true)' in scripts[0].params["action"]["params"]["command"]
     )
+
+
+def _reactions(point: Any) -> list[int]:
+    from dcs.task import OptReactOnThreat
+
+    return [
+        t.params["action"]["params"]["value"]
+        for t in point.tasks
+        if isinstance(t, OptReactOnThreat)
+    ]
+
+
+@pytest.mark.parametrize(
+    "is_player,pods,gating,window,expected",
+    [
+        (False, [ALQ249], True, True, 2),  # passive only inside the window
+        (False, [ALQ249], True, False, 1),
+        (False, [ALQ249], False, True, 1),
+        (True, [ALQ249], False, False, 2),
+        (False, [ALQ184], False, False, 2),  # self-protection only
+    ],
+)
+def test_start_reaction_to_threat(
+    is_player: bool,
+    pods: list[Optional[str]],
+    gating: bool,
+    window: bool,
+    expected: int,
+) -> None:
+    from dcs import Point
+    from dcs.point import MovingPoint
+    from dcs.task import OptReactOnThreat, SetUnlimitedFuelCommand
+    from dcs.terrain import Caucasus
+
+    settings = _settings()
+    settings.set_plugin_option("EWScript3.ai_window_gating", gating)
+    configurator, member, unit, _ = _configurator(settings, is_player, pods)
+    if not window:
+        configurator.flight.flight_plan.iter_waypoints = lambda: iter([])
+    point = MovingPoint(Point(0, 0, Caucasus()))
+    point.tasks = [
+        SetUnlimitedFuelCommand(True),
+        OptReactOnThreat(OptReactOnThreat.Values.EvadeFire),
+    ]
+    configurator.group = SimpleNamespace(points=[point])
+    configurator.handle_ewscript3(member, unit)
+    assert _reactions(point) == [expected]
+    assert isinstance(point.tasks[0], SetUnlimitedFuelCommand)
+
+
+@pytest.mark.parametrize(
+    "is_player,pods,gating,armed,expected",
+    [
+        (False, [ALQ249], True, True, [1]),
+        (False, [ALQ249], True, False, [2]),
+        (False, [ALQ249], False, False, []),  # stays passive
+        (True, [ALQ249], True, True, []),
+        (False, [ALQ184], True, True, []),
+    ],
+)
+@pytest.mark.parametrize("existing", [False, True])
+def test_window_reaction_to_threat(
+    is_player: bool,
+    pods: list[Optional[str]],
+    gating: bool,
+    armed: bool,
+    expected: list[int],
+    existing: bool,
+) -> None:
+    from dcs import Point
+    from dcs.point import MovingPoint
+    from dcs.task import OptReactOnThreat
+    from dcs.terrain import Caucasus
+
+    from game.missiongenerator.aircraft.waypoints.pydcswaypointbuilder import (
+        PydcsWaypointBuilder,
+    )
+
+    settings = _settings()
+    settings.set_plugin_option("EWScript3.ai_window_gating", gating)
+    flight = _flight(waypoint_types=(FlightWaypointType.JOIN,))
+    flight.coalition = SimpleNamespace(game=SimpleNamespace(settings=settings))
+    member = _member(pods)
+    member.is_player = is_player
+    flight.iter_members = lambda: iter([member])
+    builder = PydcsWaypointBuilder.__new__(PydcsWaypointBuilder)
+    builder.flight = flight
+    builder.group = SimpleNamespace(  # type: ignore[assignment]
+        units=[SimpleNamespace(name="AI-1")]
+    )
+    waypoint = MovingPoint(Point(0, 0, Caucasus()))
+    if existing:
+        # mid-mission spawns reuse the first waypoint, which already has a reaction
+        waypoint.tasks.append(OptReactOnThreat(OptReactOnThreat.Values.EvadeFire))
+    builder.ewscript3_window(waypoint, armed)
+    assert _reactions(waypoint) == (expected or ([2] if existing else []))
+
+
+def _in_flight_state(flight: Any, types: list[FlightWaypointType], index: int) -> Any:
+    from game.ato.flightstate.navigating import Navigating
+
+    flight.flight_plan.waypoints = [SimpleNamespace(waypoint_type=t) for t in types]
+    state = Navigating.__new__(Navigating)
+    state.flight = flight
+    state.waypoint_index = index
+    flight.state = state
+    return flight.flight_plan.waypoints
+
+
+FORMATION = [
+    FlightWaypointType.TAKEOFF,
+    FlightWaypointType.JOIN,
+    FlightWaypointType.INGRESS_SEAD,
+    FlightWaypointType.SPLIT,
+    FlightWaypointType.NAV,
+    FlightWaypointType.LANDING_POINT,
+]
+PATROL = [
+    FlightWaypointType.TAKEOFF,
+    FlightWaypointType.PATROL_TRACK,
+    FlightWaypointType.PATROL,
+    FlightWaypointType.LANDING_POINT,
+]
+
+
+@pytest.mark.parametrize(
+    "types,index,armed",
+    [
+        (FORMATION, 0, False),
+        (FORMATION, 1, True),
+        (FORMATION, 2, True),
+        (FORMATION, 3, False),
+        (FORMATION, 4, False),
+        (PATROL, 1, True),
+        (PATROL, 2, False),
+    ],
+)
+def test_in_flight_spawn_initial_state(
+    types: list[FlightWaypointType], index: int, armed: bool
+) -> None:
+    from dcs import Point
+    from dcs.point import MovingPoint
+    from dcs.task import OptReactOnThreat
+    from dcs.terrain import Caucasus
+
+    configurator, member, unit, mission = _configurator(_settings(), False)
+    _in_flight_state(configurator.flight, types, index)
+    point = MovingPoint(Point(0, 0, Caucasus()))
+    point.tasks = [OptReactOnThreat(OptReactOnThreat.Values.EvadeFire)]
+    configurator.group = SimpleNamespace(points=[point])
+    configurator.handle_ewscript3(member, unit)
+    assert ("armed=true" in _scripts(mission)[0]) is armed
+    assert _reactions(point) == [1 if armed else 2]
+
+
+def test_not_in_flight_starts_disarmed() -> None:
+    assert not ewscript3.starts_inside_window(_flight())
+
+
+def test_passed_window_waypoints_add_no_tasks() -> None:
+    from dcs import Point
+    from dcs.point import MovingPoint
+    from dcs.terrain import Caucasus
+
+    from game.missiongenerator.aircraft.waypoints.pydcswaypointbuilder import (
+        PydcsWaypointBuilder,
+    )
+
+    flight = _flight(waypoint_types=tuple(FORMATION))
+    flight.coalition = SimpleNamespace(game=SimpleNamespace(settings=_settings()))
+    member = _member([ALQ249])
+    member.is_player = False
+    flight.iter_members = lambda: iter([member])
+    waypoints = _in_flight_state(flight, FORMATION, 2)
+    builder = PydcsWaypointBuilder.__new__(PydcsWaypointBuilder)
+    builder.flight = flight
+    builder.group = SimpleNamespace(  # type: ignore[assignment]
+        units=[SimpleNamespace(name="AI-1")]
+    )
+    for index, armed, count in ((1, True, 0), (3, False, 2)):
+        builder.waypoint = waypoints[index]
+        point = MovingPoint(Point(0, 0, Caucasus()))
+        builder.ewscript3_window(point, armed)
+        assert len(point.tasks) == count
