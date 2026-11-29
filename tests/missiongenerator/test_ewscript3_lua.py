@@ -134,6 +134,17 @@ def test_ungated_ai_jammer_reacts_anywhere() -> None:
     assert s.has_log("XMIT ON")
 
 
+def test_ai_jammer_spawned_inside_window_starts_armed() -> None:
+    s = Sim("DEBUG_LOG=true")
+    s.run('AEA_RegisterJammer("Growler-1", {ai=true, gated=true, armed=true})')
+    light_up(s)
+    s.advance(10)
+    assert s.has_log("XMIT ON")
+    s.run('AEA_SetArmed("Growler-1", false)')
+    s.advance(4)
+    assert s.has_log("XMIT OFF", "outside mission window")
+
+
 def test_window_gating_option_disabled() -> None:
     s = Sim("DEBUG_LOG=true, ai_window_gating=false")
     s.run('AEA_RegisterJammer("Growler-1", {loadout="2xALQ99", ai=true, gated=true})')
