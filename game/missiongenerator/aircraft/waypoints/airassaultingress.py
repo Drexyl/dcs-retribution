@@ -2,9 +2,16 @@ from dcs.point import MovingPoint
 from dcs.task import CarpetBombing, ControlledTask, Expend, WeaponType
 
 from game.ato.flightplans.airassault import AirAssaultLayout
-from game.utils import feet, knots
+from game.utils import knots, meters
 from pydcs_extensions.hercules.hercules import Hercules
 from .pydcswaypointbuilder import PydcsWaypointBuilder
+
+# The AI releases the paratroopers about this far before the point it is told to bomb.
+RELEASE_LEAD = meters(1800)
+# Where the middle of the drop should be, short of the target. The CTLD target zone has
+# a radius of 2500 m, so most of the paratroopers land just outside it.
+DROP_DISTANCE = meters(3100)
+DROP_LENGTH = meters(1200)
 
 
 class AirAssaultIngressBuilder(PydcsWaypointBuilder):
@@ -18,13 +25,15 @@ class AirAssaultIngressBuilder(PydcsWaypointBuilder):
             tgt = self.flight.package.target.position
             layout = self.flight.flight_plan.layout
             assert isinstance(layout, AirAssaultLayout)
-            heading = layout.ingress.position.heading_between_point(tgt)
-            tgt = tgt.point_from_heading(heading, feet(6000).meters)
+            heading = tgt.heading_between_point(layout.ingress.position)
+            tgt = tgt.point_from_heading(
+                heading, DROP_DISTANCE.meters - RELEASE_LEAD.meters
+            )
             bombing = CarpetBombing(
                 tgt,
                 weapon_type=WeaponType.Bombs,
                 expend=Expend.All,
-                carpet_length=feet(9000).meters,
+                carpet_length=DROP_LENGTH.meters,
             )
             # pydcs treats an attack quantity of 1 as "no limit", which lets the AI come
             # back for another pass after the paratroopers are gone.

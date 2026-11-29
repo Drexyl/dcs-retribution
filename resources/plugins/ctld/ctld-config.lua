@@ -55,6 +55,12 @@ local OBJECTIVE_RADIUS = 500
 local TARGET_CHOICES = 3
 -- Seconds between two checks whether dropped troops need new orders.
 local TROOP_ORDER_INTERVAL = 30
+-- Once one aircraft of an AI fixed-wing transport flight has landed, any other that is still flying farther than this
+-- from the airfield, in metres, is ordered to land there. DCS sometimes lets the wingmen fly off instead.
+local STRAGGLER_DISTANCE = 25000
+-- Seconds between two checks for such aircraft, and between two orders to the same one.
+local STRAGGLER_CHECK_INTERVAL = 60
+local STRAGGLER_ORDER_INTERVAL = 300
 
 local SIDE_NAMES = { [1] = "red", [2] = "blue" }
 
@@ -87,13 +93,14 @@ local function setup()
         return { x = centre.x + range * math.cos(angle), y = centre.y or 0, z = centre.z + range * math.sin(angle) }
     end
 
-    --- The closest target zone the point is in, or nil.
+    --- The closest target zone the point is in or close to, or nil. Paratroopers land around the edge of the zone, and
+    --- still have to fight for it.
     local function target_zone_at(instance, point)
         local closest, closest_distance = nil, nil
         for _, name in ipairs(instance.target_zones) do
             local zone = trigger.misc.getZone(name)
             local range = zone and distance(zone.point, point)
-            if zone and range <= zone.radius and (not closest or range < closest_distance) then
+            if zone and range <= zone.radius + TROOP_SEARCH_DISTANCE and (not closest or range < closest_distance) then
                 closest, closest_distance = zone, range
             end
         end
@@ -171,6 +178,10 @@ local function setup()
     local function send_troops(instance, group_name)
         local position = RetUtils.getLeadPos(group_name)
         if position then
+            local zone = target_zone_at(instance, position)
+            if zone then
+                log("%s landed %d m from the target", group_name, distance(position, zone.point))
+            end
             order_troops(instance, group_name, choose_objective(instance, position))
         end
     end
@@ -242,7 +253,7 @@ local function setup()
         local instance = {
             side = side,
             pilot_groups = {},
-            -- Transport unit name -> { paradrop_zone }, for the AI loop. paradrop_zone is the target zone a fixed-wing
+            -- Transport unit name -> { paradrop_zone, flight }, for the AI loop and the stragglers. paradrop_zone is the target zone a fixed-wing
             -- transport parachutes its troops over, nil for transports that land to unload.
             pilot_units = {},
             -- Troop cargo by ascending size: { name, troops, template }.
@@ -330,8 +341,14 @@ local function setup()
             if paradrop and flight.target_zone and flight.target_zone ~= "" then
                 paradrop_zone = flight.target_zone
             end
+            local fixed_wing = transport ~= nil and not toboolean(transport.helicopter)
+            -- base is the airfield the flight's first aircraft landed at; ordered is when each pilot was last sent there.
+            local flight_state = { pilots = flight.pilot_names or {}, base = nil, ordered = {} }
             for _, pilot in pairs(flight.pilot_names or {}) do
-                instance.pilot_units[pilot] = { paradrop_zone = paradrop_zone }
+                instance.pilot_units[pilot] = {
+                    paradrop_zone = paradrop_zone,
+                    flight = fixed_wing and flight_state or nil,
+                }
                 if toboolean(flight.preload) then
                     preload_units[pilot] = instance
                 end
@@ -567,6 +584,101 @@ local function setup()
             end
         end
     end):Start(AI_CHECK_INTERVAL, AI_CHECK_INTERVAL)
+
+    -- Stragglers ------------------------------------------------------------------------------------------------------------------------------------------
+
+    -- Flights of which an aircraft has landed at an airfield.
+    local landed_flights = {}
+
+    local landing_handler = {}
+    function landing_handler:onEvent(event)
+        if event.id ~= world.event.S_EVENT_LAND or not event.initiator or not event.initiator.getName then
+            return
+        end
+        local base = event.place
+        if not base or not base.getDesc or base:getDesc().category ~= Airbase.Category.AIRDROME then
+            return
+        end
+        for _, instance in pairs(instances) do
+            local transport = instance.pilot_units[event.initiator:getName()]
+            if transport and transport.flight then
+                transport.flight.base = base
+                landed_flights[transport.flight] = true
+            end
+        end
+    end
+    world.addEventHandler(landing_handler)
+
+    local function order_to_land(unit, base)
+        local from, to = unit:getPoint(), base:getPoint()
+        local velocity = unit:getVelocity()
+        local speed = math.max(math.sqrt(velocity.x ^ 2 + velocity.y ^ 2 + velocity.z ^ 2), 100)
+        -- Descend towards the airfield first, so the landing doesn't start from far away.
+        local share = 15000 / distance(from, to)
+        local approach = { x = to.x + (from.x - to.x) * share, z = to.z + (from.z - to.z) * share }
+        local function waypoint(point, altitude, landing)
+            return {
+                type = landing and "Land" or "Turning Point",
+                action = landing and "Landing" or "Turning Point",
+                airdromeId = landing and base:getID() or nil,
+                x = point.x,
+                y = point.z,
+                alt = altitude,
+                alt_type = "BARO",
+                speed = speed,
+                speed_locked = true,
+                ETA_locked = false,
+            }
+        end
+        -- Wingmen follow their leader unless they are given a task of their own.
+        unit:getController():setTask({
+            id = "Mission",
+            params = {
+                airborne = true,
+                route = {
+                    points = {
+                        waypoint(from, from.y, false),
+                        waypoint(approach, to.y + 1000, false),
+                        waypoint(to, to.y, true),
+                    },
+                },
+            },
+        })
+    end
+
+    local function check_stragglers(flight)
+        local airborne = {}
+        for _, pilot in pairs(flight.pilots) do
+            local unit = Unit.getByName(pilot)
+            if unit and unit:isExist() then
+                if unit:getPlayerName() then
+                    -- Wingmen of a player are the player's business.
+                    return
+                end
+                if unit:inAir() then
+                    airborne[pilot] = unit
+                end
+            end
+        end
+        for pilot, unit in pairs(airborne) do
+            local range = distance(unit:getPoint(), flight.base:getPoint())
+            local ordered = flight.ordered[pilot]
+            if range > STRAGGLER_DISTANCE and (not ordered or timer.getTime() - ordered >= STRAGGLER_ORDER_INTERVAL) then
+                log("%s is still flying %d km from %s; ordering it to land", pilot, range / 1000, flight.base:getName())
+                flight.ordered[pilot] = timer.getTime()
+                order_to_land(unit, flight.base)
+            end
+        end
+    end
+
+    TIMER:New(function()
+        for flight in pairs(landed_flights) do
+            local ok, err = pcall(check_stragglers, flight)
+            if not ok then
+                env.error("DCSRetribution|CTLD plugin - straggler check failed: " .. tostring(err))
+            end
+        end
+    end):Start(STRAGGLER_CHECK_INTERVAL, STRAGGLER_CHECK_INTERVAL)
 
     -- Airlift crates --------------------------------------------------------------------------------------------------------------------------------------
 
