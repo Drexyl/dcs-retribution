@@ -26,6 +26,7 @@ local dcs_groups   -- group name -> mocked DCS group (JTACs)
 local smokes       -- zone names smoked
 local autolases
 local errors
+local now          -- mission time
 local spawns       -- groups spawned through SPAWN
 local ground_groups -- DCS ground groups by coalition
 local trigger_zones -- zone name -> { point, radius }
@@ -180,9 +181,12 @@ local function setup(options, data)
         error = function(m) table.insert(errors, m) end,
     }
     world = {
-        event = { S_EVENT_BIRTH = 15 },
+        event = { S_EVENT_BIRTH = 15, S_EVENT_LAND = 4 },
         addEventHandler = function(handler) table.insert(event_handlers, handler) end,
     }
+    Airbase = { Category = { AIRDROME = 0, SHIP = 2 } }
+    now = 0
+    timer = { getTime = function() return now end }
     Unit = { getByName = function(name) return dcs_units[name] end }
     Group = { getByName = function(name) return dcs_groups[name] end, Category = { GROUND = 2 } }
     coalition = { getGroups = function(side) return ground_groups[side] end }
@@ -308,7 +312,7 @@ local function setup(options, data)
                     target_zone = "Huey target", side = "2", aircraft_type = "UH-1H", preload = "false",
                 },
                 {
-                    pilot_names = { "Herc 1" }, group_name = "Herc group",
+                    pilot_names = { "Herc 1", "Herc 2" }, group_name = "Herc group",
                     target_zone = "Herc target", side = "2", aircraft_type = "Hercules", preload = "true",
                 },
                 {
@@ -611,6 +615,113 @@ local function test_troops_outside_target_zones()
     check(range_to(squad, 23000, 0) <= 30, "attacks an enemy within 4 km")
 end
 
+local function test_troops_landing_short_of_the_target_zone()
+    setup({ airliftcrates = false })
+    local squad = ground_group("Squad", 2, 3600, 0)
+    ground_group("Closer but outside", 1, 4000, 0)
+    local inside = ground_group("Inside", 1, -1000, 0)
+    deploy("Squad")
+    run_order_timers()
+    check(range_to(squad, -1000, 0) <= 30, "fights for the zone it was dropped next to")
+    inside.unit.alive = false
+    review_orders()
+    check(range_to(squad, 0, 0) <= 500, "then takes the objective")
+end
+
+local function aircraft(name, x, options)
+    options = options or {}
+    local unit = { x = x, in_air = true, orders = 0 }
+    function unit:isExist() return true end
+    function unit:inAir() return self.in_air end
+    function unit:getName() return name end
+    function unit:getPlayerName() return options.player end
+    function unit:getPoint() return { x = self.x, y = 2000, z = 0 } end
+    function unit:getVelocity() return { x = 150, y = 0, z = 0 } end
+    function unit:getController()
+        return {
+            setTask = function(_, task)
+                unit.task = task
+                unit.orders = unit.orders + 1
+            end,
+        }
+    end
+    dcs_units[name] = unit
+    return unit
+end
+
+local function land(unit, category)
+    unit.in_air = false
+    local base = {
+        getDesc = function() return { category = category or 0 } end,
+        getID = function() return 11 end,
+        getName = function() return "Gaziantep" end,
+        getPoint = function() return { x = 0, y = 700, z = 0 } end,
+    }
+    for _, handler in ipairs(event_handlers) do
+        handler:onEvent({ id = 4, initiator = unit, place = base })
+    end
+end
+
+local function check_stragglers()
+    local checks = timers_with(60, 60)
+    check(#checks == 1, "one repeating straggler check")
+    checks[1].fn()
+end
+
+local function test_stragglers_are_ordered_to_land()
+    setup()
+    local lead, wingman = aircraft("Herc 1", 0), aircraft("Herc 2", 40000)
+    check_stragglers()
+    check(wingman.task == nil, "no orders while the flight is under way")
+
+    land(lead)
+    wingman.x = 20000
+    check_stragglers()
+    check(wingman.task == nil, "a wingman in the pattern is left alone")
+
+    wingman.x = 30000
+    check_stragglers()
+    check(wingman.orders == 1, "a wingman flying off is ordered to land")
+    local points = wingman.task.params.route.points
+    check(#points == 3 and points[2].x == 15000, "approaches the airfield")
+    check(points[3].type == "Land" and points[3].action == "Landing" and points[3].airdromeId == 11, "lands there")
+    check(lead.task == nil, "the landed aircraft is left alone")
+
+    now = 240
+    check_stragglers()
+    check(wingman.orders == 1, "has time to follow the order")
+    now = 300
+    check_stragglers()
+    check(wingman.orders == 2, "reminded if still far away")
+
+    wingman.in_air = false
+    now = 900
+    check_stragglers()
+    check(wingman.orders == 2, "done once landed")
+    check(#errors == 0, "no errors")
+end
+
+local function test_straggler_exclusions()
+    local wingman
+    setup()
+    wingman = aircraft("Herc 2", 40000)
+    land(aircraft("Herc 1", 0, { player = "Ace" }))
+    check_stragglers()
+    check(wingman.task == nil, "a player's wingman is left alone")
+
+    setup()
+    wingman = aircraft("Herc 2", 40000)
+    land(aircraft("Herc 1", 0), 2)
+    check_stragglers()
+    check(wingman.task == nil, "ships are ignored")
+
+    setup()
+    wingman = aircraft("Huey 2", 40000)
+    land(aircraft("Huey 1", 0))
+    check_stragglers()
+    check(wingman.task == nil, "helicopters are ignored")
+end
+
 local function test_adopted_troops()
     setup({ airliftcrates = false })
     local squad = ground_group("Soldier_Group_12001", 2, 1000, 0)
@@ -662,7 +773,7 @@ local function test_preload()
     check(#ctlds.blue.preloads == 0, "unit not yet spawned")
 
     mock_unit("Herc 1", "Hercules")
-    check(#event_handlers == 1, "birth handler registered")
+    check(#event_handlers == 2, "birth and landing handlers registered")
     event_handlers[1]:onEvent({ id = 15, initiator = { getName = function() return "Herc 1" end } })
     local birth_timers = timers_with(5, nil)
     check(#birth_timers == 2, "preload scheduled after birth")
@@ -743,6 +854,9 @@ local tests = {
     test_paradrop_exclusions,
     test_troops_fight_for_target_zone,
     test_troops_outside_target_zones,
+    test_troops_landing_short_of_the_target_zone,
+    test_stragglers_are_ordered_to_land,
+    test_straggler_exclusions,
     test_adopted_troops,
     test_helicopter_troops_spread_out,
     test_preload,

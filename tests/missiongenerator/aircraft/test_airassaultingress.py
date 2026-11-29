@@ -1,6 +1,7 @@
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
 from dcs.mapping import Point
 from dcs.planes import C_130J_30
 from dcs.task import ControlledTask
@@ -38,6 +39,10 @@ def test_anubis_hercules_drops_once_and_stops_when_dropped() -> None:
     assert bombing["id"] == "CarpetBombing"
     assert bombing["params"]["attackQtyLimit"] is True
     assert bombing["params"]["attackQty"] == 1
+    # The target is at x = 20000 and the flight comes from x = 0. The AI releases about
+    # 1800 m before its aim point, which centres the drop 3100 m short of the target.
+    assert bombing["params"]["x"] == pytest.approx(20000 - 1300)
+    assert bombing["params"]["carpetLength"] == 1200
     # Must match the flag set by Hercules_Cargo.lua.
     assert task.params["stopCondition"] == {
         "userFlag": "airdrop-Herc group",
