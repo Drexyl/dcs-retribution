@@ -75,6 +75,11 @@ class _FakeWaypointBuilder:
     ) -> list[SimpleNamespace]:
         return []
 
+    def nav(
+        self, position: Point, altitude: Distance, altitude_is_agl: bool = False
+    ) -> SimpleNamespace:
+        return SimpleNamespace(name="NAV", position=position, alt=altitude)
+
     def ingress(self, wp_type: Any, position: Point, target: Any) -> SimpleNamespace:
         return self._wp("INGRESS", position)
 
@@ -182,6 +187,10 @@ def test_hercules_keeps_its_layout_shape(monkeypatch: pytest.MonkeyPatch) -> Non
     assert layout.drop_off is None
     # The Hercules-specific ingress point (package.waypoints.initial).
     assert layout.ingress.position == flight.package.waypoints.initial
+    # With no other waypoint on the way home, it climbs to cruise altitude halfway.
+    (climb,) = layout.nav_from
+    assert climb.position == _point(40_000, 0)
+    assert climb.alt == feet(10000)
     assert layout.targets[0].only_for_player is False
     assert layout.targets[0].alt == feet(1000)
 
