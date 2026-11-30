@@ -308,6 +308,14 @@ class AircraftType(UnitType[Type[FlyingType]]):
         return self.dcs_unit_type.helicopter
 
     @property
+    def is_large_airplane(self) -> bool:
+        """True for bombers, transports, tankers, and the like.
+
+        Based on wingspan, where 22 meters separates those from tactical aircraft.
+        """
+        return not self.helicopter and self.dcs_unit_type.width > 22
+
+    @property
     def max_fuel(self) -> float:
         return self.dcs_unit_type.fuel_max
 
