@@ -1,5 +1,4 @@
 from types import SimpleNamespace
-from typing import Optional
 from unittest.mock import MagicMock
 
 import pytest
@@ -9,7 +8,7 @@ from dcs.unittype import FlyingType
 from game.ato import FlightType
 from game.dcs.aircrafttype import AircraftType
 from game.missiongenerator.aircraft.aircraftbehavior import AircraftBehavior
-from game.missiongenerator.aircraft.landingoption import OptLanding, landing_option_for
+from game.missiongenerator.aircraft.landingoption import OptLanding, landing_options_for
 from game.settings import Settings
 
 
@@ -37,22 +36,21 @@ def _flight(
 @pytest.mark.parametrize(
     "flight,expected",
     [
-        (_flight(), None),
-        (_flight(large=True), None),
-        (_flight(large=True, restrict_pair=True), 2),
-        (_flight(large=True, restrict_pair=True, overhead=True), 3),
-        (_flight(large=True, overhead=True), 3),
-        (_flight(restrict_pair=True), None),
-        (_flight(overhead=True), 3),
-        (_flight(restrict_pair=True, overhead=True), 3),
-        (_flight(overhead=True, helo=True), 3),
-        (_flight(overhead=True, fleet=True), 3),
-        (_flight(large=True, restrict_pair=True, fleet=True), None),
+        (_flight(), []),
+        (_flight(large=True), []),
+        (_flight(large=True, restrict_pair=True), [2]),
+        (_flight(large=True, restrict_pair=True, overhead=True), [3, 2]),
+        (_flight(large=True, overhead=True), [3]),
+        (_flight(restrict_pair=True), []),
+        (_flight(overhead=True), [3]),
+        (_flight(restrict_pair=True, overhead=True), [3]),
+        (_flight(overhead=True, helo=True), [3]),
+        (_flight(overhead=True, fleet=True), [3]),
+        (_flight(large=True, restrict_pair=True, fleet=True), []),
     ],
 )
-def test_landing_option_for(flight: MagicMock, expected: Optional[int]) -> None:
-    option = landing_option_for(flight)
-    assert (None if option is None else option.value) == expected
+def test_landing_options_for(flight: MagicMock, expected: list[int]) -> None:
+    assert [o.value for o in landing_options_for(flight)] == expected
 
 
 @pytest.mark.parametrize(
@@ -73,13 +71,12 @@ def test_is_large_airplane(dcs_type: type[FlyingType], expected: bool) -> None:
     assert aircraft.is_large_airplane is expected
 
 
-def test_option_is_set_on_first_waypoint() -> None:
-    flight = _flight(large=True, restrict_pair=True)
+def test_options_are_set_on_first_waypoint() -> None:
+    flight = _flight(large=True, restrict_pair=True, overhead=True)
     point = SimpleNamespace(tasks=[])
     group = MagicMock(points=[point])
     AircraftBehavior(FlightType.FERRY, MagicMock()).configure_behavior(flight, group)
     options = [t for t in point.tasks if isinstance(t, OptLanding)]
-    assert len(options) == 1
-    params = options[0].params["action"]["params"]
-    assert params == {"name": 36, "value": 2}
-    assert type(params["value"]) is int
+    params = [o.params["action"]["params"] for o in options]
+    assert params == [{"name": 36, "value": 3}, {"name": 36, "value": 2}]
+    assert all(type(p["value"]) is int for p in params)
