@@ -378,6 +378,28 @@ class Settings:
             "turn, for each coalition."
         ),
     )
+    ai_restrict_large_aircraft_pair_landing: bool = boolean_option(
+        "Restrict pair landings for large AI aircraft",
+        page=CAMPAIGN_DOCTRINE_PAGE,
+        section=GENERAL_SECTION,
+        default=True,
+        detail=(
+            "AI bombers, transports, tankers, and other large airplanes (wingspan over "
+            "22 m) will land individually instead of in pairs. Has no effect if overhead "
+            "break landings are enabled."
+        ),
+    )
+    ai_overhead_break_landing: bool = boolean_option(
+        "AI uses overhead break landings",
+        page=CAMPAIGN_DOCTRINE_PAGE,
+        section=GENERAL_SECTION,
+        default=False,
+        detail=(
+            "All AI flights will use an overhead break when landing. DCS only allows "
+            "one landing option per flight, so this overrides the pair landing "
+            "restriction for large aircraft."
+        ),
+    )
     max_plane_altitude_offset: int = bounded_int_option(
         "Maximum randomized altitude offset (x1000 ft) for airplanes.",
         page=CAMPAIGN_DOCTRINE_PAGE,

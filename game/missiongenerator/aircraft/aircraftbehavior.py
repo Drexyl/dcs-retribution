@@ -44,6 +44,7 @@ from game.ato.flightplans.formationattack import FormationAttackLayout
 from game.ato.flightplans.packagerefueling import PackageRefuelingFlightPlan
 from game.ato.flightplans.shiprecoverytanker import RecoveryTankerFlightPlan
 from game.ato.flightplans.theaterrefueling import TheaterRefuelingFlightPlan
+from game.missiongenerator.aircraft.landingoption import landing_option_for
 from game.missiongenerator.missiondata import MissionData
 from game.utils import nautical_miles, knots, feet
 
@@ -160,6 +161,9 @@ class AircraftBehavior:
 
         if ai_vertical_takoff_landing and flight.is_helo:
             group.points[0].tasks.append(OptVerticalTakeoffLanding(True))
+
+        if (landing_option := landing_option_for(flight)) is not None:
+            group.points[0].tasks.append(landing_option)
 
         # Confiscate the bullets of AI missions that do not rely on the gun. There is no
         # "all but gun" RTB winchester option, so air to ground missions with mixed
