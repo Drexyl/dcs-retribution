@@ -348,6 +348,7 @@ local function setup()
                 instance.pilot_units[pilot] = {
                     paradrop_zone = paradrop_zone,
                     flight = fixed_wing and flight_state or nil,
+                    target_zone = flight.target_zone,
                 }
                 if toboolean(flight.preload) then
                     preload_units[pilot] = instance
@@ -546,20 +547,38 @@ local function setup()
         end):Start(math.max(height / PARACHUTE_DESCENT_RATE, 1))
     end
 
+    --- Logs how close an AI fixed-wing transport came to its target, once it is on its way out, for troubleshooting.
+    local function log_closest_approach(unit, transport)
+        local zone = transport.target_zone and trigger.misc.getZone(transport.target_zone)
+        if not zone or transport.approach_logged then
+            return
+        end
+        local position = unit:GetCoordinate()
+        local range = distance(position, zone.point)
+        if not transport.closest or range < transport.closest then
+            transport.closest = range
+            transport.closest_height = position.y - position:GetLandHeight()
+        elseif transport.closest < 25000 and range > transport.closest + 5000 then
+            transport.approach_logged = true
+            log("%s came within %d m of its target, %d m above the ground", unit:GetName(), transport.closest, transport.closest_height)
+        end
+    end
+
     local function service_ai_transports(instance)
         local ctld = instance.ctld
         for unit_name, transport in pairs(instance.pilot_units) do
             local unit = UNIT:FindByName(unit_name)
             if not unit or not unit:IsAlive() or unit:IsPlayer() then
                 -- Not an AI transport in the mission (yet).
-            elseif transport.paradrop_zone then
-                if has_troops(instance, unit_name) and not is_landed(instance, unit) then
+            elseif transport.flight and not is_landed(instance, unit) then
+                log_closest_approach(unit, transport)
+                if transport.paradrop_zone and has_troops(instance, unit_name) then
                     local zone = ZONE:FindByName(transport.paradrop_zone)
                     if zone and unit:IsInZone(zone) then
                         paradrop(instance, unit)
                     end
                 end
-            elseif is_landed(instance, unit) then
+            elseif not transport.paradrop_zone and is_landed(instance, unit) then
                 if not has_troops(instance, unit_name) then
                     if ctld:IsUnitInZone(unit, CTLD.CargoZoneType.LOAD) or ctld:IsUnitInZone(unit, CTLD.CargoZoneType.SHIP) then
                         local cargo = largest_troop_cargo(instance, unit)

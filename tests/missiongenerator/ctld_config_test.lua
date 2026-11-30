@@ -27,6 +27,7 @@ local smokes       -- zone names smoked
 local autolases
 local errors
 local now          -- mission time
+local infos        -- messages logged
 local spawns       -- groups spawned through SPAWN
 local ground_groups -- DCS ground groups by coalition
 local trigger_zones -- zone name -> { point, radius }
@@ -75,7 +76,7 @@ local function mock_unit(name, type_name, options)
     function unit:InAir() return self.in_air end
     function unit:GetGroup() return { unit_name = self.name } end
     function unit:GetHeading() return self.heading end
-    function unit:GetCoordinate() return mock_coordinate(1000, GROUND + self.agl, 2000) end
+    function unit:GetCoordinate() return mock_coordinate(self.x or 1000, GROUND + self.agl, 2000) end
     function unit:IsInZone(zone) return self.in_zones[zone.name] == true end
     units[name] = unit
     return unit
@@ -170,13 +171,13 @@ end
 
 local function setup(options, data)
     ctlds, timers, event_handlers, units, dcs_units, dcs_groups = {}, {}, {}, {}, {}, {}
-    smokes, autolases, errors, spawns = {}, {}, {}, {}
+    smokes, autolases, errors, spawns, infos = {}, {}, {}, {}, {}
     ground_groups = { [1] = {}, [2] = {} }
     trigger_zones = { ["C-130J target"] = { point = { x = 0, y = 0, z = 0 }, radius = 2500 } }
     RetributionCTLD = nil
 
     env = {
-        info = function() end,
+        info = function(m) table.insert(infos, m) end,
         warning = function(m) table.insert(errors, m) end,
         error = function(m) table.insert(errors, m) end,
     }
@@ -742,6 +743,28 @@ local function test_helicopter_troops_spread_out()
     end
 end
 
+local function test_closest_approach_is_logged()
+    setup({ airliftcrates = false })
+    local c130 = mock_unit("C-130J 1", "C-130J-30", { in_air = true, agl = 300 })
+    local function logged()
+        local count = 0
+        for _, message in ipairs(infos) do
+            if message:find("C-130J 1 came within", 1, true) then count = count + 1 end
+        end
+        return count
+    end
+    for _, x in ipairs({ 60000, 20000, 3000, 6000 }) do
+        c130.x = x
+        run_ai_check()
+        check(logged() == 0, "nothing to report yet")
+    end
+    c130.x = 12000
+    run_ai_check()
+    run_ai_check()
+    check(logged() == 1, "reported once, on the way out")
+    check(infos[#infos]:find("3605 m of its target, 300 m above", 1, true) ~= nil, "closest range and height")
+end
+
 local function test_paradrop_exclusions()
     setup()
     local ctld = ctlds.blue
@@ -851,6 +874,7 @@ local tests = {
     test_ai_on_carrier_and_inair_bug,
     test_players_and_dead_units_ignored,
     test_fixed_wing_paradrop,
+    test_closest_approach_is_logged,
     test_paradrop_exclusions,
     test_troops_fight_for_target_zone,
     test_troops_outside_target_zones,
