@@ -19,6 +19,7 @@ from game.theater import TheaterGroundObject
 from game.theater.iadsnetwork.iadsrole import IadsRole
 from game.utils import escape_string_for_lua
 from .missiondata import MissionData
+from .pathingdata import PathingDataGenerator, pathing_enabled
 
 if TYPE_CHECKING:
     from game import Game
@@ -290,6 +291,11 @@ class LuaGenerator:
             escort_item.add_key_value(
                 "engagementRangeMeters", str(escort.engagement_range_meters)
             )
+
+        if pathing_enabled(self.game.settings):
+            PathingDataGenerator(
+                self.game, self.mission_data, self.mission.start_time
+            ).generate(lua_data.add_item("Pathing"))
 
         trigger = TriggerStart(comment="Set DCS Retribution data")
         trigger.add_action(DoScript(String(lua_data.create_operations_lua())))

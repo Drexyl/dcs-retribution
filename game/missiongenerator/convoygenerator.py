@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import logging
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING, List, Optional
 
 from dcs import Mission
 from dcs.mapping import Point
@@ -12,6 +12,8 @@ from dcs.unitgroup import VehicleGroup
 
 from game.dcs.groundunittype import GroundUnitType
 from game.missiongenerator.groundforcepainter import GroundForcePainter
+from game.missiongenerator.missiondata import MissionData
+from game.missiongenerator.pathingdata import pathing_enabled
 from game.transfers import Convoy
 from game.unitmap import UnitMap
 from game.utils import kph
@@ -22,10 +24,17 @@ if TYPE_CHECKING:
 
 
 class ConvoyGenerator:
-    def __init__(self, mission: Mission, game: Game, unit_map: UnitMap) -> None:
+    def __init__(
+        self,
+        mission: Mission,
+        game: Game,
+        unit_map: UnitMap,
+        mission_data: Optional[MissionData] = None,
+    ) -> None:
         self.mission = mission
         self.game = game
         self.unit_map = unit_map
+        self.mission_data = mission_data
         self.count = itertools.count()
 
     def generate(self) -> None:
@@ -103,6 +112,8 @@ class ConvoyGenerator:
 
         self.make_drivable(group)
         self.unit_map.add_convoy_units(group, convoy)
+        if self.mission_data is not None and pathing_enabled(self.game.settings):
+            self.mission_data.pathing_convoys.append((name, convoy.player_owned))
         return group
 
     def _create_mixed_unit_group(

@@ -32,6 +32,7 @@
 * **[Campaign]** New campaign: Germany - Fulda Gap 1985 (Cold War Germany map), by RetLab, built on Starfire's Crossing the Rubicon, SAM sites from Carsten's Cold War Germany Framework
 * **[Campaign]** New campaign: Afghanistan - Red Bear 1985, by RetLab, with scenery targets from Starfire's Graveyard of Empires and Clash of the Titans
 * **[Campaign]** New campaign: Germany - Northern Shield 1988 (Cold War Germany map), by RetLab, built on Starfire's Crossing the Rubicon, SAM sites from Carsten's Cold War Germany Framework
+* **[Plugins]** New A* Pathing plugin (off by default): AI front line units, convoys and ships plan safer routes in-mission with Moose's A* search, and carriers/LHAs cycle between steaming into the wind for flight operations and regaining sea room. Works with or without Moose Airboss.
 
 ## Fixes
 * **[Mission Generation]** Fix mission generation dying on "Duplicate convoy unit": convoy and cargo-ship names no longer reset each turn onto a convoy still in transit.

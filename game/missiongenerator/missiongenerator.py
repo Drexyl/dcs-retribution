@@ -113,8 +113,12 @@ class MissionGenerator:
         MotorpoolPopulator(self.game).populate()
         tgo_generator.generate()
 
-        ConvoyGenerator(self.mission, self.game, self.unit_map).generate()
-        CargoShipGenerator(self.mission, self.game, self.unit_map).generate()
+        ConvoyGenerator(
+            self.mission, self.game, self.unit_map, self.mission_data
+        ).generate()
+        CargoShipGenerator(
+            self.mission, self.game, self.unit_map, self.mission_data
+        ).generate()
 
         self.generate_destroyed_units()
 

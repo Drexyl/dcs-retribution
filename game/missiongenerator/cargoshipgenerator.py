@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import itertools
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 from dcs import Mission
 from dcs.unitgroup import ShipGroup
 
+from game.missiongenerator.missiondata import MissionData
+from game.missiongenerator.pathingdata import pathing_enabled
 from game.transfers import CargoShip
 from game.unitmap import UnitMap
 from game.utils import knots
@@ -15,10 +17,17 @@ if TYPE_CHECKING:
 
 
 class CargoShipGenerator:
-    def __init__(self, mission: Mission, game: Game, unit_map: UnitMap) -> None:
+    def __init__(
+        self,
+        mission: Mission,
+        game: Game,
+        unit_map: UnitMap,
+        mission_data: Optional[MissionData] = None,
+    ) -> None:
         self.mission = mission
         self.game = game
         self.unit_map = unit_map
+        self.mission_data = mission_data
         self.count = itertools.count()
 
     def generate(self) -> None:
@@ -47,4 +56,6 @@ class CargoShipGenerator:
             # type of ship.
             group.add_waypoint(waypoint, speed=knots(12).kph)
         self.unit_map.add_cargo_ship(group, ship)
+        if self.mission_data is not None and pathing_enabled(self.game.settings):
+            self.mission_data.pathing_cargo_ships.append((ship.name, ship.player_owned))
         return group

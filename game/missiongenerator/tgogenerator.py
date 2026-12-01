@@ -62,6 +62,12 @@ from game.missiongenerator.groundforcepainter import (
     GroundForcePainter,
 )
 from game.missiongenerator.missiondata import CarrierInfo, MissionData
+from game.missiongenerator.pathingdata import (
+    PathingDataGenerator,
+    airboss_controls,
+    flight_ops_course,
+    pathing_option,
+)
 from game.point_with_heading import PointWithHeading
 from game.radio.RadioFrequencyContainer import RadioFrequencyContainer
 from game.radio.radios import RadioFrequency, RadioRegistry
@@ -676,6 +682,8 @@ class GenericCarrierGenerator(GroundObjectGenerator):
             # count those as the time the carrier uses to move and the mission
             # time as the recovery window.
             brc = self.steam_into_wind(ship_group)
+            if brc is not None:
+                brc = self.flight_ops_brc(brc)
 
             # Set Carrier Specific Options
             if g_id == 0 and self.control_point.runway_is_operational():
@@ -752,6 +760,24 @@ class GenericCarrierGenerator(GroundObjectGenerator):
                 self.ground_object.rotate(brc)
                 return brc
         return None
+
+    def flight_ops_brc(self, brc: Heading) -> Heading:
+        """The course for flight operations, as shown on the kneeboard.
+
+        With the A* pathing plugin the ship accounts for its angled deck when it turns
+        into the wind. When AIRBOSS is running it chooses (and announces) the course.
+        """
+        settings = self.game.settings
+        if not pathing_option(settings, "carriers") or airboss_controls(
+            settings, self.control_point
+        ):
+            return brc
+        course, _ = flight_ops_course(
+            self.game.conditions.weather.wind.at_0m,
+            PathingDataGenerator.deck_angle(self.control_point),
+            float(settings.plugins.get("astarpathing.windOverDeck", 25)),
+        )
+        return course
 
     def tacan_callsign(self) -> str:
         raise NotImplementedError

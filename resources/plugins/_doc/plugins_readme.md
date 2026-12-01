@@ -40,6 +40,33 @@ It is mandatory.
 
 This plugin replaces the vanilla JTAC functionality in dcs-liberation.
 
+### The *astarpathing* plugin
+
+Plans routes in-mission for AI front line units, convoys and ships, and runs carriers and
+LHAs through flight operations cycles. Off by default. It builds on Moose's `Core.Astar`
+(`RETPATH_ASTAR` in `astar_core.lua` inherits from `ASTAR`), with real edge costs and
+searches spread over many frames.
+
+* **Front line units** keep all their original waypoints and tasks; safe points are added
+  in between. Open water and cliffs are impassable, rivers are only crossed on bridges,
+  and routes out of sight of known enemy direct fire are preferred. If no route is found
+  the group keeps the one it was generated with. Morale and artillery fallbacks use a
+  planned route as well.
+* **Convoys** drive round enemy armour by road, up to 1.5 times the distance.
+* **Cargo ships and moving warships** avoid land, shoals, coastal batteries and warships.
+* **Carriers and LHAs** steam into the wind around the launches and recoveries planned in
+  the ATO, when aircraft are inbound or a player is getting ready on deck, and when asked
+  to (F10, *Carrier operations*). In between they regain sea room, so that the next leg
+  into the wind is clear of land. Escorts follow in formation.
+* With **Moose Airboss** its recovery windows (configured or from the skipper menu) stay
+  in charge. Only its turn into the wind is replaced, because Airboss does not check it
+  for land. If sea room runs out during a recovery, the recovery is paused, the ship moves
+  once the pattern is clear, and the recovery resumes on the new leg. Optionally, recovery
+  windows are added from the ATO.
+
+Enable *Draw planned routes on the F10 map* to see the routes, and look for `RETPATH` in
+`dcs.log`. Tests run the real Lua and the real Moose outside DCS: `pytest tests/pathing`.
+
 ### Known third-party plugins
 
 Plugins not included with Liberation can be installed by adding them to the

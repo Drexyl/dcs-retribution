@@ -1,0 +1,100 @@
+{
+    "nameInUI": "A* Pathing (AI ground & naval)",
+    "descriptionInUI": "Plans safer routes in-mission for AI front line units, convoys and ships with Moose's A* search, and runs carriers through launch/recovery cycles into the wind. Works with Moose Airboss.",
+    "defaultValue": false,
+    "specificOptions": [
+        {
+            "nameInUI": "Front line units",
+            "mnemonic": "ground",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Convoys",
+            "mnemonic": "convoys",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Cargo ships and moving warships",
+            "mnemonic": "ships",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Carriers and LHAs (flight operations cycles)",
+            "mnemonic": "carriers",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Ground threat awareness (0 terrain only, 1 weapon range, 2 line of sight)",
+            "mnemonic": "groundAwareness",
+            "minimumValue": 0,
+            "maximumValue": 2,
+            "defaultValue": 2
+        },
+        {
+            "nameInUI": "Carrier wind over deck (kts)",
+            "mnemonic": "windOverDeck",
+            "minimumValue": 10,
+            "maximumValue": 35,
+            "defaultValue": 25
+        },
+        {
+            "nameInUI": "Turn into wind for inbound aircraft within (nm)",
+            "mnemonic": "inboundRange",
+            "minimumValue": 5,
+            "maximumValue": 60,
+            "defaultValue": 25
+        },
+        {
+            "nameInUI": "Turn into wind ahead of planned flight ops (mins)",
+            "mnemonic": "leadTime",
+            "minimumValue": 2,
+            "maximumValue": 20,
+            "defaultValue": 5
+        },
+        {
+            "nameInUI": "Airboss: add recovery windows from the ATO",
+            "mnemonic": "airbossAtoWindows",
+            "defaultValue": false
+        },
+        {
+            "nameInUI": "Search effort per tick (lower if the mission stutters)",
+            "mnemonic": "budget",
+            "minimumValue": 10,
+            "maximumValue": 300,
+            "defaultValue": 60
+        },
+        {
+            "nameInUI": "Draw planned routes on the F10 map (debug)",
+            "mnemonic": "debugDraw",
+            "defaultValue": false
+        }
+    ],
+    "scriptsWorkOrders": [
+        {
+            "file": "astar_core.lua",
+            "mnemonic": "astar_core"
+        },
+        {
+            "file": "astar_terrain.lua",
+            "mnemonic": "astar_terrain"
+        },
+        {
+            "file": "astar_ground.lua",
+            "mnemonic": "astar_ground"
+        },
+        {
+            "file": "astar_naval.lua",
+            "mnemonic": "astar_naval"
+        },
+        {
+            "file": "astar_carrier.lua",
+            "mnemonic": "astar_carrier"
+        }
+    ],
+    "configurationWorkOrders": [
+        {
+            "file": "astar_main.lua",
+            "mnemonic": "astar_main"
+        }
+    ]
+}

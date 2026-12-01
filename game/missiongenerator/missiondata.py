@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 
 from dcs.flyingunit import FlyingUnit
+from dcs.mapping import Point
 from dcs.unitgroup import ShipGroup
 
 from game.dcs.aircrafttype import AircraftType
@@ -112,6 +113,23 @@ class FrontlineUnitGroupsInfo:
 
 
 @dataclass
+class FrontLinePathingInfo:
+    """A front line group, as needed by the A* pathing plugin."""
+
+    group_name: str
+    player: Player
+    position: Point
+    #: Artillery holds its position and only moves to fall back.
+    artillery: bool
+    #: Range of its direct fire weapons in meters, or 0 for indirect fire units.
+    direct_fire_range: float
+    #: Lua (1-based) index of the fallback waypoint reserved for the morale trigger, if
+    #: the group has one. It is not part of the group's planned advance.
+    retreat_index: Optional[int] = None
+    retreat: Optional[Point] = None
+
+
+@dataclass
 class MissionData:
     awacs: list[AwacsInfo] = field(default_factory=list)
     runways: list[RunwayData] = field(default_factory=list)
@@ -125,3 +143,7 @@ class MissionData:
     cp_stack: dict[UUID, Distance] = field(default_factory=dict)
     player_frontline_groups: list[FrontlineUnitGroupsInfo] = field(default_factory=list)
     enemy_frontline_groups: list[FrontlineUnitGroupsInfo] = field(default_factory=list)
+    # The following are for the A* pathing plugin and stay empty when it is disabled.
+    pathing_front_line: list[FrontLinePathingInfo] = field(default_factory=list)
+    pathing_convoys: list[tuple[str, Player]] = field(default_factory=list)
+    pathing_cargo_ships: list[tuple[str, Player]] = field(default_factory=list)

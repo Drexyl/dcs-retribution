@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import List, Optional, TYPE_CHECKING, Tuple
 
 from dcs import Mission
-from dcs.action import AITaskPush
+from dcs.action import AITaskPush, Action, DoScript
 from dcs.condition import GroupLifeLess, Or, TimeAfter, UnitDamaged
 from dcs.country import Country
 from dcs.mapping import Point, Vector2
@@ -24,6 +24,7 @@ from dcs.task import (
     SetInvisibleCommand,
     OptAlarmState,
 )
+from dcs.translation import String
 from dcs.triggers import Event, TriggerOnce
 from dcs.unit import Skill, Vehicle
 from dcs.unitgroup import VehicleGroup
@@ -42,11 +43,17 @@ from game.naming import namegen
 from game.radio.radios import RadioRegistry
 from game.theater.controlpoint import ControlPoint, Player
 from game.unitmap import UnitMap
-from game.utils import Heading
+from game.utils import Heading, escape_string_for_lua
 from .aircraft.aircraftpainter import AircraftPainterJtac
 from .frontlineconflictdescription import FrontLineConflictDescription
 from .groundforcepainter import GroundForcePainter
-from .missiondata import JtacInfo, MissionData, FrontlineUnitGroupsInfo
+from .missiondata import (
+    FrontLinePathingInfo,
+    FrontlineUnitGroupsInfo,
+    JtacInfo,
+    MissionData,
+)
+from .pathingdata import DIRECT_FIRE_CLASSES, pathing_option
 from ..ato import FlightType
 
 if TYPE_CHECKING:
@@ -94,6 +101,8 @@ class FlotGenerator:
         self.unit_map = unit_map
         self.radio_registry = radio_registry
         self.mission_data = mission_data
+        #: Lua index of the waypoint each group falls back to, by group ID.
+        self.retreat_indices: dict[int, int] = {}
 
     def generate(self) -> None:
         position = FrontLineConflictDescription.frontline_position(
@@ -140,6 +149,10 @@ class FlotGenerator:
             self.conflict.red_cp,
             self.conflict.blue_cp,
         )
+
+        if pathing_option(self.game.settings, "ground"):
+            self._record_pathing_info(Player.BLUE, self.player_stance, player_groups)
+            self._record_pathing_info(Player.RED, self.enemy_stance, enemy_groups)
 
         # Add JTAC
         if self.game.blue.faction.has_jtac:
@@ -213,6 +226,57 @@ class FlotGenerator:
                         group_name=vehicle_group.name, unit_type=combat_group.unit_type
                     )
                 )
+
+    def _record_pathing_info(
+        self,
+        player: Player,
+        stance: CombatStance,
+        groups: List[Tuple[VehicleGroup, CombatGroup]],
+    ) -> None:
+        for dcs_group, group in groups:
+            retreat_index = self.retreat_indices.get(dcs_group.id)
+            direct_fire_range = 0.0
+            if group.unit_type.unit_class in DIRECT_FIRE_CLASSES:
+                direct_fire_range = getattr(
+                    group.unit_type.dcs_unit_type, "threat_range", 0
+                )
+            self.mission_data.pathing_front_line.append(
+                FrontLinePathingInfo(
+                    group_name=dcs_group.name,
+                    player=player,
+                    position=dcs_group.points[0].position,
+                    artillery=group.role is CombatGroupRole.ARTILLERY
+                    and stance is not CombatStance.RETREAT,
+                    direct_fire_range=direct_fire_range,
+                    retreat_index=retreat_index,
+                    retreat=(
+                        dcs_group.points[retreat_index - 1].position
+                        if retreat_index is not None
+                        else None
+                    ),
+                )
+            )
+
+    def _fallback_action(self, dcs_group: VehicleGroup) -> Action:
+        """The trigger action that sends a group to its fallback waypoint.
+
+        The triggered task is a GoToWaypoint by index. The A* pathing plugin replaces the
+        route in-mission, which moves the waypoints to other indices, so when it is
+        enabled it is asked to run the fall back instead. If it has not touched the group
+        (or is not running) the original task is pushed.
+        """
+        task_index = len(dcs_group.tasks)
+        if not pathing_option(self.game.settings, "ground"):
+            return AITaskPush(dcs_group.id, task_index)
+        name = escape_string_for_lua(dcs_group.name)
+        script = [
+            f'local name, index = "{name}", {task_index}',
+            "if not (RETPATH and RETPATH.retreat and RETPATH.retreat(name)) then",
+            "    local group = Group.getByName(name)",
+            "    if group then trigger.action.pushAITask(group, index) end",
+            "end",
+        ]
+        return DoScript(String("\n".join(script)))
 
     def gen_infantry_group_for_group(
         self,
@@ -391,10 +455,9 @@ class FlotGenerator:
             retreat_task.number = 4
             dcs_group.add_trigger_action(retreat_task)
 
-            artillery_fallback.add_action(
-                AITaskPush(dcs_group.id, len(dcs_group.tasks))
-            )
+            artillery_fallback.add_action(self._fallback_action(dcs_group))
             self.mission.triggerrules.triggers.append(artillery_fallback)
+            self.retreat_indices[dcs_group.id] = len(dcs_group.points)
 
             for u in dcs_group.units:
                 u.heading = (forward_heading + Heading.random(-5, 5)).degrees
@@ -617,9 +680,10 @@ class FlotGenerator:
         fallback.add_condition(GroupLifeLess(dcs_group.id, random.randint(51, 76)))
 
         # Do retreat to the configured retreat waypoint
-        fallback.add_action(AITaskPush(dcs_group.id, len(dcs_group.tasks)))
+        fallback.add_action(self._fallback_action(dcs_group))
 
         self.mission.triggerrules.triggers.append(fallback)
+        self.retreat_indices[dcs_group.id] = len(dcs_group.points)
 
     def find_retreat_point(
         self,
