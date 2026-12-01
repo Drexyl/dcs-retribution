@@ -167,6 +167,18 @@ class Builder(FormationAttackBuilder[AirAssaultFlightPlan, AirAssaultLayout]):
         drop_off_zone = MissionTarget("Dropoff zone", drop_pos)
         dz = builder.dropoff_zone(drop_off_zone) if self.flight.is_helo else None
 
+        nav_from = builder.nav_path(
+            drop_off_zone.position,
+            self.flight.arrival.position,
+            altitude,
+            altitude_is_agl,
+        )
+        if self.flight.is_hercules and not nav_from:
+            # Without a waypoint on the way home the flight goes straight from the drop
+            # at 1000 ft AGL to the landing. Climb to cruise altitude first.
+            climb = tgt.position.midpoint(self.flight.arrival.position)
+            nav_from = [builder.nav(climb, altitude, altitude_is_agl)]
+
         return AirAssaultLayout(
             departure=builder.takeoff(self.flight.departure),
             pickup=pickup,
@@ -179,12 +191,7 @@ class Builder(FormationAttackBuilder[AirAssaultFlightPlan, AirAssaultLayout]):
             ingress=ingress,
             drop_off=dz,
             targets=[assault_area],
-            nav_from=builder.nav_path(
-                drop_off_zone.position,
-                self.flight.arrival.position,
-                altitude,
-                altitude_is_agl,
-            ),
+            nav_from=nav_from,
             arrival=builder.land(self.flight.arrival),
             divert=builder.divert(self.flight.divert),
             bullseye=builder.bullseye(),
