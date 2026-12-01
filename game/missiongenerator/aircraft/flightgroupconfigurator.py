@@ -33,6 +33,7 @@ from game.missiongenerator.missiondata import EscortInfo
 from game.squadrons import Pilot
 from .aircraftbehavior import AircraftBehavior
 from .aircraftpainter import AircraftPainter
+from . import ewscript3
 from .bingoestimator import BingoEstimator
 from .flightdata import FlightData
 from .waypoints import WaypointGenerator
@@ -218,6 +219,72 @@ class FlightGroupConfigurator:
             laser_codes.append(None)
 
         self.handle_ew_jamming(member, unit)
+        self.handle_ewscript3(member, unit)
+
+    def handle_ewscript3(self, member: FlightMember, unit: FlyingUnit) -> None:
+        # EW Script 3.0 (EA-18G AEA): register aircraft carrying offensive jamming pods
+        settings = self.flight.coalition.game.settings
+        if not ewscript3.ewscript3_enabled(settings):
+            return
+        if not ewscript3.ewscript3_side_enabled(self.flight, settings):
+            return
+        loadout = ewscript3.jammer_loadout_key(member, self.flight)
+        if loadout is None:
+            self.handle_ewscript3_self_protect(member, unit)
+            return
+        ai = not member.is_player
+        if ai and not ewscript3.ewscript3_option(settings, "ai_enabled"):
+            return
+        if not ai and not ewscript3.ewscript3_option(settings, "players_enabled"):
+            return
+        starts_armed = ewscript3.starts_inside_window(self.flight)
+        trigger = TriggerStart(comment=f"EWScript3-{unit.name}")
+        trigger.add_action(
+            DoScript(
+                String(
+                    ewscript3.register_jammer_script(
+                        unit.name,
+                        loadout,
+                        ai=ai,
+                        gated=ewscript3.flight_has_jamming_window(self.flight),
+                        max_targets=ewscript3.jammer_max_targets(member, self.flight),
+                        armed=starts_armed,
+                    )
+                )
+            )
+        )
+        self.mission.triggerrules.triggers.append(trigger)
+        # AI jammers hold course and jam instead of manoeuvring. Jammers limited to the
+        # mission window only do so inside it (see ewscript3_window).
+        if ai and (starts_armed or not ewscript3.is_gated(self.flight, settings)):
+            ewscript3.set_react_to_threat(
+                self.group.points[0], OptReactOnThreat.Values.PassiveDefense
+            )
+
+    def handle_ewscript3_self_protect(
+        self, member: FlightMember, unit: FlyingUnit
+    ) -> None:
+        # EW Script 3.0: self-protection jammers (defensive ECM pods / internal ECM)
+        settings = self.flight.coalition.game.settings
+        if not ewscript3.ewscript3_option(settings, "spj_enabled"):
+            return
+        if member.is_player and not ewscript3.ewscript3_option(settings, "spj_players"):
+            return
+        spj = ewscript3.self_protection_jammer(member, self.flight, settings)
+        if spj is None:
+            return
+        gen, pod = spj
+        trigger = TriggerStart(comment=f"EWScript3-SPJ-{unit.name}")
+        trigger.add_action(
+            DoScript(
+                String(
+                    ewscript3.register_self_protect_script(
+                        unit.name, gen, pod, ai=not member.is_player
+                    )
+                )
+            )
+        )
+        self.mission.triggerrules.triggers.append(trigger)
 
     def handle_ew_jamming(self, member: FlightMember, unit: FlyingUnit) -> None:
         if not member.is_player:
