@@ -19,6 +19,7 @@ from game.theater import (
     NavalControlPoint,
     EssexCarrier,
 )
+from game.theater.exactsite import generate_exact_site
 from game.theater.controlpoint import warn_if_motorpool_inside_capture_zone
 from game.theater.theatergroundobject import (
     BuildingGroundObject,
@@ -110,6 +111,10 @@ class ModSettings:
     tornado_adv: bool = False
     frenchpack: bool = False
     high_digit_sams: bool = False
+    #: The Ultimate Compilation is a different mod, not a newer HDS: it renames
+    #: units the original still uses, so the two cannot be installed together and
+    #: the wizard does not let both be selected.
+    high_digit_sams_ultimate: bool = False
     ov10a_bronco: bool = False
     spanishnavypack: bool = False
     swedishmilitaryassetspack: bool = False
@@ -491,6 +496,8 @@ class AirbaseGroundObjectGenerator(ControlPointGroundObjectGenerator):
         aa_tasking.insert(0, GroupTask.LORAD)
         for position in presets.long_range_sams:
             self.generate_aa_at(position, aa_tasking)
+        for exact_site in presets.exact_air_defenses:
+            generate_exact_site(self, exact_site)
 
     def generate_ewrs(self) -> None:
         for position in self.control_point.preset_locations.ewrs:
