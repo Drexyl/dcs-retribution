@@ -234,6 +234,11 @@ local function opscsar_main()
         -- after the mission, so with the default no player helicopter is ever a
         -- rescue helicopter: no menu, no pickup, silently.
         my.useprefix = false
+        -- Newer MOOSE builds halve the FARP/MASH delivery distance to 500 m and
+        -- switch on a "Smoke Closest MASH" command. Keep the behaviour CSAR was
+        -- built and tested with.
+        my.FARPRescueDistance = 1000
+        my.EnableMenuSmokeMASH = false
         -- MOOSE defaults these to USA/Russia and applies them with InitCountry()
         -- when spawning a pilot. DCS derives coalition membership from country, so
         -- they must match the faction actually flying for this side.
@@ -565,6 +570,22 @@ local function opscsar_main()
         -- MOOSE update, so all of this overrides the instance instead.
         -- ------------------------------------------------------------------
 
+        local function can_carry(unit)
+            -- Newer MOOSE builds list aircraft with no room (Ka-50) as 0.
+            local capacity = my.AircraftType[unit:GetTypeName()]
+            return capacity == nil or capacity > 0
+        end
+
+        -- MOOSE judges a group by its unit #1 and refuses menus to one without
+        -- it, but a flight whose #1 slot is empty can still have a crewed #2.
+        local function menu_group(group)
+            return setmetatable({
+                IsAlive = function()
+                    return group:IsAlive() or (group:GetFirstUnitAlive() and true)
+                end,
+            }, { __index = group })
+        end
+
         -- One F10 command set per crewed helicopter.
         --
         -- A Retribution flight is one DCS group holding every client slot.
@@ -581,12 +602,16 @@ local function opscsar_main()
         -- would re-point the first aircraft's commands at the second. That
         -- rules out _GetCustomCallSign, which answers with unit #1's callsign
         -- for every aircraft.
+        --
+        -- When somebody takes a slot, MOOSE calls Remove on the group's addedTo
+        -- entry and forgets it, so that the menu is rebuilt for whoever is in
+        -- the group now. Hence the Remove on ours.
         function my:_AddMedevacMenuItem()
             local crewed = {}
             local by_group = {}
             for _, group in pairs(self.allheligroupset:GetSetObjects()) do
                 for _, unit in pairs(group:GetUnits() or {}) do
-                    if unit:IsAlive() and unit:IsPlayer() then
+                    if unit:IsAlive() and unit:IsPlayer() and can_carry(unit) then
                         local unit_name = unit:GetName()
                         crewed[unit_name] = unit_name
                         by_group[group] = by_group[group] or {}
@@ -598,9 +623,21 @@ local function opscsar_main()
 
             for group, units in pairs(by_group) do
                 local group_name = group:GetName()
-                self.addedTo[group_name] = self.addedTo[group_name] or {}
-                -- unit name -> the name of its submenu
-                local labels = self.addedTo[group_name]
+                local menu = self.addedTo[group_name]
+                if menu == nil then
+                    local owner = menu_group(group)
+                    local root = MENU_GROUP:New(owner, self.topmenuname or "CSAR")
+                    menu = {
+                        owner = owner,
+                        root = root,
+                        labels = {}, -- unit name -> the name of its submenu
+                        Remove = function()
+                            root:Remove()
+                        end,
+                    }
+                    self.addedTo[group_name] = menu
+                end
+                local labels = menu.labels
                 for _, unit in ipairs(units) do
                     local unit_name = unit:GetName()
                     if labels[unit_name] == nil then
@@ -613,12 +650,11 @@ local function opscsar_main()
                         end
                         labels[unit_name] = label
 
-                        local root = MENU_GROUP:New(group, self.topmenuname or "CSAR")
-                        local submenu = MENU_GROUP:New(group, label, root)
+                        local submenu = MENU_GROUP:New(menu.owner, label, menu.root)
                         local last
                         local function add(text, handler)
                             last = MENU_GROUP_COMMAND:New(
-                                group,
+                                menu.owner,
                                 text,
                                 submenu,
                                 handler,
@@ -661,12 +697,14 @@ local function opscsar_main()
             return display_to_all(self, message, ...)
         end
 
+        -- Newer MOOSE builds keep the survivors in a queue behind a getter.
+        local function downed_pilots()
+            return my.GetDownedPilots and my:GetDownedPilots() or my.downedPilots
+        end
+
         local init_sar_for_pilot = my._InitSARForPilot
         function my:_InitSARForPilot(downed_group, group_name, ...)
-            -- Newer MOOSE builds keep the entries in a queue behind this getter.
-            local pilots = self.GetDownedPilots and self:GetDownedPilots()
-                or self.downedPilots
-            for _, pilot in pairs(pilots) do
+            for _, pilot in pairs(downed_pilots()) do
                 if pilot.group == downed_group and (pilot.desc or "") ~= "" then
                     sar_call = {
                         tracking = tostring(group_name) .. " ",
@@ -773,7 +811,7 @@ local function opscsar_main()
 
         local ejection_touchdown_events = {}
         function ejection_touchdown_events:onEvent(event)
-            pcall(function()
+            local ok, err = pcall(function()
                 if event == nil or event.initiator == nil then
                     return
                 end
@@ -883,12 +921,12 @@ local function opscsar_main()
                     -- ejection. With no such survivor there is nothing to
                     -- duplicate; Retribution places one after the mission.
                     local entry = nil
-                    for _, pilot in pairs(my.downedPilots) do
+                    for _, pilot in pairs(downed_pilots()) do
                         if
                             pilot.originalUnit == best_name
                             and pilot.alive ~= false
                             and pilot.group ~= nil
-                            and pilot.group:isExist()
+                            and pilot.group:IsAlive()
                         then
                             entry = pilot
                         end
@@ -922,8 +960,14 @@ local function opscsar_main()
                     )
                     entry.group:Destroy(false)
                     my:_RemoveNameFromDownedPilots(entry.name)
+                    -- The replacement was given its own channel; hand back the
+                    -- old one so that moves don't use up the pool.
+                    my:_AddBeaconToGroup(nil, entry.frequency)
                 end
             end)
+            if not ok then
+                opscsar_warn("Ejection tracking failed: " .. tostring(err))
+            end
         end
         world.addEventHandler(ejection_touchdown_events)
 
