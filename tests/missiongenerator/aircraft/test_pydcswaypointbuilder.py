@@ -1,9 +1,14 @@
 from types import SimpleNamespace
+from typing import Any
+
+import pytest
 
 from dcs import Point
+from dcs.point import MovingPoint, PointAction
 from dcs.terrain import Caucasus
 
 from game.ato.flightplans.waypointbuilder import WaypointBuilder
+from game.ato.flighttype import FlightType
 from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.missiongenerator.aircraft.waypoints.pydcswaypointbuilder import (
@@ -70,6 +75,28 @@ def test_target_builder_f15e_falls_back_to_name() -> None:
     assert (
         _target_builder(None, f15e=True).dcs_name_for_waypoint() == "#T [OBJ] : Scud #0"
     )
+
+
+@pytest.mark.parametrize(
+    "flight_type, is_helo, expected",
+    [
+        (FlightType.AIR_ASSAULT, False, PointAction.FlyOverPoint),
+        (FlightType.AIR_ASSAULT, True, PointAction.TurningPoint),
+        (FlightType.STRIKE, False, PointAction.TurningPoint),
+    ],
+)
+def test_fixed_wing_air_assaults_fly_over_their_target(
+    monkeypatch: pytest.MonkeyPatch,
+    flight_type: FlightType,
+    is_helo: bool,
+    expected: PointAction,
+) -> None:
+    point = MovingPoint(Point(0, 0, Caucasus()))
+    point.action = PointAction.TurningPoint
+    monkeypatch.setattr(PydcsWaypointBuilder, "build", lambda self: point)
+    builder: Any = TargetBuilder.__new__(TargetBuilder)
+    builder.flight = SimpleNamespace(flight_type=flight_type, is_helo=is_helo)
+    assert builder.build().action is expected
 
 
 def test_divert_and_bullseye_waypoints_are_player_only() -> None:

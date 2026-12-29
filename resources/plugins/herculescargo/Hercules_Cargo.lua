@@ -277,6 +277,13 @@ function Hercules_Cargo.Soldier_SpawnGroup(Cargo_Drop_Position, Cargo_Type_name,
 		["start_time"] = 0,
 	}
 	coalition.addGroup(Cargo_Country, Group.Category.GROUND, Herc_Soldier_Spawn)
+	-- Retribution: the CTLD plugin gives the soldiers their orders.
+	local Herc_Soldier_GroupName = Herc_Soldier_Spawn["name"]
+	timer.scheduleFunction(function()
+		if RetributionCTLD and RetributionCTLD.adopt_troops then
+			RetributionCTLD.adopt_troops(Herc_Soldier_GroupName)
+		end
+	end, nil, timer.getTime() + 1)
 end
 
 local CargoUnitID = 10000
@@ -548,6 +555,23 @@ function Hercules_Cargo.Cargo_Initialize(initiator, Cargo_Contents, Cargo_Type_n
 end
 
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	-- Retribution: ends the air drop task of an AI flight some time after its first paratrooper left, see AirAssaultIngressBuilder.
+	-- The delay leaves the other aircraft of the flight time to drop.
+local AIR_DROP_DURATION = 60
+local FinishedAirDrops = {}
+function Hercules_Cargo.Finish_Air_Drop(initiator)
+	local group = initiator and initiator.getGroup and initiator:getGroup()
+	if not group or FinishedAirDrops[group:getName()] then
+		return
+	end
+	local flag = "airdrop-"..group:getName()
+	FinishedAirDrops[group:getName()] = true
+	timer.scheduleFunction(function()
+		trigger.action.setUserFlag(flag, true)
+	end, nil, timer.getTime() + AIR_DROP_DURATION)
+end
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 	-- EventHandlers
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 function Hercules_Cargo.Hercules_Cargo_Drop_Events:onEvent(Cargo_Drop_Event)
@@ -560,6 +584,7 @@ function Hercules_Cargo.Hercules_Cargo_Drop_Events:onEvent(Cargo_Drop_Event)
 				GT_Name = "Soldier M4 GRG"
 				SoldierGroup = true
 				ParatrooperGroupSpawnInit = true
+				Hercules_Cargo.Finish_Air_Drop(Cargo_Drop_Event.initiator)
 				Hercules_Cargo.Cargo_Initialize(Cargo_Drop_Event.initiator, Cargo_Drop_Event.weapon, GT_Name, SoldierGroup)
 			end
 			 ---------------------------------------------------------------------------------------------------------------------------------
