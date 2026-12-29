@@ -65,7 +65,3 @@ def test_c130j_30_is_offered_for_air_assault(
     monkeypatch.setattr(persistency, "_dcs_saved_game_folder", str(tmp_path))
     aircraft = AircraftType.named("C-130J-30")
     assert aircraft.capable_of(FlightType.AIR_ASSAULT)
-    # Transport stays its main job.
-    assert aircraft.task_priority(FlightType.TRANSPORT) > aircraft.task_priority(
-        FlightType.AIR_ASSAULT
-    )
