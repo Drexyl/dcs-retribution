@@ -25,5 +25,7 @@ altitudes:
   cruise: 10000
   combat: 1000
 tasks:
-  # Air Assault: 0 #TODO: Add once we have proper support for paradrops
+  # The CTLD plugin drops the troops by parachute. Kept below most helicopters so that
+  # they are picked first when they are in range.
+  Air Assault: 40
   Transport: 140
