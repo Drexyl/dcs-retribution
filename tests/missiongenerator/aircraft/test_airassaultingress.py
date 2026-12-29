@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -7,7 +8,10 @@ from dcs.planes import C_130J_30
 from dcs.task import ControlledTask
 from dcs.terrain import Caucasus
 
+from game import persistency
 from game.ato.flightplans.airassault import AirAssaultLayout
+from game.ato.flighttype import FlightType
+from game.dcs.aircrafttype import AircraftType
 from game.missiongenerator.aircraft.waypoints.airassaultingress import (
     AirAssaultIngressBuilder,
 )
@@ -52,3 +56,16 @@ def test_anubis_hercules_drops_once_and_stops_when_dropped() -> None:
 
 def test_other_aircraft_do_not_bomb() -> None:
     assert not _tasks_for(C_130J_30)
+
+
+def test_c130j_30_is_offered_for_air_assault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Loading the aircraft looks for the user's overrides in the saved games folder.
+    monkeypatch.setattr(persistency, "_dcs_saved_game_folder", str(tmp_path))
+    aircraft = AircraftType.named("C-130J-30")
+    assert aircraft.capable_of(FlightType.AIR_ASSAULT)
+    # Transport stays its main job.
+    assert aircraft.task_priority(FlightType.TRANSPORT) > aircraft.task_priority(
+        FlightType.AIR_ASSAULT
+    )

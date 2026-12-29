@@ -25,5 +25,5 @@ altitudes:
   cruise: 10000
   combat: 1000
 tasks:
-  # Air Assault: 0 #TODO: Add once we have proper support for paradrops
+  Air Assault: 990
   Transport: 140
