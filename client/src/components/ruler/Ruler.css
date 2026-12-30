@@ -7,3 +7,8 @@
 .moving-tooltip{
   border-color: #435466;
 }
+
+/* The tool strip switches it. */
+.leaflet-ruler {
+  display: none;
+}

@@ -1,7 +1,10 @@
 import backend, { WEBSOCKET_URL } from "../api/backend";
+import { connectionChanged } from "../api/campaignSlice";
 import { CampaignFeed } from "../api/gamestate";
+import { PanelFeed } from "../api/panelFeed";
 import { sessionEnded } from "../api/sessionSlice";
 import { useAppDispatch } from "../app/hooks";
+import { onReloadRequested } from "./reload";
 import { useEffect } from "react";
 
 const FIRST_RETRY_MS = 500;
@@ -19,7 +22,7 @@ export const useEventStream = () => {
   const dispatch = useAppDispatch();
 
   useEffect(() => {
-    const feed = new CampaignFeed(dispatch);
+    const feed = new CampaignFeed(dispatch, new PanelFeed(dispatch));
     let socket: WebSocket;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let delay = FIRST_RETRY_MS;
@@ -39,6 +42,7 @@ export const useEventStream = () => {
       socket.onopen = () => {
         opened = true;
         delay = FIRST_RETRY_MS;
+        dispatch(connectionChanged(true));
         feed.reload(!connectedBefore);
         connectedBefore = true;
       };
@@ -49,6 +53,7 @@ export const useEventStream = () => {
         if (stopped) {
           return;
         }
+        dispatch(connectionChanged(false));
         const ended = event.code === SIGNED_OUT || (!opened && (await signedOut()));
         if (stopped) {
           return;
@@ -62,9 +67,11 @@ export const useEventStream = () => {
       };
     };
     connect();
+    const stopListening = onReloadRequested(() => feed.reload(false));
 
     return () => {
       stopped = true;
+      stopListening();
       clearTimeout(retry);
       feed.stop();
       socket.close();

@@ -57,6 +57,8 @@ export interface GameUpdateEvents {
   reset_on_map_center: LatLng | null;
   game_unloaded: boolean;
   new_turn: boolean;
+  ato_changed: boolean;
+  status_changed: boolean;
 }
 
 /** Applies changes to the store. CampaignFeed handles the ones needing a reload. */

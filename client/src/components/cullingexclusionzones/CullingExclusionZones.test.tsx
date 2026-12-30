@@ -4,17 +4,10 @@ import { PropsWithChildren } from "react";
 
 const mockCircle = jest.fn();
 const mockLayerGroup = jest.fn();
-const mockLayerControlOverlay = jest.fn();
 jest.mock("react-leaflet", () => ({
   LayerGroup: (props: PropsWithChildren<any>) => {
     mockLayerGroup(props);
     return <>{props.children}</>;
-  },
-  LayersControl: {
-    Overlay: (props: PropsWithChildren<any>) => {
-      mockLayerControlOverlay(props);
-      return <>{props.children}</>;
-    },
   },
   Circle: (props: any) => {
     mockCircle(props);
@@ -26,7 +19,6 @@ describe("CullingExclusionZones", () => {
     renderWithProviders(<CullingExclusionZones />);
     expect(mockCircle).not.toHaveBeenCalled();
     expect(mockLayerGroup).toHaveBeenCalledTimes(1);
-    expect(mockLayerControlOverlay).toHaveBeenCalledTimes(1);
   });
 
   describe("zone circles", () => {

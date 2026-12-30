@@ -1,0 +1,26 @@
+/* The colours and sizes every screen shares. */
+:root {
+  --backdrop: #0b141d;
+  --surface: #10181f;
+  --surface-raised: #14212d;
+  --surface-heading: #1a2a38;
+  --line: #2a3b4b;
+  --text: #e6edf2;
+  --text-muted: #a3b3bf;
+  --accent: #2f7fc1;
+  --accent-strong: #1b5e9e;
+  --go: #2f7d3b;
+  --go-line: #55a862;
+  --stop: #7f2428;
+  --stop-line: #b8484d;
+  --danger: #ff9b8f;
+  --ok: #3ecf5c;
+  --warn: #f0b43c;
+  --radius: 8px;
+  --gap: 12px;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--backdrop);
+}

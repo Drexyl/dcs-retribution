@@ -1,8 +1,13 @@
 # DCS Retribution Client
 
-This is a React app for the front-end of DCS Retribution. It is a work in
-progress that just barely implements the map. This is not useful for players
-yet.
+This is the React app that DCS:Reckoning shows in its main window and in browsers.
+The screen is in `src/components/shell`, its colours are in `src/styles/tokens.css`,
+and the map's layers are listed in `src/components/liberationmap/layers.tsx`. Dialogs
+that haven't been ported yet are opened in Qt, through the `/qt/` routes. With
+`--classic-ui` the Qt window shows only the map from here.
+
+The app embeds Chromium 102, so don't use newer CSS such as `:has()` or container
+queries.
 
 For development, set the following environment variables when launching DCS
 Liberation (the Qt UI):
@@ -15,7 +20,7 @@ Liberation (the Qt UI):
 Then, run `npm start` to start the development server. Launch the Qt UI with
 `--dev` to connect the webview to the development server, or navigate to
 http://localhost:3000 in your browser and sign in. Accounts are off until you set
-their passwords in the app, under **Accounts & access** on the map.
+their passwords in the app, under **Settings > Accounts & access**.
 
 ## Regenerating the API stubs
 

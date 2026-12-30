@@ -2,6 +2,7 @@ import App from "./App";
 import { setupStore } from "./app/store";
 import SessionGate from "./components/session/SessionGate";
 import "./index.css";
+import "./styles/tokens.css";
 import * as serviceWorker from "./serviceWorker";
 import React from "react";
 import ReactDOM from "react-dom/client";

@@ -1,4 +1,5 @@
 import { baseApi } from "../api/baseApi";
+import campaignReducer from "../api/campaignSlice";
 import combatReducer from "../api/combatSlice";
 import controlPointsReducer from "../api/controlPointsSlice";
 import downedPilotsReducer from "../api/downedPilotsSlice";
@@ -11,6 +12,7 @@ import sessionReducer, { sessionEnded } from "../api/sessionSlice";
 import supplyRoutesReducer from "../api/supplyRoutesSlice";
 import tgosReducer from "../api/tgosSlice";
 import threatZonesReducer from "../api/threatZonesSlice";
+import uiReducer from "../api/uiSlice";
 import unculledZonesReducer from "../api/unculledZonesSlice";
 import mapZonesReducer from "../api/mapZonesSlice";
 import {
@@ -22,6 +24,7 @@ import {
 } from "@reduxjs/toolkit";
 
 const appReducer = combineReducers({
+  campaign: campaignReducer,
   combat: combatReducer,
   controlPoints: controlPointsReducer,
   downedPilots: downedPilotsReducer,
@@ -34,6 +37,7 @@ const appReducer = combineReducers({
   iadsNetwork: iadsNetworkReducer,
   tgos: tgosReducer,
   threatZones: threatZonesReducer,
+  ui: uiReducer,
   [baseApi.reducerPath]: baseApi.reducer,
   unculledZones: unculledZonesReducer,
   mapZones: mapZonesReducer,

@@ -5,6 +5,7 @@ import {
 } from "../../api/liberationApi";
 import { selectFlight as flightSelected } from "../../api/flightsSlice";
 import { selectControlsDesktop } from "../../api/sessionSlice";
+import { CLASSIC_UI } from "../../app/classic";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import WaypointMarker from "../waypointmarker";
 import { Polyline as LPolyline } from "leaflet";
@@ -36,7 +37,8 @@ function FlightPlanPath(props: FlightPlanProps) {
   const waypoints = props.flight.waypoints;
   const [selectFlight] = useSelectFlightMutation();
   const dispatch = useAppDispatch();
-  const controlsDesktop = useAppSelector(selectControlsDesktop);
+  // The old layout's package lists belong to Qt.
+  const selectInQt = useAppSelector(selectControlsDesktop) && CLASSIC_UI;
 
   const polylineRef = useRef<LPolyline | null>(null);
 
@@ -70,11 +72,10 @@ function FlightPlanPath(props: FlightPlanProps) {
     .filter((waypoint) => waypoint.include_in_path)
     .map((waypoint) => waypoint.position);
 
-  // Hovering an interactive flight plan highlights the route in yellow. In the
-  // app's own window, clicking it selects the owning package (and flight) in the
-  // Qt sidebar via a round-trip through the server, which only works for blue. In
-  // a browser, clicking selects it on this map alone.
-  const interactive = props.flight.blue || !controlsDesktop;
+  // Hovering an interactive flight plan highlights the route in yellow, and clicking
+  // it selects the flight and its package. Selecting in the Qt sidebar only works for
+  // blue.
+  const interactive = props.flight.blue || !selectInQt;
 
   return (
     <Polyline
@@ -95,7 +96,7 @@ function FlightPlanPath(props: FlightPlanProps) {
                 }
               },
               click: () => {
-                if (controlsDesktop) {
+                if (selectInQt) {
                   selectFlight({ flightId: props.flight.id });
                 } else {
                   dispatch(flightSelected(props.flight.id));

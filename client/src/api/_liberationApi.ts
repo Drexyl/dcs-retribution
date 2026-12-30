@@ -101,6 +101,40 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.ownCertificateJs,
       }),
     }),
+    listAtos: build.query<ListAtosApiResponse, ListAtosApiArg>({
+      query: () => ({ url: `/ato/` }),
+    }),
+    clonePackage: build.mutation<ClonePackageApiResponse, ClonePackageApiArg>({
+      query: (queryArg) => ({
+        url: `/ato/packages/${queryArg.packageId}/clone`,
+        method: "POST",
+        headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
+    cancelPackage: build.mutation<
+      CancelPackageApiResponse,
+      CancelPackageApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/ato/packages/${queryArg.packageId}/cancel`,
+        method: "POST",
+        headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
+    cloneFlight: build.mutation<CloneFlightApiResponse, CloneFlightApiArg>({
+      query: (queryArg) => ({
+        url: `/ato/flights/${queryArg.flightId}/clone`,
+        method: "POST",
+        headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
+    cancelFlight: build.mutation<CancelFlightApiResponse, CancelFlightApiArg>({
+      query: (queryArg) => ({
+        url: `/ato/flights/${queryArg.flightId}/cancel`,
+        method: "POST",
+        headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
     listControlPoints: build.query<
       ListControlPointsApiResponse,
       ListControlPointsApiArg
@@ -242,6 +276,20 @@ const injectedRtkApi = api.injectEndpoints({
         params: { for_player: queryArg.forPlayer },
       }),
     }),
+    getOverview: build.query<GetOverviewApiResponse, GetOverviewApiArg>({
+      query: () => ({ url: `/overview` }),
+    }),
+    listMessages: build.query<ListMessagesApiResponse, ListMessagesApiArg>({
+      query: () => ({ url: `/messages` }),
+    }),
+    setSideReady: build.mutation<SetSideReadyApiResponse, SetSideReadyApiArg>({
+      query: (queryArg) => ({
+        url: `/sides/${queryArg.side}/ready`,
+        method: "PUT",
+        body: queryArg.sideReadyRequest,
+        headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
     openNewFrontLinePackageDialog: build.mutation<
       OpenNewFrontLinePackageDialogApiResponse,
       OpenNewFrontLinePackageDialogApiArg
@@ -302,6 +350,54 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    getDesktopState: build.query<
+      GetDesktopStateApiResponse,
+      GetDesktopStateApiArg
+    >({
+      query: () => ({ url: `/qt/state` }),
+    }),
+    runDesktopAction: build.mutation<
+      RunDesktopActionApiResponse,
+      RunDesktopActionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/qt/actions/${queryArg.action}`,
+        method: "POST",
+        params: { turn: queryArg.turn },
+      }),
+    }),
+    openEditPackageDialog: build.mutation<
+      OpenEditPackageDialogApiResponse,
+      OpenEditPackageDialogApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/qt/edit/package/${queryArg.packageId}`,
+        method: "POST",
+      }),
+    }),
+    openEditFlightDialog: build.mutation<
+      OpenEditFlightDialogApiResponse,
+      OpenEditFlightDialogApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/qt/edit/flight/${queryArg.flightId}`,
+        method: "POST",
+      }),
+    }),
+    showAto: build.mutation<ShowAtoApiResponse, ShowAtoApiArg>({
+      query: (queryArg) => ({
+        url: `/qt/ato`,
+        method: "PUT",
+        body: queryArg.showAtoRequest,
+      }),
+    }),
+    setSimSpeed: build.mutation<SetSimSpeedApiResponse, SetSimSpeedApiArg>({
+      query: (queryArg) => ({
+        url: `/qt/sim-speed`,
+        method: "PUT",
+        body: queryArg.simSpeedRequest,
+      }),
+    }),
     listSupplyRoutes: build.query<
       ListSupplyRoutesApiResponse,
       ListSupplyRoutesApiArg
@@ -342,6 +438,14 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/tgos/${queryArg.tgoId}/cancel-travel`,
         method: "PUT",
         headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
+    getAircraftThumbnail: build.query<
+      GetAircraftThumbnailApiResponse,
+      GetAircraftThumbnailApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/units/aircraft/${queryArg.name}/thumbnail`,
       }),
     }),
     listAllWaypointsForFlight: build.query<
@@ -424,6 +528,32 @@ export type InstallCertificateApiResponse =
   /** status 200 Successful Response */ NetworkStatus;
 export type InstallCertificateApiArg = {
   ownCertificateJs: OwnCertificateJs;
+};
+export type ListAtosApiResponse = /** status 200 Successful Response */ Ato[];
+export type ListAtosApiArg = void;
+export type ClonePackageApiResponse =
+  /** status 200 Successful Response */ Cloned;
+export type ClonePackageApiArg = {
+  packageId: string;
+  "if-match"?: string;
+};
+export type CancelPackageApiResponse =
+  /** status 204 Successful Response */ void;
+export type CancelPackageApiArg = {
+  packageId: string;
+  "if-match"?: string;
+};
+export type CloneFlightApiResponse =
+  /** status 200 Successful Response */ Cloned;
+export type CloneFlightApiArg = {
+  flightId: string;
+  "if-match"?: string;
+};
+export type CancelFlightApiResponse =
+  /** status 204 Successful Response */ void;
+export type CancelFlightApiArg = {
+  flightId: string;
+  "if-match"?: string;
 };
 export type ListControlPointsApiResponse =
   /** status 200 Successful Response */ ControlPoint[];
@@ -520,6 +650,19 @@ export type GetNavmeshApiResponse =
 export type GetNavmeshApiArg = {
   forPlayer: Player;
 };
+export type GetOverviewApiResponse =
+  /** status 200 Successful Response */ Overview | null;
+export type GetOverviewApiArg = void;
+export type ListMessagesApiResponse =
+  /** status 200 Successful Response */ Message[];
+export type ListMessagesApiArg = void;
+export type SetSideReadyApiResponse =
+  /** status 204 Successful Response */ void;
+export type SetSideReadyApiArg = {
+  side: Player;
+  "if-match"?: string;
+  sideReadyRequest: SideReadyRequest;
+};
 export type OpenNewFrontLinePackageDialogApiResponse =
   /** status 200 Successful Response */ any;
 export type OpenNewFrontLinePackageDialogApiArg = {
@@ -554,6 +697,33 @@ export type OpenControlPointInfoDialogApiResponse =
 export type OpenControlPointInfoDialogApiArg = {
   cpId: string;
 };
+export type GetDesktopStateApiResponse =
+  /** status 200 Successful Response */ DesktopState;
+export type GetDesktopStateApiArg = void;
+export type RunDesktopActionApiResponse =
+  /** status 200 Successful Response */ any;
+export type RunDesktopActionApiArg = {
+  action: DesktopAction;
+  turn?: number | null;
+};
+export type OpenEditPackageDialogApiResponse =
+  /** status 200 Successful Response */ any;
+export type OpenEditPackageDialogApiArg = {
+  packageId: string;
+};
+export type OpenEditFlightDialogApiResponse =
+  /** status 200 Successful Response */ any;
+export type OpenEditFlightDialogApiArg = {
+  flightId: string;
+};
+export type ShowAtoApiResponse = /** status 200 Successful Response */ any;
+export type ShowAtoApiArg = {
+  showAtoRequest: ShowAtoRequest;
+};
+export type SetSimSpeedApiResponse = /** status 200 Successful Response */ any;
+export type SetSimSpeedApiArg = {
+  simSpeedRequest: SimSpeedRequest;
+};
 export type ListSupplyRoutesApiResponse =
   /** status 200 Successful Response */ SupplyRoute[];
 export type ListSupplyRoutesApiArg = void;
@@ -582,6 +752,11 @@ export type ClearTgoDestinationApiResponse =
 export type ClearTgoDestinationApiArg = {
   tgoId: string;
   "if-match"?: string;
+};
+export type GetAircraftThumbnailApiResponse =
+  /** status 200 Successful Response */ void;
+export type GetAircraftThumbnailApiArg = {
+  name: string;
 };
 export type ListAllWaypointsForFlightApiResponse =
   /** status 200 Successful Response */ Waypoint[];
@@ -692,6 +867,34 @@ export type CertificateRequestJs = {
 export type OwnCertificateJs = {
   certificate_pem: string;
   private_key_pem: string;
+};
+export type Player = "Neutral" | "Blue" | "Red";
+export type AtoFlight = {
+  id: string;
+  revision: string;
+  description: string;
+  departure: string;
+  arrival: string | null;
+  status: string;
+  cancelable: boolean;
+  player_slots: number;
+  missing_pilots: number;
+  thumbnail: string | null;
+};
+export type AtoPackage = {
+  id: string;
+  revision: string;
+  description: string;
+  time_over_target: string;
+  flights: AtoFlight[];
+};
+export type Ato = {
+  side: Player;
+  packages: AtoPackage[];
+};
+export type Cloned = {
+  package_id: string;
+  flight_id: string | null;
 };
 export type LatLng = {
   lat: number;
@@ -847,7 +1050,82 @@ export type Game = {
   unculled_zones: UnculledZone[];
   map_zones: MapZones;
 };
-export type Player = "Neutral" | "Blue" | "Red";
+export type Wind = {
+  level: string;
+  knots: number;
+  direction: number;
+};
+export type Weather = {
+  clouds: string;
+  rain: string;
+  fog: string;
+  icon: string;
+  cloud_base_m: number | null;
+  winds: Wind[];
+};
+export type SideReady = {
+  side: Player;
+  ready: boolean;
+};
+export type Overview = {
+  campaign: string | null;
+  side: Player;
+  player_faction: string;
+  enemy_faction: string;
+  turn: number;
+  time: string;
+  time_of_day: string;
+  weather: Weather;
+  budget: number;
+  income: number;
+  air_superiority: string;
+  front_line: string;
+  economy: string;
+  ready: SideReady[];
+  in_mission: boolean;
+  message_count: number;
+};
+export type Message = {
+  title: string;
+  text: string;
+  turn: number;
+  time: string | null;
+};
+export type SideReadyRequest = {
+  ready: boolean;
+};
+export type DesktopState = {
+  show_sim_speed: boolean;
+  sim_speed: number;
+  sim_speeds: number[];
+};
+export type DesktopAction =
+  | "new_game"
+  | "open"
+  | "save"
+  | "save_as"
+  | "preferences"
+  | "import_layouts"
+  | "settings"
+  | "stats"
+  | "notes"
+  | "logs"
+  | "about"
+  | "exit"
+  | "generate_pretense"
+  | "conditions"
+  | "finances"
+  | "intel"
+  | "air_wing"
+  | "transfers"
+  | "pass_turn"
+  | "take_off";
+export type ShowAtoRequest = {
+  side: Player;
+};
+export type SimSpeedRequest = {
+  speed: number;
+};
 export const {
   useGetSessionQuery,
   useLoginMutation,
@@ -863,6 +1141,11 @@ export const {
   useGetAcmeTermsQuery,
   useRequestCertificateMutation,
   useInstallCertificateMutation,
+  useListAtosQuery,
+  useClonePackageMutation,
+  useCancelPackageMutation,
+  useCloneFlightMutation,
+  useCancelFlightMutation,
   useListControlPointsQuery,
   useGetControlPointByIdQuery,
   useControlPointDestinationInRangeQuery,
@@ -884,6 +1167,9 @@ export const {
   useListUnculledZonesQuery,
   useGetThreatZonesQuery,
   useGetNavmeshQuery,
+  useGetOverviewQuery,
+  useListMessagesQuery,
+  useSetSideReadyMutation,
   useOpenNewFrontLinePackageDialogMutation,
   useOpenNewTgoPackageDialogMutation,
   useOpenTgoInfoDialogMutation,
@@ -891,12 +1177,19 @@ export const {
   useOpenNewDownedPilotPackageDialogMutation,
   useSelectFlightMutation,
   useOpenControlPointInfoDialogMutation,
+  useGetDesktopStateQuery,
+  useRunDesktopActionMutation,
+  useOpenEditPackageDialogMutation,
+  useOpenEditFlightDialogMutation,
+  useShowAtoMutation,
+  useSetSimSpeedMutation,
   useListSupplyRoutesQuery,
   useListTgosQuery,
   useGetTgoByIdQuery,
   useTgoDestinationInRangeQuery,
   useSetTgoDestinationMutation,
   useClearTgoDestinationMutation,
+  useGetAircraftThumbnailQuery,
   useListAllWaypointsForFlightQuery,
   useSetWaypointPositionMutation,
 } = injectedRtkApi;

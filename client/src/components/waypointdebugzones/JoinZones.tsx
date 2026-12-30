@@ -1,4 +1,6 @@
+import { selectSelectedFlightId } from "../../api/flightsSlice";
 import { useGetDebugJoinZonesQuery } from "../../api/liberationApi";
+import { useAppSelector } from "../../app/hooks";
 import { LayerGroup, Polygon, Polyline } from "react-leaflet";
 
 interface JoinZonesProps {
@@ -84,14 +86,11 @@ function JoinZones(props: JoinZonesProps) {
   );
 }
 
-interface JoinZonesLayerProps {
-  flightId: string | null;
-}
-
-export function JoinZonesLayer(props: JoinZonesLayerProps) {
+export function JoinZonesLayer() {
+  const flightId = useAppSelector(selectSelectedFlightId);
   return (
     <LayerGroup>
-      {props.flightId ? <JoinZones flightId={props.flightId} /> : <></>}
+      {flightId ? <JoinZones flightId={flightId} /> : <></>}
     </LayerGroup>
   );
 }

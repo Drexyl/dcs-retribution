@@ -1,4 +1,6 @@
+import { selectSelectedFlightId } from "../../api/flightsSlice";
 import { useGetDebugHoldZonesQuery } from "../../api/liberationApi";
+import { useAppSelector } from "../../app/hooks";
 import { LayerGroup, Polygon, Polyline } from "react-leaflet";
 
 interface HoldZonesProps {
@@ -83,14 +85,11 @@ function HoldZones(props: HoldZonesProps) {
   );
 }
 
-interface HoldZonesLayerProps {
-  flightId: string | null;
-}
-
-export function HoldZonesLayer(props: HoldZonesLayerProps) {
+export function HoldZonesLayer() {
+  const flightId = useAppSelector(selectSelectedFlightId);
   return (
     <LayerGroup>
-      {props.flightId ? <HoldZones flightId={props.flightId} /> : <></>}
+      {flightId ? <HoldZones flightId={flightId} /> : <></>}
     </LayerGroup>
   );
 }

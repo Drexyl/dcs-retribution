@@ -54,6 +54,8 @@ const events = (changes: Partial<GameUpdateEvents>): GameUpdateEvents => ({
   reset_on_map_center: null,
   game_unloaded: false,
   new_turn: false,
+  ato_changed: false,
+  status_changed: false,
   ...changes,
 });
 

@@ -1,140 +1,61 @@
 import { selectMapCenter } from "../../api/mapSlice";
 import { selectIsRedSide } from "../../api/sessionSlice";
+import { selectUi } from "../../api/uiSlice";
 import { useAppSelector } from "../../app/hooks";
-import AircraftLayer from "../aircraftlayer";
-import AirDefenseRangeLayer from "../airdefenserangelayer";
-import EmitterHighlightToggle from "../airdefenserangelayer/EmitterHighlightToggle";
-import CombatLayer from "../combatlayer";
-import ControlPointsLayer from "../controlpointslayer";
-import CullingExclusionZones from "../cullingexclusionzones/CullingExclusionZones";
-import DownedPilotsLayer from "../downedpilotslayer";
-import FlightPlansLayer from "../flightplanslayer";
-import FrontLinesLayer from "../frontlineslayer";
-import Iadsnetworklayer from "../iadsnetworklayer";
-import NavMeshLayer from "../navmesh/NavMeshLayer";
 import LeafletRuler from "../ruler/Ruler";
-import SupplyRoutesLayer from "../supplyrouteslayer";
-import TerrainZonesLayers from "../terrainzones/TerrainZonesLayers";
-import TgosLayer from "../tgoslayer/TgosLayer";
-import { CoalitionThreatZones } from "../threatzones";
-import { WaypointDebugZonesControls } from "../waypointdebugzones/WaypointDebugZonesControls";
-import "./secureTiles";
 import "./LiberationMap.css";
-import { Map } from "leaflet";
-import { useEffect, useRef } from "react";
+import { LAYERS, isLayerOn } from "./layers";
+import "./secureTiles";
+import { Fragment, useEffect } from "react";
 import { BasemapLayer } from "react-esri-leaflet";
-import { LayersControl, MapContainer, ScaleControl } from "react-leaflet";
+import { MapContainer, ScaleControl, useMap } from "react-leaflet";
+
+const DEFAULT_ZOOM = 8;
+
+/** Moves to the campaign's center when a campaign is opened. */
+function Recenter() {
+  const map = useMap();
+  const center = useAppSelector(selectMapCenter);
+  useEffect(() => {
+    map.setView(center, map.getZoom() ?? DEFAULT_ZOOM, {
+      animate: true,
+      duration: 1,
+    });
+  }, [map, center]);
+  return null;
+}
+
+/** Leaflet only notices when the window's size changes, not its own. */
+function FollowSize() {
+  const map = useMap();
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() =>
+      map.invalidateSize({ animate: false }),
+    );
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
 
 export default function LiberationMap() {
-  const map = useRef<Map>(null);
-  const mapCenter = useAppSelector(selectMapCenter);
   const isRed = useAppSelector(selectIsRedSide);
-  useEffect(() => {
-    map.current?.setView(mapCenter, map.current?.getZoom() ?? 8, { animate: true, duration: 1 });
-  });
+  const { basemap, layers } = useAppSelector(selectUi);
   return (
-    <MapContainer zoom={map.current?.getZoom() ?? 8} zoomControl={false} ref={map}>
+    <MapContainer zoom={DEFAULT_ZOOM} zoomControl={false}>
+      <Recenter />
+      <FollowSize />
       <ScaleControl />
       <LeafletRuler />
-      <LayersControl collapsed={false}>
-        <LayersControl.BaseLayer name="Imagery Clarity" checked>
-          <BasemapLayer name="ImageryClarity" />
-        </LayersControl.BaseLayer>
-        <LayersControl.BaseLayer name="Imagery Firefly">
-          <BasemapLayer name="ImageryFirefly" />
-        </LayersControl.BaseLayer>
-        <LayersControl.BaseLayer name="Topographic">
-          <BasemapLayer name="Topographic" />
-        </LayersControl.BaseLayer>
-        <LayersControl.Overlay name="Control points" checked>
-          <ControlPointsLayer />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Aircraft" checked>
-          <AircraftLayer />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Active combat" checked>
-          <CombatLayer />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Downed pilots (blue)" checked>
-          <DownedPilotsLayer blue={true} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Downed pilots (red)" checked>
-          <DownedPilotsLayer blue={false} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Air defenses" checked>
-          <TgosLayer categories={["aa"]} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="LORAD" >
-          <TgosLayer categories={["aa"]} task={"LORAD"} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="MERAD" >
-          <TgosLayer categories={["aa"]} task={"MERAD"} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="SHORAD" >
-          <TgosLayer categories={["aa"]} task={"SHORAD"} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="AAA" >
-          <TgosLayer categories={["aa"]} task={"AAA"} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Factories" checked>
-          <TgosLayer categories={["factory"]} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Ships" checked>
-          <TgosLayer categories={["ship"]} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Other ground objects" checked>
-          <TgosLayer categories={["aa", "factory", "ship"]} exclude />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Supply routes" checked>
-          <SupplyRoutesLayer />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Front lines" checked>
-          <FrontLinesLayer />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Enemy SAM threat range" checked>
-          <AirDefenseRangeLayer blue={isRed} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Enemy SAM detection range">
-          <AirDefenseRangeLayer blue={isRed} detection />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Enemy IADS Network">
-          <Iadsnetworklayer blue={isRed} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Allied SAM threat range">
-          <AirDefenseRangeLayer blue={!isRed} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Allied SAM detection range">
-          <AirDefenseRangeLayer blue={!isRed} detection />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Highlight radar emitter on hover" checked>
-          <EmitterHighlightToggle />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Allied IADS Network">
-          <Iadsnetworklayer blue={!isRed} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Selected flight plan">
-          <FlightPlansLayer selectedOnly />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="All blue flight plans" checked={!isRed}>
-          <FlightPlansLayer blue={true} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="All red flight plans" checked={isRed}>
-          <FlightPlansLayer blue={false} />
-        </LayersControl.Overlay>
-      </LayersControl>
-      <LayersControl position="topleft">
-        <CoalitionThreatZones blue={true} />
-        <CoalitionThreatZones blue={false} />
-        <LayersControl.Overlay name="Blue navmesh">
-          <NavMeshLayer blue={true} />
-        </LayersControl.Overlay>
-        <LayersControl.Overlay name="Red navmesh">
-          <NavMeshLayer blue={false} />
-        </LayersControl.Overlay>
-        <TerrainZonesLayers />
-        <CullingExclusionZones />
-        <WaypointDebugZonesControls />
-      </LayersControl>
+      <BasemapLayer key={basemap} name={basemap} />
+      {LAYERS.filter((layer) => isLayerOn(layer, layers, isRed)).map(
+        (layer) => (
+          <Fragment key={layer.name}>{layer.draw(isRed)}</Fragment>
+        ),
+      )}
     </MapContainer>
   );
 }

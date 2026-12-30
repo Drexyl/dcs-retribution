@@ -26,10 +26,10 @@ export default function SessionGate(props: { children: ReactNode }) {
   const check = useCallback(async () => {
     setFailed(false);
     try {
-      const { hash, pathname } = window.location;
+      const { hash, pathname, search } = window.location;
       if (hash.startsWith(DESKTOP_PREFIX)) {
         // The app's own window signs in with a one-time token.
-        window.history.replaceState(null, "", pathname);
+        window.history.replaceState(null, "", pathname + search);
         const token = hash.slice(DESKTOP_PREFIX.length);
         const redeemed = await redeemDesktopToken({ desktopTokenJs: { token } });
         if ("data" in redeemed) {

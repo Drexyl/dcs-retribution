@@ -3,6 +3,7 @@ import { gameLoaded, gameUnloaded } from "./actions";
 import backend from "./backend";
 import { GameUpdateEvents, handleStreamedEvents } from "./eventstream";
 import { Game } from "./liberationApi";
+import type { PanelFeed } from "./panelFeed";
 import { sessionEnded } from "./sessionSlice";
 
 export const RELOAD_RETRY_MS = 5000;
@@ -19,9 +20,13 @@ export class CampaignFeed {
   private recenter = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly dispatch: AppDispatch) {}
+  constructor(
+    private readonly dispatch: AppDispatch,
+    private readonly panels?: PanelFeed
+  ) {}
 
   receive(events: GameUpdateEvents) {
+    this.panels?.receive(events);
     const reload = events.reset_on_map_center != null || events.new_turn;
     if (reload) {
       // Covers everything else in this message, and everything before it.
@@ -35,6 +40,7 @@ export class CampaignFeed {
 
   async reload(recenter: boolean) {
     clearTimeout(this.retry);
+    this.panels?.refresh();
     const load = ++this.latestLoad;
     this.waiting = [];
     this.recenter = this.recenter || recenter;
@@ -71,6 +77,7 @@ export class CampaignFeed {
 
   stop() {
     clearTimeout(this.retry);
+    this.panels?.stop();
     this.latestLoad++;
   }
 }

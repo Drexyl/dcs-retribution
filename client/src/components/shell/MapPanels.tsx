@@ -1,0 +1,109 @@
+import { selectIsRedSide } from "../../api/sessionSlice";
+import {
+  Basemap,
+  basemapChosen,
+  layerSwitched,
+  layersPanelToggled,
+  selectUi,
+  toolChosen,
+} from "../../api/uiSlice";
+import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { LAYERS, Layer, isLayerOn } from "../liberationmap/layers";
+import Panel from "./Panel";
+import { Icon } from "./icons";
+
+const BASEMAPS: Record<Basemap, string> = {
+  ImageryClarity: "Imagery Clarity",
+  ImageryFirefly: "Imagery Firefly",
+  Topographic: "Topographic",
+};
+
+export function ToolStrip() {
+  const dispatch = useAppDispatch();
+  const { tool, layersOpen } = useAppSelector(selectUi);
+  return (
+    <div className="tool-strip" role="toolbar" aria-label="Map tools">
+      <button
+        title="Select"
+        aria-label="Select"
+        aria-pressed={tool === "select"}
+        onClick={() => dispatch(toolChosen("select"))}
+      >
+        <Icon name="pointer" />
+      </button>
+      <button
+        title="Measure distance and bearing. Double click ends a line, Escape stops."
+        aria-label="Measure"
+        aria-pressed={tool === "ruler"}
+        onClick={() =>
+          dispatch(toolChosen(tool === "ruler" ? "select" : "ruler"))
+        }
+      >
+        <Icon name="ruler" />
+      </button>
+      <button
+        title="Show or hide the map layers"
+        aria-label="Map layers"
+        aria-pressed={layersOpen}
+        onClick={() => dispatch(layersPanelToggled())}
+      >
+        <Icon name="layers" />
+      </button>
+    </div>
+  );
+}
+
+function LayerSwitch(props: { layer: Layer }) {
+  const dispatch = useAppDispatch();
+  const isRed = useAppSelector(selectIsRedSide);
+  const { layers } = useAppSelector(selectUi);
+  const { layer } = props;
+  return (
+    <label className="check">
+      <input
+        type="checkbox"
+        checked={isLayerOn(layer, layers, isRed)}
+        onChange={(e) =>
+          dispatch(layerSwitched({ id: layer.name, on: e.target.checked }))
+        }
+      />
+      {layer.name}
+    </label>
+  );
+}
+
+export function LayersPanel() {
+  const dispatch = useAppDispatch();
+  const { basemap, layersOpen } = useAppSelector(selectUi);
+  if (!layersOpen) {
+    return null;
+  }
+  return (
+    <Panel title="Map Layers" icon="layers" className="layers">
+      <div className="layer-list">
+        <fieldset aria-label="Background">
+          {(Object.keys(BASEMAPS) as Basemap[]).map((id) => (
+            <label key={id} className="check">
+              <input
+                type="radio"
+                name="basemap"
+                checked={basemap === id}
+                onChange={() => dispatch(basemapChosen(id))}
+              />
+              {BASEMAPS[id]}
+            </label>
+          ))}
+        </fieldset>
+        {LAYERS.filter((layer) => !layer.planning).map((layer) => (
+          <LayerSwitch key={layer.name} layer={layer} />
+        ))}
+        <details>
+          <summary>Threat and planning zones</summary>
+          {LAYERS.filter((layer) => layer.planning).map((layer) => (
+            <LayerSwitch key={layer.name} layer={layer} />
+          ))}
+        </details>
+      </div>
+    </Panel>
+  );
+}

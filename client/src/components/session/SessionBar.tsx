@@ -12,7 +12,7 @@ import { useState } from "react";
 // Starting afresh is the surest way to forget what the last identity could see.
 const startAfresh = () => window.location.reload();
 
-export default function SessionBar() {
+export default function SessionBar(props: { inHeader?: boolean }) {
   const session = useAppSelector(selectSession);
   const isAdmin = useAppSelector(selectCan("administer"));
   const [logout] = useLogoutMutation();
@@ -25,7 +25,7 @@ export default function SessionBar() {
 
   return (
     <>
-      <div className="session-bar">
+      <div className={`session-bar ${props.inHeader ? "in-header" : ""}`}>
         {!session.desktop && (
           <span className="session-name">{ACCOUNT_NAMES[session.account]}</span>
         )}
@@ -50,7 +50,7 @@ export default function SessionBar() {
             </select>
           </label>
         )}
-        {isAdmin && (
+        {isAdmin && !props.inHeader && (
           <button onClick={() => setAdminOpen(true)}>Accounts &amp; access</button>
         )}
         {!session.desktop && (
