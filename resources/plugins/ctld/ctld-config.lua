@@ -374,9 +374,19 @@ local function setup()
 
     -- Cargo -----------------------------------------------------------------------------------------------------------------------------------------------
 
+    --- Makes groups spawned from the template show on the F10 map. The templates are hidden in the mission file, and MOOSE
+    --- copies that to every group it spawns from them, which would leave the group visible to Game Masters only.
+    local function show_spawned_groups(template)
+        local template_group = _DATABASE:GetGroupTemplate(template)
+        if template_group then
+            template_group.hidden = false
+        end
+    end
+
     for _, template in pairs(logistics.troop_templates or {}) do
         local instance = instances[tonumber(template.side)]
         if instance then
+            show_spawned_groups(template.template)
             local troops = tonumber(template.troops)
             instance.ctld:AddTroopsCargo(template.name, { template.template }, CTLD_CARGO.Enum.TROOPS, troops, TROOP_MASS)
             table.insert(instance.troops, { name = template.name, troops = troops, template = template.template })
@@ -391,6 +401,7 @@ local function setup()
     for _, template in pairs(logistics.crate_templates or {}) do
         local instance = instances[tonumber(template.side)]
         if instance then
+            show_spawned_groups(template.template)
             instance.ctld:AddCratesCargo(template.unit, { template.template }, CTLD_CARGO.Enum.VEHICLE, 1, CRATE_MASS)
         end
     end
