@@ -1,10 +1,9 @@
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QGridLayout
-from dcs.weather import CloudPreset, Weather as PydcsWeather
 
 from game.timeofday import TimeOfDay
-from game.utils import mps
 from game.weather.conditions import Conditions
+from game.weather.forecast import Forecast
 from qt_ui import uiconstants as CONST
 
 
@@ -108,100 +107,22 @@ class QWeatherWidget(QGroupBox):
         """
         self.turn = turn
         self.conditions = conditions
-
         self.update_forecast()
-        self.updateWinds()
 
-    def updateWinds(self):
-        """Updates the UI with the current conditions wind info."""
-        windGlSpeed = mps(self.conditions.weather.wind.at_0m.speed or 0)
-        windGlDir = str(self.conditions.weather.wind.at_0m.direction or 0).rjust(3, "0")
-        self.windGLSpeedLabel.setText(f"{int(windGlSpeed.knots)}kts")
-        self.windGLDirLabel.setText(f"{windGlDir}º")
-
-        windFL08Speed = mps(self.conditions.weather.wind.at_2000m.speed or 0)
-        windFL08Dir = str(self.conditions.weather.wind.at_2000m.direction or 0).rjust(
-            3, "0"
+    def update_forecast(self) -> None:
+        """Shows the current conditions, which the conditions dialog can change."""
+        forecast = Forecast.for_conditions(self.conditions)
+        self.forecastClouds.setText(forecast.clouds)
+        self.forecastRain.setText(forecast.rain)
+        self.forecastFog.setText(forecast.fog)
+        self.weather_icon.setPixmap(
+            CONST.ICONS.get(f"Weather_{forecast.icon}")
+            or CONST.ICONS["Weather_night-partly-cloudy"]
         )
-        self.windFL08SpeedLabel.setText(f"{int(windFL08Speed.knots)}kts")
-        self.windFL08DirLabel.setText(f"{windFL08Dir}º")
-
-        windFL26Speed = mps(self.conditions.weather.wind.at_8000m.speed or 0)
-        windFL26Dir = str(self.conditions.weather.wind.at_8000m.direction or 0).rjust(
-            3, "0"
-        )
-        self.windFL26SpeedLabel.setText(f"{int(windFL26Speed.knots)}kts")
-        self.windFL26DirLabel.setText(f"{windFL26Dir}º")
-
-    def update_forecast_from_preset(self, preset: CloudPreset) -> None:
-        self.forecastFog.setText("No fog")
-        if "Rain" in preset.name:
-            self.forecastRain.setText("Rain")
-            self.update_forecast_icons("rain")
-        else:
-            self.forecastRain.setText("No rain")
-            self.update_forecast_icons("partly-cloudy")
-
-        # We get a description like the following for the cloud preset.
-        #
-        # 09 ##Two Layer Broken/Scattered \nMETAR:BKN 7.5/10 SCT 20/22 FEW41
-        #
-        # The second line is probably interesting but doesn't fit into the widget
-        # currently, so for now just extract the first line.
-        self.forecastClouds.setText(preset.description.splitlines()[0].split("##")[1])
-
-    def update_forecast(self):
-        """Updates the Forecast Text and icon with the current conditions wind info."""
-        if (
-            self.conditions.weather.clouds
-            and self.conditions.weather.clouds.preset is not None
+        for wind, speed, direction in zip(
+            forecast.winds,
+            (self.windGLSpeedLabel, self.windFL08SpeedLabel, self.windFL26SpeedLabel),
+            (self.windGLDirLabel, self.windFL08DirLabel, self.windFL26DirLabel),
         ):
-            self.update_forecast_from_preset(self.conditions.weather.clouds.preset)
-            return
-
-        if self.conditions.weather.clouds is None:
-            cloud_density = 0
-            precipitation = None
-        else:
-            cloud_density = self.conditions.weather.clouds.density
-            precipitation = self.conditions.weather.clouds.precipitation
-
-        if not cloud_density:
-            self.forecastClouds.setText("Clear")
-            weather_type = "clear"
-        elif cloud_density < 3:
-            self.forecastClouds.setText("Partly Cloudy")
-            weather_type = "partly-cloudy"
-        elif cloud_density < 5:
-            self.forecastClouds.setText("Mostly Cloudy")
-            weather_type = "partly-cloudy"
-        else:
-            self.forecastClouds.setText("Totally Cloudy")
-            weather_type = "partly-cloudy"
-
-        if precipitation == PydcsWeather.Preceptions.Rain:
-            self.forecastRain.setText("Rain")
-            weather_type = "rain"
-        elif precipitation == PydcsWeather.Preceptions.Thunderstorm:
-            self.forecastRain.setText("Thunderstorm")
-            weather_type = "thunderstorm"
-        else:
-            self.forecastRain.setText("No rain")
-
-        if not self.conditions.weather.fog is not None:
-            self.forecastFog.setText("No fog")
-        else:
-            visibility = round(self.conditions.weather.fog.visibility.nautical_miles, 1)
-            self.forecastFog.setText(f"Fog vis: {visibility}nm")
-            if cloud_density > 1:
-                weather_type = "cloudy-fog"
-            else:
-                weather_type = "fog"
-
-        self.update_forecast_icons(weather_type)
-
-    def update_forecast_icons(self, weather_type: str) -> None:
-        time = "night" if self.conditions.time_of_day == TimeOfDay.Night else "day"
-        icon_key = f"Weather_{time}-{weather_type}"
-        icon = CONST.ICONS.get(icon_key) or CONST.ICONS["Weather_night-partly-cloudy"]
-        self.weather_icon.setPixmap(icon)
+            speed.setText(f"{wind.knots}kts")
+            direction.setText(f"{wind.direction:03}º")

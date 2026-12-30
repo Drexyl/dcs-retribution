@@ -34,6 +34,7 @@ class FakeOwner:
         self.game = game
         self.executor = ThreadPoolExecutor(1)
         self.applied: list[Command] = []
+        self.lock_reason: str | None = None
 
     def post(self, work: Callable[[], None]) -> None:
         self.executor.submit(work)
@@ -43,6 +44,9 @@ class FakeOwner:
 
     def current_time(self) -> datetime:
         return NOW
+
+    def locked(self) -> str | None:
+        return self.lock_reason
 
     def paused(self) -> nullcontext[None]:
         return nullcontext()

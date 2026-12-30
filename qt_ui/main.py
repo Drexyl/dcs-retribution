@@ -196,6 +196,12 @@ def parse_args() -> argparse.Namespace:
         help="Hides the sim speed controls in the top panel (default).",
     )
 
+    parser.add_argument(
+        "--classic-ui",
+        action="store_true",
+        help="Shows the old main window instead of the new one.",
+    )
+
     parser.add_argument("--new-map", help="Deprecated. Does nothing.")
     parser.add_argument("--old-map", help="Deprecated. Does nothing.")
 
@@ -497,7 +503,7 @@ def main():
 
     liberation_install.init()
     with Server(liberation_install.server_port()).run_in_thread():
-        run_ui(game, UiFlags(args.dev, args.show_sim_speed_controls))
+        run_ui(game, UiFlags(args.dev, args.show_sim_speed_controls, args.classic_ui))
 
 
 if __name__ == "__main__":

@@ -60,7 +60,8 @@ class GroundUnitOrders:
         if ground_unit_source is None:
             game.message(
                 f"{self.destination.name} lost its source for ground unit "
-                "reinforcements. Refunding purchase price."
+                "reinforcements. Refunding purchase price.",
+                side=self.destination.captured,
             )
             self.refund_all(coalition)
 
@@ -84,7 +85,12 @@ class GroundUnitOrders:
             elif count > 0:
                 d[unit_type] = count
                 game.message(
-                    f"{allegiance} reinforcements: {unit_type} x {count} at {source}"
+                    f"{allegiance} reinforcements: {unit_type} x {count} at {source}",
+                    side=self.destination.captured,
+                    for_red=(
+                        f"Ally reinforcements: {unit_type} x {count} at {source}",
+                        "",
+                    ),
                 )
 
         self.units = defaultdict(int)

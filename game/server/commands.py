@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
@@ -24,6 +24,8 @@ from .dependencies import GameContext
 
 if TYPE_CHECKING:
     from game import Game
+
+C = TypeVar("C", bound=Command)
 
 STATUS_CODES: dict[type[CommandError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
@@ -50,7 +52,8 @@ class CommandRunner:
         self.address = address
         self.revision = revision
 
-    def run(self, build: Callable[[Game], Command]) -> None:
+    def run(self, build: Callable[[Game], C]) -> C:
+        """Returns the command, which may hold what it created."""
         # Taken once, so "view as" changing meanwhile can't mix two identities.
         viewer = self.session.viewer
         account = self.session.account.value
@@ -58,11 +61,14 @@ class CommandRunner:
             account = f"{account} as {viewer.account.value}"
         audit = AuthContext.get().audit
         try:
-            description = GameContext.dispatcher().execute(build, viewer, self.revision)
+            command, description = GameContext.dispatcher().execute(
+                build, viewer, self.revision
+            )
         except CommandError as ex:
             audit.record("command", account, self.address, False, str(ex))
             raise
         audit.record("command", account, self.address, True, description)
+        return command
 
 
 async def command_runner(

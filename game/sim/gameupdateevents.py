@@ -31,6 +31,12 @@ class GameUpdateEvents:
     updated_flights: set[Flight] = field(default_factory=set)
     #: The side each deleted flight belonged to, since it can't be looked up later.
     deleted_flights: dict[UUID, Player] = field(default_factory=dict)
+    #: Packages whose contents or timing changed. Makes earlier copies out of date.
+    updated_packages: set[UUID] = field(default_factory=set)
+    #: The sides whose package and flight lists changed.
+    ato_changed: set[Player] = field(default_factory=set)
+    #: The sides whose status cards or messages changed.
+    status_changed: set[Player] = field(default_factory=set)
     selected_flight: UUID | None = None
     deselected_flight: bool = False
     updated_front_lines: set[FrontLine] = field(default_factory=set)
@@ -91,22 +97,39 @@ class GameUpdateEvents:
 
     def new_flight(self, flight: Flight) -> GameUpdateEvents:
         self.new_flights.add(flight)
+        return self._flight_changed(flight)
+
+    def _flight_changed(self, flight: Flight) -> GameUpdateEvents:
+        self.ato_changed.add(flight.blue)
+        self.updated_packages.add(flight.package.id)
         return self
 
     def update_flight(self, flight: Flight) -> GameUpdateEvents:
         self.updated_flights.add(flight)
-        return self
+        return self._flight_changed(flight)
 
     def update_flights_in_package(self, package: Package) -> GameUpdateEvents:
-        self.updated_flights.update({f for f in package.flights})
+        for flight in package.flights:
+            self.update_flight(flight)
         return self
 
     def delete_flight(self, flight: Flight) -> GameUpdateEvents:
         self.deleted_flights[flight.id] = flight.blue
-        return self
+        return self._flight_changed(flight)
 
     def delete_flights_in_package(self, package: Package) -> GameUpdateEvents:
-        self.deleted_flights.update({f.id: f.blue for f in package.flights})
+        for flight in package.flights:
+            self.delete_flight(flight)
+        return self
+
+    def update_package(self, package: Package, side: Player) -> GameUpdateEvents:
+        """Announces a change to the package itself, or that it was added or removed."""
+        self.updated_packages.add(package.id)
+        self.ato_changed.add(side)
+        return self
+
+    def update_status(self, *sides: Player) -> GameUpdateEvents:
+        self.status_changed.update(sides)
         return self
 
     def select_flight(self, flight: Flight) -> GameUpdateEvents:

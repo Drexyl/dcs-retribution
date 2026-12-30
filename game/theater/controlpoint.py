@@ -919,7 +919,8 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
         )
         game.message(
             f"{self.name} is not connected to any friendly points. Ground "
-            f"vehicles have been captured and sold for ${total}M."
+            f"vehicles have been captured and sold for ${total}M.",
+            side=Player.NEUTRAL,
         )
 
     def retreat_ground_units(self, game: Game) -> None:
@@ -950,7 +951,8 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
         )
         game.message(
             f"No valid retreat destination in range of {self.name} for {airframe} "
-            f"{count} aircraft have been captured and sold for ${value}M."
+            f"{count} aircraft have been captured and sold for ${value}M.",
+            side=Player.NEUTRAL,
         )
 
     def aircraft_retreat_destination(

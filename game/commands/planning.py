@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import logging
+from abc import abstractmethod
 from copy import copy
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from dcs import Point
 
 from game.ato import Flight, Package
 from game.ato.airtaaskingorder import AirTaskingOrder
+from game.ato.flightplans.planningerror import PlanningError
+from game.ato.flightstate import InFlight
 from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.viewer import Permission
@@ -18,6 +22,9 @@ from game.sim.gameupdateevents import GameUpdateEvents
 from game.theater import Player
 from .command import Command, CommandContext
 from .errors import InvalidCommandError
+
+if TYPE_CHECKING:
+    from game.coalition import Coalition
 
 # Target *points* are the exact location of a unit, whereas the target area is only the
 # center of the objective. Allow moving the latter since its exact location isn't very
@@ -257,3 +264,142 @@ def _sync_package_waypoints(
                 )
                 events.update_flight(f)
                 break
+
+
+class AtoCommand(PackageCommand):
+    """Changes which flights and packages a side has.
+
+    Unlike the commands above, which the Qt models wrap, these look after everything
+    themselves, including announcing the change.
+    """
+
+    def __init__(self, coalition: Coalition, package: Package) -> None:
+        super().__init__(package)
+        self.coalition = coalition
+
+    @property
+    def side(self) -> Player:
+        return self.coalition.player
+
+    @property
+    def target_id(self) -> UUID:
+        return self.package.id
+
+    def _apply(self, context: CommandContext) -> None:
+        if self.package not in self.coalition.ato.packages:
+            raise InvalidCommandError("That package hasn't been saved yet.")
+        self._change(context)
+        context.events.update_package(self.package, self.side)
+        context.game.compute_unculled_zones(context.events)
+
+    @abstractmethod
+    def _change(self, context: CommandContext) -> None: ...
+
+    def _cancel_or_abort(self, flights: list[Flight], context: CommandContext) -> None:
+        # Flights that were shot down or have landed can't be ordered home.
+        flights = [
+            f for f in flights if f.state.cancelable or isinstance(f.state, InFlight)
+        ]
+        if not flights:
+            raise InvalidCommandError("It's too late to cancel that.")
+        for flight in flights:
+            if flight.state.cancelable:
+                context.events.delete_flight(flight)
+                self.package.remove_flight(flight)
+            else:
+                flight.abort()
+                context.events.update_flight(flight)
+
+    def _describe_package(self) -> str:
+        return f"{self.package.package_description} {self.package.target.name}"
+
+
+class CancelPackage(AtoCommand):
+    """Removes a package, or orders it home if any of it has already started."""
+
+    def describe(self) -> str:
+        return f"cancel {self._describe_package()}"
+
+    def _change(self, context: CommandContext) -> None:
+        if all(f.state.cancelable for f in self.package.flights):
+            context.events.delete_flights_in_package(self.package)
+            self.coalition.ato.remove_package(self.package)
+            return
+        # The TOT stays, because the flights that are left are already on their way.
+        self._cancel_or_abort(self.package.flights, context)
+
+
+class CancelFlight(AtoCommand):
+    """Removes a flight, or orders it home if it has already started."""
+
+    def __init__(self, flight: Flight) -> None:
+        super().__init__(flight.coalition, flight.package)
+        self.flight = flight
+
+    @property
+    def target_id(self) -> UUID:
+        return self.flight.id
+
+    def describe(self) -> str:
+        return f"cancel {self.flight}"
+
+    def _change(self, context: CommandContext) -> None:
+        self._cancel_or_abort([self.flight], context)
+        if self.flight not in self.package.flights:
+            refresh_tot(self.package, context.now)
+
+
+class ClonePackage(AtoCommand):
+    clone: Package
+
+    def describe(self) -> str:
+        return f"clone {self._describe_package()}"
+
+    def _change(self, context: CommandContext) -> None:
+        try:
+            self.clone = Package.clone_package(self.package)
+        except ValueError as ex:
+            raise InvalidCommandError(
+                f"There aren't enough aircraft to clone this package. {ex}"
+            ) from ex
+        except PlanningError as ex:
+            raise InvalidCommandError(f"The package can't be cloned. {ex}") from ex
+        self.coalition.ato.add_package(self.clone)
+        context.events.update_package(self.clone, self.side)
+        for flight in self.clone.flights:
+            context.events.new_flight(flight)
+
+
+class CloneFlight(AtoCommand):
+    clone: Flight
+
+    def __init__(self, flight: Flight) -> None:
+        super().__init__(flight.coalition, flight.package)
+        self.flight = flight
+
+    @property
+    def target_id(self) -> UUID:
+        return self.flight.id
+
+    def describe(self) -> str:
+        return f"clone {self.flight}"
+
+    def _change(self, context: CommandContext) -> None:
+        try:
+            self.clone = Flight.clone_flight(self.flight)
+        except ValueError as ex:
+            raise InvalidCommandError(
+                f"There aren't enough aircraft to clone this flight. {ex}"
+            ) from ex
+        try:
+            # Before it is added, or somebody loading the map could plan it as well.
+            self.clone.copy_flight_plan(self.flight)
+        except Exception as ex:
+            self.clone.return_pilots_and_aircraft()
+            # Not only PlanningError. An escort can't be planned, for example, once the
+            # flight that it escorts was ordered home.
+            logging.exception("Could not %s", self.describe())
+            reason = f" {ex}" if isinstance(ex, PlanningError) else ""
+            raise InvalidCommandError(f"The flight can't be cloned.{reason}") from ex
+        self.package.add_flight(self.clone)
+        context.events.new_flight(self.clone)

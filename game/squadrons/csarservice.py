@@ -209,6 +209,7 @@ class CsarService:
                 "Pilot recovered",
                 f"{pilot.name} {where}. Recovered by Control Point. They return "
                 f"to duty in {turns} turn(s).",
+                side=player,
             )
         elif fate is _Fate.CAPTURE:
             # Held by the base that took them, so retaking it brings them home.
@@ -220,6 +221,7 @@ class CsarService:
                 "Pilot captured",
                 f"{pilot.name} is inside enemy lines near {control_point.name} "
                 f"and is now held there.",
+                side=player,
             )
         else:
             pilot.go_mia()
@@ -227,6 +229,7 @@ class CsarService:
                 "Pilot missing in action",
                 f"{pilot.name} was lost near the enemy ships of "
                 f"{control_point.name} and is now missing in action.",
+                side=player,
             )
 
     def _resolve_near_control_point(
@@ -303,6 +306,7 @@ class CsarService:
             "Pilot rescued",
             f"{downed.pilot.name} ({downed.aircraft_name}) was recovered by CSAR "
             f"and will return to {downed.squadron} in {turns} turn(s).",
+            side=downed.player,
         )
 
     def go_mia(self, downed: DownedPilot) -> None:
@@ -321,12 +325,14 @@ class CsarService:
                 "Pilot captured",
                 f"{downed.pilot.name} ({downed.aircraft_name}) was never rescued and "
                 f"is now held at {captor.name}. Taking it would bring them home.",
+                side=downed.player,
             )
         else:
             self.game.message(
                 "Pilot missing in action",
                 f"{downed.pilot.name} ({downed.aircraft_name}) was never rescued and "
                 f"is now missing in action.",
+                side=downed.player,
             )
 
     def _nearest_enemy_control_point(
@@ -387,6 +393,7 @@ class CsarService:
                         f"{pilot.name} was freed by the capture of "
                         f"{control_point.name} and returns to {squadron} in "
                         f"{turns} turn(s).",
+                        side=coalition.player,
                     )
 
     def _remove(self, downed: DownedPilot) -> None:

@@ -116,11 +116,17 @@ class ProcurementAi:
                 budget -= RUNWAY_REPAIR_COST
                 if self.is_player.is_blue:
                     self.game.message(
-                        "We have begun repairing the runway at " f"{control_point}"
+                        f"We have begun repairing the runway at {control_point}",
+                        side=Player.BLUE,
                     )
                 else:
                     self.game.message(
-                        "OPFOR has begun repairing the runway at " f"{control_point}"
+                        f"OPFOR has begun repairing the runway at {control_point}",
+                        side=Player.RED,
+                        for_red=(
+                            f"We have begun repairing the runway at {control_point}",
+                            "",
+                        ),
                     )
         return budget
 

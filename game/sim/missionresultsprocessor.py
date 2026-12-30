@@ -12,7 +12,7 @@ from game.profiling import logged_duration
 from game.squadrons import Pilot
 from game.squadrons.csarservice import CsarService
 from game.squadrons.downedpilot import DownedPilot
-from game.theater import ControlPoint
+from game.theater import ControlPoint, Player
 from .gameupdateevents import GameUpdateEvents
 from ..ato.airtaaskingorder import AirTaskingOrder
 
@@ -409,11 +409,21 @@ class MissionResultsProcessor:
                     self.game.message(
                         f"{captured.control_point} captured!",
                         f"We took control of {captured.control_point}.",
+                        side=Player.NEUTRAL,
+                        for_red=(
+                            f"{captured.control_point} lost!",
+                            f"The enemy took control of {captured.control_point}.",
+                        ),
                     )
                 else:
                     self.game.message(
                         f"{captured.control_point} lost!",
                         f"The enemy took control of {captured.control_point}.",
+                        side=Player.NEUTRAL,
+                        for_red=(
+                            f"{captured.control_point} captured!",
+                            f"We took control of {captured.control_point}.",
+                        ),
                     )
 
                 captured.control_point.capture(
@@ -542,6 +552,11 @@ class MissionResultsProcessor:
                     self.game.message(
                         "Frontline Report",
                         f"Our ground forces from {cp.name} reached a stalemate with enemy forces from {enemy_cp.name}.",
+                        side=Player.NEUTRAL,
+                        for_red=(
+                            "Frontline Report",
+                            f"Our ground forces from {enemy_cp.name} reached a stalemate with enemy forces from {cp.name}.",
+                        ),
                     )
                 else:
                     if player_won:
@@ -551,6 +566,12 @@ class MissionResultsProcessor:
                         self.game.message(
                             "Frontline Report",
                             f"Our ground forces from {cp.name} are making progress toward {enemy_cp.name}. {status_msg}",
+                            side=Player.NEUTRAL,
+                            # The details describe Blue's orders, so Red isn't given them.
+                            for_red=(
+                                "Frontline Report",
+                                f"Our ground forces from {enemy_cp.name} are losing ground against the enemy forces from {cp.name}.",
+                            ),
                         )
                     else:
                         print(status_msg)
@@ -560,6 +581,11 @@ class MissionResultsProcessor:
                             "Frontline Report",
                             f"Our ground forces from {cp.name} are losing ground against the enemy forces from "
                             f"{enemy_cp.name}. {status_msg}",
+                            side=Player.NEUTRAL,
+                            for_red=(
+                                "Frontline Report",
+                                f"Our ground forces from {enemy_cp.name} are making progress toward {cp.name}.",
+                            ),
                         )
 
     def redeploy_units(self, cp: ControlPoint) -> None:
@@ -641,4 +667,5 @@ class MissionResultsProcessor:
                 "Units redeployed",
                 f"{total_units_redeployed}  units have been redeployed from "
                 f"{source.name} to {destination.name}",
+                side=source.captured,
             )

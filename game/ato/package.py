@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from collections import defaultdict
 from copy import deepcopy
 from datetime import datetime
-from typing import Dict, Optional, TYPE_CHECKING
+from typing import Any, Dict, Optional, TYPE_CHECKING
 
 from game.db import Database
 from game.utils import Speed
@@ -32,6 +33,7 @@ class Package(RadioFrequencyContainer):
         custom_name: str | None = None,
         frequency: RadioFrequency | None = None,
     ) -> None:
+        self.id = uuid.uuid4()
         self.target = target
         self._db = db
         self.frequency = frequency
@@ -49,6 +51,12 @@ class Package(RadioFrequencyContainer):
         # the old behavior?
         self.time_over_target: datetime = datetime.min
         self.waypoints: PackageWaypoints | None = None
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # Migration: packages from older saves have no ID.
+        if "id" not in state:
+            state["id"] = uuid.uuid4()
+        self.__dict__.update(state)
 
     @property
     def has_players(self) -> bool:
@@ -238,11 +246,17 @@ class Package(RadioFrequencyContainer):
     def clone_package(package: Package) -> Package:
         clone = Package(package.target, package._db, package.auto_asap)
         clone.time_over_target = deepcopy(package.time_over_target)
-        for f in package.flights:
-            cf = Flight.clone_flight(f)
-            cf.flight_plan.layout = deepcopy(f.flight_plan.layout)
-            cf.package = clone
-            clone.add_flight(cf)
+        try:
+            for f in package.flights:
+                cf = Flight.clone_flight(f)
+                cf.package = clone
+                clone.add_flight(cf)
+                cf.copy_flight_plan(f)
+        except Exception:
+            # Give back what the flights cloned so far had claimed.
+            for cf in list(clone.flights):
+                clone.remove_flight(cf)
+            raise
         return clone
 
     def all_flights_waiting_for_start(self) -> bool:

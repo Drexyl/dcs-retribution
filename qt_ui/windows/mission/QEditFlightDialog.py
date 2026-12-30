@@ -42,6 +42,17 @@ class QEditFlightDialog(QDialog):
 
         self.setLayout(layout)
         self.finished.connect(self.on_close)
+        # Someone else can remove the flight while this is open.
+        self.package_model.deleted.connect(self.close_if_removed)
+        self.package_model.modelReset.connect(self.close_if_removed)
+
+    @property
+    def removed(self) -> bool:
+        return self.flight not in self.package_model.package.flights
+
+    def close_if_removed(self) -> None:
+        if self.isVisible() and self.removed:
+            self.reject()
 
     def on_squadron_change(self, flight: Flight):
         self.events = GameUpdateEvents().delete_flight(self.flight)
@@ -55,6 +66,7 @@ class QEditFlightDialog(QDialog):
         new_dialog.show()
 
     def on_close(self, _result) -> None:
-        self.events = self.events.update_flight(self.flight)
+        if not self.removed:
+            self.events = self.events.update_flight(self.flight)
         EventStream.put_nowait(self.events)
         self.game_model.ato_model.client_slots_changed.emit()

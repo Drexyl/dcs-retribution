@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 import random
 import uuid
 from collections.abc import Iterator
@@ -156,6 +157,25 @@ class Flight(
 
         self._flight_plan_builder = CustomBuilder(self, self.flight_plan.waypoints[1:])
         self.recreate_flight_plan()
+
+    def copy_flight_plan(self, source: Flight) -> None:
+        """Gives this clone the waypoints of the flight it was cloned from."""
+        from .flightplans.custom import Builder as CustomBuilder
+        from .flightplans.rtb import RtbFlightPlan
+
+        plan = source.flight_plan
+        if isinstance(plan, RtbFlightPlan):
+            # It was ordered home from wherever it was, so plan the clone afresh.
+            self.recreate_flight_plan()
+            return
+        if plan.is_custom:
+            # The builder and its layout share the list, so that edits to it survive
+            # the plan being built again.
+            self._flight_plan_builder = CustomBuilder(
+                self, deepcopy(plan.waypoints[1:])
+            )
+            return
+        self.flight_plan.layout = deepcopy(plan.layout)
 
     def __getstate__(self) -> dict[str, Any]:
         state = self.__dict__.copy()

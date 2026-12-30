@@ -14,6 +14,7 @@ from starlette.requests import HTTPConnection
 from game.commands.errors import CommandError
 from . import (
     admin,
+    ato,
     controlpoints,
     debuggeometries,
     downedpilots,
@@ -24,9 +25,11 @@ from . import (
     iadsnetwork,
     mapzones,
     navmesh,
+    overview,
     qt,
     supplyroutes,
     tgos,
+    units,
     waypoints,
 )
 from .auth import routes as auth_routes
@@ -113,6 +116,7 @@ def create_api() -> FastAPI:
     for module in (
         auth_routes,
         admin,
+        ato,
         controlpoints,
         debuggeometries,
         downedpilots,
@@ -123,9 +127,11 @@ def create_api() -> FastAPI:
         iadsnetwork,
         mapzones,
         navmesh,
+        overview,
         qt,
         supplyroutes,
         tgos,
+        units,
         waypoints,
     ):
         api.include_router(module.router)

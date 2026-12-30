@@ -596,7 +596,7 @@ def test_airlift_planning_and_cancellation_emit_one_final_update(
     from game.transfers import Airlift
 
     removed: list[Any] = []
-    package = SimpleNamespace(flights=[])
+    package = SimpleNamespace(id="package-1", flights=[])
     fake_flight = SimpleNamespace(id="flight-1", package=package, blue=Player.BLUE)
 
     def remove_flight(flight: Any) -> None:

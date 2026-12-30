@@ -240,6 +240,7 @@ class PackageModel(QAbstractListModel):
     def refresh(self) -> None:
         """Redraws the package after its flights or timing changed."""
         self.tot_changed.emit()
+        self.game_model.package_edited(self.package)
         # For some reason this is needed to make the UI update quickly.
         self.layoutChanged.emit()
 
@@ -264,6 +265,12 @@ class PackageModel(QAbstractListModel):
     def on_sim_update(self, _events: GameUpdateEvents) -> None:
         self.dataChanged.emit(self.index(0), self.index(self.rowCount()))
 
+    def resync(self) -> None:
+        """Catches up after flights were added or removed without this model."""
+        self.beginResetModel()
+        self.endResetModel()
+        self.refresh()
+
 
 class AtoModel(QAbstractListModel):
     """The model for an AirTaskingOrder."""
@@ -272,6 +279,8 @@ class AtoModel(QAbstractListModel):
 
     client_slots_changed = Signal()
     packages_changed = Signal()
+    #: Emitted when the flights or timing of a package in this ATO changed.
+    package_edited = Signal()
 
     def __init__(self, game_model: GameModel, ato: AirTaskingOrder) -> None:
         super().__init__()
@@ -343,6 +352,18 @@ class AtoModel(QAbstractListModel):
         if self.game is not None:
             with EventStream.event_context() as events:
                 self.game.compute_unculled_zones(events)
+
+    def resync(self) -> None:
+        """Catches up after packages were added or removed without this model."""
+        self.beginResetModel()
+        for package in list(self.package_models.models):
+            if package not in self.ato.packages:
+                self.package_models.release(package)
+        self.endResetModel()
+        for model in list(self.package_models.models.values()):
+            model.resync()
+        # noinspection PyUnresolvedReferences
+        self.client_slots_changed.emit()
 
     def package_at_index(self, index: QModelIndex) -> Package:
         """Returns the package at the given index."""
@@ -735,6 +756,8 @@ class GameModel:
             self.ato_model = AtoModel(self, self.game.blue.ato)
             self.red_ato_model = AtoModel(self, self.game.red.ato)
         self.is_ownfor = True
+        #: Set while the mission is being flown, when the plan can't change any more.
+        self.mission_in_progress = False
 
         # For UI purposes
         self.allocated_freqs: list[RadioFrequency] = list()
@@ -746,6 +769,11 @@ class GameModel:
         if player.is_blue:
             return self.ato_model
         return self.red_ato_model
+
+    def package_edited(self, package: Package) -> None:
+        for model in (self.ato_model, self.red_ato_model):
+            if package in model.ato.packages:
+                model.package_edited.emit()
 
     def set(self, game: Optional[Game]) -> None:
         """Updates the managed Game object.

@@ -78,8 +78,9 @@ class QConditionsDialog(QDialog):
         self.weather.conditions.weather = new_weather
 
         self.weather.update_forecast()
+        events = GameUpdateEvents()
         if game.turn > 0 and current_time != qdt:
-            events = GameUpdateEvents()
             game.initialize_turn(events, for_blue=True, for_red=True)
-            sim.sim_update.emit(events)
+        # Also shows the new time and weather to web clients.
+        sim.sim_update.emit(events)
         self.accept()

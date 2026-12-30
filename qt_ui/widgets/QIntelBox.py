@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from game import Game
-from game.income import Income
+from game.balance import BalanceOfPower
 from game.theater import Player
 from qt_ui.windows.intel import IntelWindow
 
@@ -59,41 +59,6 @@ class QIntelBox(QGroupBox):
         self.details.setEnabled(True)
         self.update_summary()
 
-    @staticmethod
-    def forces_strength_text(own: int, enemy: int) -> str:
-        if not enemy:
-            return "enemy eliminated"
-
-        ratio = own / enemy
-        if ratio < 0.6:
-            return "outnumbered"
-        if ratio < 0.8:
-            return "slightly outnumbered"
-        if ratio < 1.2:
-            return "evenly matched"
-        if ratio < 1.4:
-            return "slight advantage"
-        return "strong advantage"
-
-    def economic_strength_text(self) -> str:
-        assert self.game is not None
-        own = Income(self.game, player=Player.BLUE).total
-        enemy = Income(self.game, player=Player.RED).total
-
-        if not enemy:
-            return "enemy economy ruined"
-
-        ratio = own / enemy
-        if ratio < 0.6:
-            return "strong disadvantage"
-        if ratio < 0.8:
-            return "slight disadvantage"
-        if ratio < 1.2:
-            return "evenly matched"
-        if ratio < 1.4:
-            return "slight advantage"
-        return "strong advantage"
-
     def update_summary(self) -> None:
         if self.game is None:
             self.air_strength.setText("no data")
@@ -101,23 +66,10 @@ class QIntelBox(QGroupBox):
             self.economic_strength.setText("no data")
             return
 
-        data = self.game.game_stats.data_per_turn[-1]
-
-        self.air_strength.setText(
-            self.forces_strength_text(
-                data.allied_units.aircraft_count, data.enemy_units.aircraft_count
-            )
-        )
-        self.ground_strength.setText(
-            self.forces_strength_text(
-                data.allied_units.vehicles_count, data.enemy_units.vehicles_count
-            )
-        )
-        self.economic_strength.setText(self.economic_strength_text())
-
-        if self.game.turn == 0:
-            self.air_strength.setText("gathering intel")
-            self.ground_strength.setText("gathering intel")
+        balance = BalanceOfPower.for_side(self.game, Player.BLUE)
+        self.air_strength.setText(balance.air)
+        self.ground_strength.setText(balance.ground)
+        self.economic_strength.setText(balance.economy)
 
     def open_details_window(self) -> None:
         self.details_window = IntelWindow(self.game)

@@ -15,3 +15,7 @@ class UiFlags:
 
     # True if the play/pause/speed controls should be visible in the top panel.
     show_sim_speed_controls: bool
+
+    # True if the Qt panels should surround the map, as before the web interface
+    # replaced them.
+    classic_ui: bool = False

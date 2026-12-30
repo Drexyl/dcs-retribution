@@ -39,6 +39,7 @@ SIGNED_IN = Access(real_account=True)
 VIEW = Access(permission=Permission.VIEW)
 PLAN = Access(permission=Permission.PLAN_MISSIONS)
 COMMAND = Access(permission=Permission.COMMAND_SIDE)
+READY = Access(permission=Permission.MARK_READY)
 ADMIN = Access(permission=Permission.ADMINISTER)
 REAL_ADMIN = Access(permission=Permission.ADMINISTER, real_account=True)
 QT = Access(permission=Permission.ADMINISTER, desktop=True)
@@ -85,15 +86,31 @@ POLICY: dict[str, Access] = {
     "get_threat_zones": VIEW,
     "get_navmesh": VIEW,
     "list_supply_routes": VIEW,
+    "get_overview": VIEW,
+    "list_messages": VIEW,
+    "list_atos": VIEW,
+    # The same pictures for everyone, whatever is in the campaign.
+    "get_aircraft_thumbnail": VIEW,
     # Changing the campaign. The command itself also checks the side.
     "set_waypoint_position": PLAN,
+    "clone_package": PLAN,
+    "cancel_package": PLAN,
+    "clone_flight": PLAN,
+    "cancel_flight": PLAN,
+    "set_side_ready": READY,
     "control_point_destination_in_range": COMMAND,
     "set_control_point_destination": COMMAND,
     "clear_control_point_destination": COMMAND,
     "tgo_destination_in_range": COMMAND,
     "set_tgo_destination": COMMAND,
     "clear_tgo_destination": COMMAND,
-    # Opening Qt dialogs from the map.
+    # Opening Qt dialogs, and otherwise controlling the app's own window.
+    "get_desktop_state": QT,
+    "run_desktop_action": QT,
+    "open_edit_package_dialog": QT,
+    "open_edit_flight_dialog": QT,
+    "show_ato": QT,
+    "set_sim_speed": QT,
     "open_new_front_line_package_dialog": QT,
     "open_new_tgo_package_dialog": QT,
     "open_tgo_info_dialog": QT,

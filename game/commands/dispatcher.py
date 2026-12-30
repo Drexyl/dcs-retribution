@@ -7,7 +7,7 @@ from collections.abc import Callable
 from concurrent.futures import CancelledError, Future, TimeoutError as FutureTimeout
 from contextlib import AbstractContextManager
 from threading import Lock
-from typing import Protocol, TYPE_CHECKING
+from typing import Any, Protocol, TYPE_CHECKING, TypeVar
 
 from game.viewer import Viewer
 from .command import Command, CommandContext
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
     from game import Game
     from game.sim import GameUpdateEvents
+
+C = TypeVar("C", bound=Command)
 
 #: Long enough to sit out an ordinary pause, short of a browser giving up.
 DEFAULT_TIMEOUT_SECONDS = 20.0
@@ -33,6 +35,9 @@ class GameOwner(Protocol):
     def current_game(self) -> Game | None: ...
 
     def current_time(self) -> datetime: ...
+
+    def locked(self) -> str | None:
+        """Why the campaign can't be changed at the moment, or None if it can."""
 
     def paused(self) -> AbstractContextManager[None]: ...
 
@@ -49,7 +54,7 @@ class CommandDispatcher:
         self._owner = owner
         self._timeout = timeout
         self._lock = Lock()
-        self._waiting: set[Future[str]] = set()
+        self._waiting: set[Future[Any]] = set()
         self._closed = False
 
     def close(self) -> None:
@@ -60,19 +65,29 @@ class CommandDispatcher:
         for future in waiting:
             future.cancel()
 
+    def locked(self) -> str | None:
+        return self._owner.locked()
+
+    def current_time(self) -> datetime | None:
+        """The time in the simulation, or None while a campaign is being replaced."""
+        try:
+            return self._owner.current_time()
+        except RuntimeError:
+            return None
+
     def execute(
         self,
-        build: Callable[[Game], Command],
+        build: Callable[[Game], C],
         viewer: Viewer,
         expected_revision: str | None,
-    ) -> str:
-        """Builds and runs a command on the owning thread, returning its description.
+    ) -> tuple[C, str]:
+        """Runs a command on the owning thread, returning it and its description.
 
         `build` looks its targets up in the game it is given, since another game may
         have been loaded while the command was waiting. Must not be called from the
         owning thread, which would wait for itself.
         """
-        future: Future[str] = Future()
+        future: Future[tuple[C, str]] = Future()
 
         def work() -> None:
             if not future.set_running_or_notify_cancel():
@@ -102,13 +117,15 @@ class CommandDispatcher:
 
     def _run(
         self,
-        build: Callable[[Game], Command],
+        build: Callable[[Game], C],
         viewer: Viewer,
         expected_revision: str | None,
-    ) -> str:
+    ) -> tuple[C, str]:
         game = self._owner.current_game()
         if game is None:
             raise NotFoundError("No campaign is loaded.")
+        if (reason := self._owner.locked()) is not None:
+            raise BusyError(reason)
         command = build(game)
         if command.target_id is not None and expected_revision != REVISIONS.of(
             command.target_id
@@ -127,4 +144,4 @@ class CommandDispatcher:
             # The change is made and announced. A view that failed to refresh must not
             # tell the user otherwise.
             logging.exception("Could not refresh the window after: %s", description)
-        return description
+        return command, description

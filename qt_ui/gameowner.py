@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 
 from game import Game
 from game.commands.command import Command
-from game.commands.planning import PackageCommand
+from game.commands.planning import AtoCommand, PackageCommand
 from game.server import EventStream
 from game.sim import GameUpdateEvents
 from qt_ui.models import GameModel
@@ -39,6 +39,11 @@ class QtGameOwner(QObject):
     def current_time(self) -> datetime:
         return self._game_model.sim_controller.current_time_in_sim
 
+    def locked(self) -> str | None:
+        if self._game_model.mission_in_progress:
+            return "The mission is being flown, so the plan can't be changed now."
+        return None
+
     def paused(self) -> AbstractContextManager[None]:
         return self._game_model.sim_controller.paused_sim()
 
@@ -47,6 +52,10 @@ class QtGameOwner(QObject):
 
     def command_applied(self, command: Command) -> None:
         if not isinstance(command, PackageCommand) or command.side is None:
+            return
+        if isinstance(command, AtoCommand):
+            self._game_model.ato_model_for(command.side).resync()
+            self._game_model.init_comms_registry()
             return
         package_model = self._game_model.ato_model_for(
             command.side

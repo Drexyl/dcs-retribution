@@ -4,12 +4,14 @@ from typing import Callable, TYPE_CHECKING
 
 from fastapi import HTTPException, status
 
-from game.theater import ControlPoint, MissionTarget, TheaterGroundObject
+from game.theater import ControlPoint, MissionTarget, Player, TheaterGroundObject
+from .desktop import DesktopAction, DesktopState
 
 if TYPE_CHECKING:
     from game import Game
-    from game.ato import Flight
+    from game.ato import Flight, Package
     from game.commands.dispatcher import CommandDispatcher
+    from game.sim.simspeedsetting import SimSpeedSetting
     from qt_ui.models import GameModel
 
 
@@ -57,11 +59,23 @@ class QtCallbacks:
         show_tgo_info: Callable[[TheaterGroundObject], None],
         show_control_point_info: Callable[[ControlPoint], None],
         select_flight: Callable[[Flight], None],
+        edit_package: Callable[[Package, Player], None],
+        edit_flight: Callable[[Flight], None],
+        show_ato: Callable[[Player], None],
+        run_action: Callable[[DesktopAction, int | None], None],
+        set_sim_speed: Callable[[SimSpeedSetting], None],
+        state: Callable[[], DesktopState],
     ) -> None:
         self.create_new_package = create_new_package
         self.show_tgo_info = show_tgo_info
         self.show_control_point_info = show_control_point_info
         self.select_flight = select_flight
+        self.edit_package = edit_package
+        self.edit_flight = edit_flight
+        self.show_ato = show_ato
+        self.run_action = run_action
+        self.set_sim_speed = set_sim_speed
+        self.state = state
 
 
 class QtContext:

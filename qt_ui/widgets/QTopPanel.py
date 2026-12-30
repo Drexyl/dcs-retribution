@@ -155,6 +155,19 @@ class QTopPanel(QFrame):
         else:
             raise RuntimeError(f"game.turn out of bounds!\n  value = {game.turn}")
 
+    @property
+    def can_take_off(self) -> bool:
+        return self.proceedButton.isEnabled()
+
+    def open_conditions(self) -> None:
+        self.conditionsWidget.open_dialog()
+
+    def open_finances(self) -> None:
+        self.budgetBox.openFinances()
+
+    def open_intel(self) -> None:
+        self.intel_box.open_details_window()
+
     def open_air_wing(self):
         self.dialog = AirWingDialog(self.game_model, self.window())
         self.dialog.show()
@@ -187,10 +200,10 @@ class QTopPanel(QFrame):
         return packages
 
     @staticmethod
-    def fix_tots(packages: List[Package]) -> None:
+    def fix_tots(packages: List[Package], now: datetime) -> None:
         for package in packages:
             estimator = TotEstimator(package)
-            package.time_over_target = estimator.earliest_tot()
+            package.time_over_target = estimator.earliest_tot(now)
 
     def confirm_no_client_launch(self) -> bool:
         result = QMessageBox.question(
@@ -250,7 +263,7 @@ class QTopPanel(QFrame):
         mbox.exec_()
         clicked = mbox.clickedButton()
         if clicked == auto:
-            self.fix_tots(negative_starts)
+            self.fix_tots(negative_starts, self.sim_controller.current_time_in_sim)
             return True
         elif clicked == ignore:
             return True
@@ -288,6 +301,14 @@ class QTopPanel(QFrame):
 
     def launch_mission(self):
         """Finishes planning and waits for mission completion."""
+        # People planning in a browser aren't stopped by the dialogs that this opens.
+        self.game_model.mission_in_progress = True
+        try:
+            self._launch_mission()
+        finally:
+            self.game_model.mission_in_progress = False
+
+    def _launch_mission(self) -> None:
         if not self.game.ato_has_clients() and not self.confirm_no_client_launch():
             return
 

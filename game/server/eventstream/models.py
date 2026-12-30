@@ -47,6 +47,10 @@ class GameUpdateEventsJs(BaseModel):
     reset_on_map_center: LeafletPoint | None
     game_unloaded: bool
     new_turn: bool
+    #: The viewer should fetch their package lists again.
+    ato_changed: bool
+    #: The viewer should fetch their status cards and messages again.
+    status_changed: bool
 
     @classmethod
     def from_events(
@@ -159,4 +163,6 @@ class GameUpdateEventsJs(BaseModel):
             reset_on_map_center=events.reset_on_map_center,
             game_unloaded=events.game_unloaded,
             new_turn=events.new_turn,
+            ato_changed=any(viewer.on_side(s) for s in events.ato_changed),
+            status_changed=any(viewer.on_side(s) for s in events.status_changed),
         )

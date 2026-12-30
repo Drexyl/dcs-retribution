@@ -48,6 +48,8 @@ class Coalition:
         #: Pilots shot down/ejected and awaiting CSAR rescue on the map. Persisted
         #: with the save so CSAR is a campaign-persistent mission type.
         self.downed_pilots: list[DownedPilot] = []
+        #: The last turn this side's commander declared finished planning.
+        self.ready_turn: int | None = None
 
         # Late initialized because the two coalitions in the game are mutually
         # dependent, so must be both constructed before this property can be set.
@@ -62,6 +64,11 @@ class Coalition:
         # finished loading.
         self._threat_zone: Optional[ThreatZones] = None
         self._navmesh: Optional[NavMesh] = None
+
+    @property
+    def is_ready(self) -> bool:
+        """True if this side has declared that it finished planning this turn."""
+        return self.ready_turn == self.game.turn
 
     @property
     def doctrine(self) -> Doctrine:
@@ -117,6 +124,7 @@ class Coalition:
         # CSAR postdates the oldest saves.
         if "downed_pilots" not in state:
             state["downed_pilots"] = []
+        state.setdefault("ready_turn", None)
 
         self.__dict__.update(state)
 

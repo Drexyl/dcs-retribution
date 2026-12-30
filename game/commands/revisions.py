@@ -38,6 +38,7 @@ class RevisionTracker:
             *(f.id for f in events.updated_flights),
             *(t.id for t in events.updated_tgos),
             *(c.id for c in events.updated_control_points),
+            *events.updated_packages,
         }
         reset = (
             events.new_turn

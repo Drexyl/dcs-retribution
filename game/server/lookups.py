@@ -14,7 +14,8 @@ from game.viewer import Viewer
 
 if TYPE_CHECKING:
     from game import Game
-    from game.ato import Flight
+    from game.ato import Flight, Package
+    from game.coalition import Coalition
     from game.squadrons.downedpilot import DownedPilot
     from game.theater import ControlPoint, FrontLine, TheaterGroundObject
 
@@ -33,6 +34,17 @@ def find_flight(game: Game, viewer: Viewer, flight_id: UUID) -> Flight:
     if not viewer.on_side(flight.blue):
         raise NotFoundError(f"Game has no flight with ID {flight_id}")
     return flight
+
+
+def find_package(
+    game: Game, viewer: Viewer, package_id: UUID
+) -> tuple[Coalition, Package]:
+    for coalition in (game.blue, game.red):
+        if viewer.on_side(coalition.player):
+            for package in coalition.ato.packages:
+                if package.id == package_id:
+                    return coalition, package
+    raise NotFoundError(f"Game has no package with ID {package_id}")
 
 
 def find_downed_pilot(game: Game, viewer: Viewer, pilot_id: UUID) -> DownedPilot:

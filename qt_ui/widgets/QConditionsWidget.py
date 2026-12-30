@@ -40,6 +40,9 @@ class QConditionsWidget(QFrame):
         self.layout.addWidget(self.weather_widget, 0, 1)
 
     def mouseDoubleClickEvent(self, event: QtGui.QMouseEvent) -> None:
+        self.open_dialog()
+
+    def open_dialog(self) -> None:
         QConditionsDialog(self.time_turn_widget, self.weather_widget).exec()
 
     def setCurrentTurn(self, turn: int, conditions: Conditions) -> None:

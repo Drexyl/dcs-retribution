@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
+import webbrowser
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QUrl, QUrlQuery
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
@@ -27,9 +28,26 @@ class LoggingWebPage(QWebEnginePage):
         else:
             logging.info(message)
 
+    def createWindow(self, _type: QWebEnginePage.WebWindowType) -> QWebEnginePage:
+        return ExternalLinkPage(self)
+
+
+class ExternalLinkPage(QWebEnginePage):
+    """Sends links that ask for a new window to the user's own browser."""
+
+    def acceptNavigationRequest(
+        self, url: QUrl, _type: QWebEnginePage.NavigationType, _is_main_frame: bool
+    ) -> bool:
+        if url.scheme() == "https":
+            webbrowser.open_new_tab(url.toString())
+            self.deleteLater()
+        return False
+
 
 class QLiberationMap(QWebEngineView):
-    def __init__(self, game_model: GameModel, dev: bool, parent) -> None:
+    def __init__(
+        self, game_model: GameModel, dev: bool, parent, classic: bool = False
+    ) -> None:
         super().__init__(parent)
         self.game_model = game_model
         self.setMinimumSize(800, 600)
@@ -49,6 +67,10 @@ class QLiberationMap(QWebEngineView):
             url.setHost(server_settings.server_bind_address)
             url.setPort(server_settings.server_port)
             url.setPath("/")
+        if classic:
+            query = QUrlQuery()
+            query.addQueryItem("classic", "1")
+            url.setQuery(query)
         url.setFragment(f"desktop={token}")
         self.page.load(url)
         self.setPage(self.page)

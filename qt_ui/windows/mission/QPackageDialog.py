@@ -48,6 +48,7 @@ class QPackageDialog(QDialog):
         self.game_model = game_model
         self.package_model = model
         self.add_flight_dialog: Optional[QFlightCreator] = None
+        self.auto_create_dialog: Optional[QAutoCreateDialog] = None
 
         self.setMinimumSize(1000, 440)
         self.setWindowTitle(
@@ -247,13 +248,15 @@ class QPackageDialog(QDialog):
 
     def on_auto_create(self) -> None:
         """Opens the new flight dialog."""
-        auto_create_dialog = QAutoCreateDialog(
+        self.auto_create_dialog = QAutoCreateDialog(
             self.game,
             self.package_model,
             self.game_model.is_ownfor,
             parent=self.window(),
         )
-        if auto_create_dialog.exec_() == QDialog.DialogCode.Accepted:
+        result = self.auto_create_dialog.exec_()
+        self.auto_create_dialog = None
+        if result == QDialog.DialogCode.Accepted:
             for f in self.package_model.package.flights:
                 EventStream.put_nowait(GameUpdateEvents().new_flight(f))
             self.package_model.update_tot()
@@ -373,6 +376,7 @@ class QEditPackageDialog(QPackageDialog):
     def __init__(self, gm: GameModel, package: PackageModel) -> None:
         super().__init__(gm, package)
         self.ato_model = gm.ato_model if gm.is_ownfor else gm.red_ato_model
+        self.package_model.deleted.connect(self.on_deleted)
 
         self.delete_button = QPushButton("Delete package")
         self.delete_button.setProperty("style", "btn-danger")
@@ -383,6 +387,20 @@ class QEditPackageDialog(QPackageDialog):
         self.done_button.setProperty("style", "start-button")
         self.done_button.clicked.connect(self.accept)
         self.button_layout.addWidget(self.done_button)
+
+    def on_deleted(self) -> None:
+        """Closes the dialog if someone else removed the package."""
+        package = self.package_model.package
+        if package in self.ato_model.ato.packages:
+            return
+        # These would add aircraft to a package that nobody can see any more. Finished
+        # ones must be left alone, because rejecting them takes the pilots back from
+        # the flight that they created.
+        for dialog in (self.add_flight_dialog, self.auto_create_dialog):
+            if dialog is not None and dialog.isVisible():
+                dialog.reject()
+        if self.isVisible():
+            self.reject()
 
     def on_delete(self) -> None:
         """Removes the viewed package from the ATO."""

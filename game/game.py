@@ -125,7 +125,7 @@ class Game:
         self.notes = ""
         self.ground_planners: dict[UUID, GroundPlanner] = {}
         self.informations: list[Information] = []
-        self.message("Game Start", "-" * 40)
+        self.message("Game Start", "-" * 40, side=Player.NEUTRAL)
         # Culling Zones are for areas around points of interest that contain things we may not wish to cull.
         self.__culling_zones: List[Point] = []
         self.__destroyed_units: list[dict[str, Union[float, str]]] = []
@@ -351,7 +351,7 @@ class Game:
         Args:
             skipped: True if the turn was skipped.
         """
-        self.message("End of turn #" + str(self.turn), "-" * 40)
+        self.message("End of turn #" + str(self.turn), "-" * 40, side=Player.NEUTRAL)
         self.turn += 1
 
         # The coalition-specific turn finalization *must* happen before unit deliveries,
@@ -599,8 +599,16 @@ class Game:
             replanned = True
         return replanned
 
-    def message(self, title: str, text: str = "") -> None:
-        self.informations.append(Information(title, text, turn=self.turn))
+    def message(
+        self,
+        title: str,
+        text: str = "",
+        *,
+        side: Player,
+        for_red: tuple[str, str] | None = None,
+    ) -> None:
+        """Adds a line to the campaign log. See Information for who can read it."""
+        self.informations.append(Information(title, text, self.turn, side, for_red))
 
     @property
     def current_turn_time_of_day(self) -> TimeOfDay:
@@ -843,10 +851,16 @@ class Game:
     def process_win_loss(self, turn_state: TurnState) -> None:
         if turn_state is TurnState.WIN:
             self.message(
-                "Congratulations, you are victorious! Start a new campaign to continue."
+                "Congratulations, you are victorious! Start a new campaign to continue.",
+                side=Player.NEUTRAL,
+                for_red=("The campaign is over. Blue has won.", ""),
             )
         elif turn_state is TurnState.LOSS:
-            self.message("Game Over, you lose. Start a new campaign to continue.")
+            self.message(
+                "Game Over, you lose. Start a new campaign to continue.",
+                side=Player.NEUTRAL,
+                for_red=("Congratulations, you are victorious!", ""),
+            )
 
     def ato_has_clients(self) -> bool:
         for package in self.blue.ato.packages:

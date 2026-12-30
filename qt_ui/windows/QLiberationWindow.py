@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QModelIndex, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QIcon, QAction, QGuiApplication, QActionGroup
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 import qt_ui.uiconstants as CONST
 from game import APP_NAME, Game, VERSION, persistency, Migrator
-from game.ato import Flight
+from game.ato import Flight, Package
 from game.debriefing import Debriefing
 from game.game import TurnState
 from game.layout import LAYOUTS
@@ -28,12 +28,16 @@ from game.pretense.pretensemissiongenerator import PretenseMissionGenerator
 from game.commands.dispatcher import CommandDispatcher
 from game.server import EventStream, GameContext
 from game.server.dependencies import QtCallbacks, QtContext
-from game.theater import ControlPoint, MissionTarget, TheaterGroundObject
+from game.server.desktop import DesktopAction, DesktopState, WITHOUT_A_GAME
+from game.sim import GameUpdateEvents
+from game.sim.simspeedsetting import SimSpeedSetting
+from game.theater import ControlPoint, MissionTarget, Player, TheaterGroundObject
 from game.theater.controlpoint import motorpools_inside_capture_zone
 from qt_ui import liberation_install
 from qt_ui.dialogs import Dialog
 from qt_ui.gameowner import QtGameOwner
-from qt_ui.models import GameModel
+from qt_ui.models import AtoModel, GameModel
+from qt_ui.panelrefresher import PanelRefresher
 from qt_ui.simcontroller import SimController
 from qt_ui.uiconstants import URLS
 from qt_ui.uiflags import UiFlags
@@ -61,12 +65,18 @@ class QLiberationWindow(QMainWindow):
     tgo_info_signal = Signal(TheaterGroundObject)
     control_point_info_signal = Signal(ControlPoint)
     select_flight_signal = Signal(Flight)
+    edit_package_signal = Signal(object, object)
+    edit_flight_signal = Signal(Flight)
+    show_ato_signal = Signal(object)
+    desktop_action_signal = Signal(object, object)
+    sim_speed_signal = Signal(object)
 
     def __init__(self, game: Game | None, ui_flags: UiFlags) -> None:
         super().__init__()
 
         self._uncaught_exception_handler = UncaughtExceptionHandler(self)
 
+        self.ui_flags = ui_flags
         self.game = game
         self.sim_controller = SimController(self.game)
         self.sim_controller.sim_update.connect(EventStream.put_nowait)
@@ -80,19 +90,34 @@ class QLiberationWindow(QMainWindow):
         self.tgo_info_signal.connect(self.open_tgo_info_dialog)
         self.control_point_info_signal.connect(self.open_control_point_info_dialog)
         self.select_flight_signal.connect(self.on_select_flight)
+        self.edit_package_signal.connect(self.open_edit_package_dialog)
+        self.edit_flight_signal.connect(self.open_edit_flight_dialog)
+        self.show_ato_signal.connect(self.on_show_ato)
+        self.desktop_action_signal.connect(self.on_desktop_action)
+        self.sim_speed_signal.connect(self.on_sim_speed)
         QtContext.set_callbacks(
             QtCallbacks(
                 lambda target: self.new_package_signal.emit(target),
                 lambda tgo: self.tgo_info_signal.emit(tgo),
                 lambda cp: self.control_point_info_signal.emit(cp),
                 lambda flight: self.select_flight_signal.emit(flight),
+                lambda package, side: self.edit_package_signal.emit(package, side),
+                lambda flight: self.edit_flight_signal.emit(flight),
+                lambda side: self.show_ato_signal.emit(side),
+                lambda action, turn: self.desktop_action_signal.emit(action, turn),
+                lambda speed: self.sim_speed_signal.emit(speed),
+                self.desktop_state,
             )
         )
         Dialog.set_game(self.game_model)
-        self.ato_panel = QAirTaskingOrderPanel(self.game_model)
-        self.info_panel = QInfoPanel(self.game)
+        # The page shows these itself, unless the old layout was asked for.
+        self.ato_panel: QAirTaskingOrderPanel | None = None
+        self.info_panel: QInfoPanel | None = None
+        if ui_flags.classic_ui:
+            self.ato_panel = QAirTaskingOrderPanel(self.game_model)
+            self.info_panel = QInfoPanel(self.game)
         self.liberation_map = QLiberationMap(
-            self.game_model, ui_flags.dev_ui_webserver, self
+            self.game_model, ui_flags.dev_ui_webserver, self, ui_flags.classic_ui
         )
 
         self.setGeometry(300, 100, 270, 100)
@@ -102,9 +127,24 @@ class QLiberationWindow(QMainWindow):
 
         self.initUi(ui_flags)
         self.initActions()
-        self.initToolbar()
         self.initMenuBar()
+        if ui_flags.classic_ui:
+            self.initToolbar()
+        else:
+            self.menu.hide()
+            self.statusBar().hide()
+            # A hidden menu's shortcuts stop working unless the window has them too.
+            self.addActions(
+                [
+                    self.newGameAction,
+                    self.openAction,
+                    self.saveGameAction,
+                    self.saveAsAction,
+                ]
+            )
+            self.liberation_map.loadFinished.connect(self.on_page_loaded)
         self.connectSignals()
+        self.panel_refresher = PanelRefresher(self.game_model, self)
 
         # Default to maximized on the main display if we don't have any persistent
         # configuration.
@@ -129,6 +169,16 @@ class QLiberationWindow(QMainWindow):
             self.onGameGenerated(self.game)
 
     def initUi(self, ui_flags: UiFlags) -> None:
+        self.top_panel = QTopPanel(self.game_model, self.sim_controller, ui_flags)
+        if self.ato_panel is None or self.info_panel is None:
+            # Not shown, but it still runs turns and opens dialogs.
+            self.top_panel.setParent(self)
+            self.top_panel.hide()
+            self.setCentralWidget(self.liberation_map)
+            for model in (self.game_model.ato_model, self.game_model.red_ato_model):
+                self.select_new_packages(model)
+            return
+
         hbox = QSplitter(Qt.Orientation.Horizontal)
         vbox = QSplitter(Qt.Orientation.Vertical)
         hbox.addWidget(self.ato_panel)
@@ -141,7 +191,6 @@ class QLiberationWindow(QMainWindow):
         hbox.setSizes([1, 10000000])
         vbox.setSizes([600, 100])
 
-        self.top_panel = QTopPanel(self.game_model, self.sim_controller, ui_flags)
         vbox = QVBoxLayout()
         vbox.setContentsMargins(0, 0, 0, 0)
         vbox.addWidget(self.top_panel)
@@ -476,6 +525,7 @@ class QLiberationWindow(QMainWindow):
                 window.close()
 
         GameUpdateSignal.get_instance().updateGame(None)
+        EventStream.put_nowait(GameUpdateEvents().game_loaded(None))
 
         self.top_panel.setControls(False)
 
@@ -660,7 +710,98 @@ class QLiberationWindow(QMainWindow):
         self._cp_dialog.show()
 
     def on_select_flight(self, flight: Flight) -> None:
-        self.ato_panel.select_flight_on_map(flight)
+        if self.ato_panel is not None:
+            self.ato_panel.select_flight_on_map(flight)
+
+    def select_new_packages(self, model: AtoModel) -> None:
+        """Selects packages in the page when a dialog here creates them."""
+
+        def on_rows_inserted(_parent: QModelIndex, first: int, _last: int) -> None:
+            flights = model.ato.packages[first].flights
+            if flights:
+                EventStream.put_nowait(GameUpdateEvents().select_flight(flights[0]))
+
+        model.rowsInserted.connect(on_rows_inserted)
+
+    def open_edit_package_dialog(self, package: Package, side: Player) -> None:
+        self.on_show_ato(side)
+        model = self.game_model.ato_model_for(side).find_matching_package_model(package)
+        # It may have been removed since the page asked.
+        if model is not None:
+            Dialog.open_edit_package_dialog(model)
+
+    def open_edit_flight_dialog(self, flight: Flight) -> None:
+        self.on_show_ato(flight.blue)
+        model = self.game_model.ato_model_for(flight.blue).find_matching_package_model(
+            flight.package
+        )
+        if model is not None and flight in flight.package.flights:
+            Dialog.open_edit_flight_dialog(model, flight, self)
+
+    def on_show_ato(self, side: Player) -> None:
+        """Dialogs plan for this side."""
+        self.game_model.is_ownfor = side.is_blue
+
+    def desktop_state(self) -> DesktopState:
+        """Called by the web server's thread, so it must only read."""
+        loop = self.sim_controller.game_loop
+        speed = 0 if loop is None else loop.timer.simulation_speed.speed_factor
+        return DesktopState(self.ui_flags.show_sim_speed_controls, speed)
+
+    def on_sim_speed(self, speed: SimSpeedSetting) -> None:
+        if self.sim_controller.game_loop is None or not self.top_panel.can_take_off:
+            return
+        self.sim_controller.set_simulation_speed(speed)
+        # Shared with the classic layout's buttons, and announces the new speed.
+        self.sim_controller.sim_speed_reset.emit(speed)
+
+    def on_desktop_action(self, action: DesktopAction, turn: int | None) -> None:
+        # The page can't be stopped from asking while one of our dialogs is waiting for
+        # an answer, unlike a click on this window.
+        if QApplication.activeModalWidget() is not None:
+            return
+        if self.game is None and action not in WITHOUT_A_GAME:
+            return
+        if turn is not None and self.game is not None and turn != self.game.turn:
+            return
+        {
+            DesktopAction.NEW_GAME: self.newGame,
+            DesktopAction.OPEN: self.openFile,
+            DesktopAction.SAVE: self.saveGame,
+            DesktopAction.SAVE_AS: self.saveGameAs,
+            DesktopAction.PREFERENCES: self.showLiberationDialog,
+            DesktopAction.IMPORT_LAYOUTS: self.import_templates,
+            DesktopAction.SETTINGS: self.showSettingsDialog,
+            DesktopAction.STATS: self.showStatsDialog,
+            DesktopAction.NOTES: self.showNotesDialog,
+            DesktopAction.LOGS: self.showLogsDialog,
+            DesktopAction.ABOUT: self.showAboutDialog,
+            DesktopAction.EXIT: self.close,
+            DesktopAction.GENERATE_PRETENSE: self.newPretenseCampaign,
+            DesktopAction.CONDITIONS: self.top_panel.open_conditions,
+            DesktopAction.FINANCES: self.top_panel.open_finances,
+            DesktopAction.INTEL: self.top_panel.open_intel,
+            DesktopAction.AIR_WING: self.top_panel.open_air_wing,
+            DesktopAction.TRANSFERS: self.top_panel.open_transfers,
+            DesktopAction.PASS_TURN: self.top_panel.passTurn,
+            DesktopAction.TAKE_OFF: self.take_off,
+        }[action]()
+
+    def take_off(self) -> None:
+        if self.top_panel.can_take_off:
+            self.top_panel.launch_mission()
+
+    def on_page_loaded(self, ok: bool) -> None:
+        if ok:
+            return
+        # Without the page there would be no way to do anything.
+        logging.error("The main screen could not be loaded")
+        self.menu.show()
+        self.statusBar().show()
+        self.statusBar().showMessage(
+            "The main screen could not be loaded. Start the app with --classic-ui to "
+            "use the old one."
+        )
 
     def _qsettings(self) -> QSettings:
         return QSettings("DCS Retribution", "Qt UI")
