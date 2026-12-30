@@ -168,9 +168,9 @@ write_state_error_handling = function()
             error_message_shown = false
         else
             if not error_message_shown then
-                messageAll("Unable to write DCS Retribution state to ".._debriefing_file_location..
-                        "\nYou can abort the mission in DCS Retribution.\n"..
-                        "\n\nPlease fix your setup in DCS Retribution, make sure you are pointing to the right installation directory from the File/Preferences menu. Then after fixing the path restart DCS Retribution, and then restart DCS."..
+                messageAll("Unable to write DCS:Reckoning state to ".._debriefing_file_location..
+                        "\nYou can abort the mission in DCS:Reckoning.\n"..
+                        "\n\nPlease fix your setup in DCS:Reckoning, make sure you are pointing to the right installation directory from the File/Preferences menu. Then after fixing the path restart DCS:Reckoning, and then restart DCS."..
                         "\n\nYou can also try to fix the issue manually by replacing the file <dcs_installation_directory>/Scripts/MissionScripting.lua by the one provided there : <dcs_retribution_folder>/resources/scripts/MissionScripting.lua. And then restart DCS. (This will also have to be done again after each DCS update)"..
                         "\n\nIt's not worth playing, the state of the mission will not be recorded.")
                 error_message_shown = true

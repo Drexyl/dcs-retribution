@@ -1,6 +1,7 @@
 # Retribution v1.6.0
 
 ## Features/Improvements
+* **[UX]** This fork is now called DCS:Reckoning in the window title, dialogs and web client. Save folders, preferences and file formats are unchanged, so existing Retribution saves are still found and loaded. The repository, issue and release links point to the DCS:Reckoning repository.
 * **[Mission Generator]** CSAR survivor ADF beacons are now assigned a clear channel — more than 10 kHz from any terrain beacon or in-use mission frequency — and are no longer picked from MOOSE's fixed pool. When no clear channel exists the survivor stays rescuable but no frequency is advertised, instead of emitting a beacon that conflicts with a nearby station. (#LAP-344)
 * **[Builds]** Nightly builds of the dev branch and betas are published on GitHub Releases, so they download without a GitHub account. The window title now shows the build channel, build number and commit, e.g. `v1.6.0-nightly (build 6191, 8885507b)`. Build numbers now count commits, so they jump from about 3400 to about 6200.
 * **[Ground Forces]** Enable OPFOR ground-unit transfers, buy/sell and front-line stance management behind the OPFOR cheat setting. A new "Automatically manage OPFOR front line stances" setting (on by default) decides whether the OPFOR AI keeps setting its own stances while the cheat is on.

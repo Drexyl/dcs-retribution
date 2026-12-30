@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 import qt_ui.uiconstants as CONST
-from game import Game, VERSION, persistency, Migrator
+from game import APP_NAME, Game, VERSION, persistency, Migrator
 from game.ato import Flight
 from game.debriefing import Debriefing
 from game.game import TurnState
@@ -173,7 +173,7 @@ class QLiberationWindow(QMainWindow):
         self.saveAsAction.triggered.connect(self.saveGameAs)
         self.saveAsAction.setShortcut("CTRL+A")
 
-        self.showAboutDialogAction = QAction("&About DCS Retribution", self)
+        self.showAboutDialogAction = QAction(f"&About {APP_NAME}", self)
         self.showAboutDialogAction.setIcon(QIcon.fromTheme("help-about"))
         self.showAboutDialogAction.triggered.connect(self.showAboutDialog)
 
@@ -421,11 +421,11 @@ class QLiberationWindow(QMainWindow):
 
     def updateWindowTitle(self, save_path: Optional[str] = None) -> None:
         """
-        Window title format: DCS Retribution - vX.X.X - campaign_name - file_name
+        Window title format: DCS:Reckoning - vX.X.X - campaign_name - file_name
         Campaign name is shown if a game is loaded and has a campaign_name.
         File name is appended only if save_path is provided.
         """
-        window_title = f"DCS Retribution - v{VERSION}"
+        window_title = f"{APP_NAME} - v{VERSION}"
 
         if self.game and self.game.campaign_name:
             window_title += f" - {self.game.campaign_name}"
@@ -503,7 +503,7 @@ class QLiberationWindow(QMainWindow):
                 self,
                 "Could not load save game",
                 "The save game you have loaded is incompatible with this "
-                "version of DCS Retribution.\n"
+                "version of DCS:Reckoning.\n"
                 "\n"
                 f"{traceback.format_exc()}",
                 QMessageBox.StandardButton.Ok,
@@ -578,10 +578,13 @@ class QLiberationWindow(QMainWindow):
             "StillClock1",
         ]
         text = (
-            "<h3>DCS Retribution " + VERSION + "</h3>" + "<b>Source code : </b>"
-            "<a href='https://github.com/dcs-retribution/dcs-retribution' style='color:white'>"
-            "https://github.com/dcs-retribution/dcs-retribution </a>"
+            f"<h3>{APP_NAME} " + VERSION + "</h3>" + "<b>Source code : </b>"
+            f"<a href='{URLS['Repository']}' style='color:white'>"
+            f"{URLS['Repository']} </a>"
             + "<h4>Authors</h4>"
+            + f"<p>{APP_NAME} is developed by <b>Drexyl</b> and is based on "
+            "<a href='https://github.com/dcs-retribution/dcs-retribution' style='color:white'>"
+            "DCS Retribution</a>.</p>"
             + "<p>DCS Retribution is an (independent) fork of DCS Liberation, "
             "which was originally developed by <b>shdwp</b>. "
             "DCS Liberation 2.0 is a partial rewrite based on this work by <b>Khopa</b>. "
@@ -605,7 +608,7 @@ class QLiberationWindow(QMainWindow):
             "[https://www.facebook.com/AndriyDankovych]</a>"
         )
         about = QMessageBox()
-        about.setWindowTitle("About DCS Retribution")
+        about.setWindowTitle(f"About {APP_NAME}")
         about.setIcon(QMessageBox.Icon.Information)
         about.setText(text)
         logging.info(about.textFormat())
@@ -671,7 +674,7 @@ class QLiberationWindow(QMainWindow):
     def closeEvent(self, event: QCloseEvent) -> None:
         result = QMessageBox.question(
             self,
-            "Quit Retribution?",
+            f"Quit {APP_NAME}?",
             "Would you like to save before quitting?",
             QMessageBox.StandardButton.Yes
             | QMessageBox.StandardButton.No

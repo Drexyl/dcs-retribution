@@ -121,7 +121,7 @@ def run_ui(game: Optional[Game], ui_flags: UiFlags) -> None:
             message_box.setWindowTitle("No DCS installation directory.")
             message_box.setText(
                 "The DCS Installation directory is not set correctly. "
-                "This will prevent DCS Retribution from working properly, as the MissionScripting "
+                "This will prevent DCS:Reckoning from working properly, as the MissionScripting "
                 "file will not be modified."
                 "<br/><br/>To solve this problem, you can set the Installation directory "
                 "within the preferences menu. You can also manually edit or replace the "
@@ -135,7 +135,7 @@ def run_ui(game: Optional[Game], ui_flags: UiFlags) -> None:
             message_box.setDefaultButton(QtWidgets.QMessageBox.StandardButton.Ok)
             message_box.setCheckBox(ignore_checkbox)
             message_box.exec_()
-    # Replace DCS Mission scripting file to allow DCS Retribution to work
+    # Replace DCS Mission scripting file to allow DCS:Reckoning to work
     try:
         liberation_install.replace_mission_scripting_file()
     except Exception as e:
@@ -277,7 +277,7 @@ def create_game(
     first_start = liberation_install.init()
     if first_start:
         sys.exit(
-            "Cannot generate campaign without configuring DCS Retribution. Start the UI "
+            "Cannot generate campaign without configuring DCS:Reckoning. Start the UI "
             "for the first run configuration."
         )
 
@@ -394,7 +394,7 @@ def dump_task_priorities() -> None:
     first_start = liberation_install.init()
     if first_start:
         sys.exit(
-            "Cannot dump task priorities without configuring DCS Liberation. Start the"
+            "Cannot dump task priorities without configuring DCS:Reckoning. Start the "
             "UI for the first run configuration."
         )
 
@@ -449,7 +449,7 @@ def main():
 
     if not _acquire_single_instance_lock():
         logging.warning(
-            "DCS Retribution is already running; exiting this duplicate instance."
+            "DCS:Reckoning is already running; exiting this duplicate instance."
         )
         sys.exit(0)
 

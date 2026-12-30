@@ -1,5 +1,9 @@
 from pathlib import Path
 
+#: The product name shown to users. Save folders, preferences and other on-disk names
+#: deliberately keep the "DCS Retribution" spelling so existing installs keep working.
+APP_NAME = "DCS:Reckoning"
+
 MAJOR_VERSION = 1
 MINOR_VERSION = 6
 MICRO_VERSION = 0
