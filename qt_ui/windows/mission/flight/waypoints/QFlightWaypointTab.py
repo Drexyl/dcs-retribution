@@ -26,6 +26,8 @@ from game.ato.flightwaypointtype import FlightWaypointType
 from game.utils import feet
 from game.ato.loadouts import Loadout
 from game.ato.package import Package
+from game.server import EventStream
+from game.sim import GameUpdateEvents
 from game.theater import Player
 from qt_ui.windows.mission.flight.waypoints.QFlightWaypointList import (
     QFlightWaypointList,
@@ -318,3 +320,7 @@ class QFlightWaypointTab(QFrame):
         self.flight_waypoint_list.update_list()
         self.flight_waypoint_list.on_changed()
         self.update()
+        # Anyone else editing this flight on the web needs to see the change now, not
+        # when the dialog closes, or they would be editing waypoints that have moved.
+        if self.flight in self.package.flights:
+            EventStream.put_nowait(GameUpdateEvents().update_flight(self.flight))

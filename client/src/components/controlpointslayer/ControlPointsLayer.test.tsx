@@ -28,6 +28,8 @@ describe("ControlPointsLayer", () => {
               position: new LatLng(0, 0),
               mobile: false,
               sidc: "",
+              destination: null,
+              revision: "1.0",
             },
             bar: {
               id: "bar",
@@ -36,6 +38,8 @@ describe("ControlPointsLayer", () => {
               position: new LatLng(1, 0),
               mobile: false,
               sidc: "",
+              destination: null,
+              revision: "1.0",
             },
           },
         },

@@ -12,6 +12,7 @@ import {
   setHoveredEmitter,
 } from "../../api/mapSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { useLatest } from "../../hooks/useLatest";
 import { MovementPath, MovementPathHandle } from "../controlpoints/MovementPath";
 import { TgoTooltip, TgoTooltipContent, iconForTgo } from "./shared";
 import { LatLng, Marker as LMarker, LatLngLiteral } from "leaflet";
@@ -107,10 +108,9 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
     setHasDestination(true);
   }, []);
 
-  const resetDestination = useCallback(() => {
-    setPosition(props.tgo.position);
-    setHasDestination(false);
-  }, [props]);
+  const latest = useLatest(props.tgo);
+  // The revision that was on screen when the drag began.
+  const dragRevision = useRef(props.tgo.revision);
 
   const [putDestination, { isLoading }] = useSetTgoDestinationMutation();
   const [cancelTravel] = useClearTgoDestinationMutation();
@@ -168,8 +168,9 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
           },
           contextmenu: () => {
             if (props.tgo.destination) {
-              cancelTravel({ tgoId: props.tgo.id }).then(() => {
-                resetDestination();
+              cancelTravel({
+                tgoId: props.tgo.id,
+                "if-match": props.tgo.revision,
               });
             } else {
               openNewPackageDialog({ tgoId: props.tgo.id });
@@ -178,6 +179,9 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
           mouseover: () =>
             dispatch(setHoveredEmitter({ id: props.tgo.id, source: "emitter" })),
           mouseout: () => dispatch(setHoveredEmitter(null)),
+          dragstart: () => {
+            dragRevision.current = props.tgo.revision;
+          },
           drag: (event) => {
             const dest = event.target.getLatLng() as LatLng;
             backend
@@ -192,13 +196,13 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
             pathRef.current?.setDestination(dest);
           },
           dragend: async (event) => {
-            const previous = new LatLng(position.lat, position.lng);
             const dest = event.target.getLatLng() as LatLng;
             setDestination(dest);
             try {
               await putDestination({
                 tgoId: props.tgo.id,
-                body: { lat: dest.lat, lng: dest.lng },
+                "if-match": dragRevision.current,
+                leafletPoint: { lat: dest.lat, lng: dest.lng },
               }).unwrap();
             } catch (error) {
               console.error("setTgoDestination failed", error);
@@ -207,8 +211,9 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
               // if the ship actually has one queued server-side. Using
               // setDestination here would leave hasDestination=true, stranding
               // a translucent ghost and suppressing the next click.
-              setPosition(previous);
-              setHasDestination(props.tgo.destination != null);
+              const tgo = latest.current;
+              setPosition(tgo.destination ?? tgo.position);
+              setHasDestination(tgo.destination != null);
             }
           },
         }}
@@ -230,7 +235,7 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
 
 interface SecondaryMarkerProps {
   tgo: TgoModel;
-  destination: LatLngLiteral | undefined;
+  destination: LatLngLiteral | null;
 }
 
 /**

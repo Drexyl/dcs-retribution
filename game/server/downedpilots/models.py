@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint
 
 if TYPE_CHECKING:
@@ -39,13 +40,10 @@ class DownedPilotJs(BaseModel):
         )
 
     @staticmethod
-    def all_in_game(game: Game) -> list[DownedPilotJs]:
-        # Both coalitions are exposed. The map already shows enemy flights and
-        # ground objects, so hiding red downed pilots would be inconsistent, and
-        # seeing opfor rescues in progress is useful. The `blue` flag drives the
-        # icon colour on the map.
+    def all_in_game(game: Game, viewer: Viewer) -> list[DownedPilotJs]:
         return [
             DownedPilotJs.for_pilot(downed)
             for coalition in (game.blue, game.red)
             for downed in coalition.downed_pilots
+            if viewer.on_side(downed.player)
         ]

@@ -2,16 +2,20 @@ from __future__ import annotations
 
 from typing import Callable, TYPE_CHECKING
 
+from fastapi import HTTPException, status
+
 from game.theater import ControlPoint, MissionTarget, TheaterGroundObject
 
 if TYPE_CHECKING:
     from game import Game
     from game.ato import Flight
+    from game.commands.dispatcher import CommandDispatcher
     from qt_ui.models import GameModel
 
 
 class GameContext:
     _game_model: GameModel
+    _dispatcher: CommandDispatcher | None = None
 
     @classmethod
     def set_model(cls, game_model: GameModel) -> None:
@@ -24,12 +28,26 @@ class GameContext:
     @classmethod
     def require(cls) -> Game:
         if cls._game_model.game is None:
-            raise RuntimeError("GameContext has no Game set")
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, detail="No campaign is loaded."
+            )
         return cls._game_model.game
 
     @classmethod
-    def get_model(cls) -> GameModel:
-        return cls._game_model
+    def set_dispatcher(cls, dispatcher: CommandDispatcher) -> None:
+        cls._dispatcher = dispatcher
+
+    @classmethod
+    def close_dispatcher(cls) -> None:
+        if cls._dispatcher is not None:
+            cls._dispatcher.close()
+
+    @classmethod
+    def dispatcher(cls) -> CommandDispatcher:
+        """Runs changes to the game. Routes must not make them any other way."""
+        if cls._dispatcher is None:
+            raise RuntimeError("GameContext has no dispatcher set")
+        return cls._dispatcher
 
 
 class QtCallbacks:

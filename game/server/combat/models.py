@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint, LeafletPoly, ShapelyUtil
 from game.sim.combat import FrozenCombat
 from game.sim.combat.aircombat import AirCombat
@@ -20,6 +21,11 @@ class FrozenCombatJs(BaseModel):
 
     class Config:
         title = "FrozenCombat"
+
+    @staticmethod
+    def visible_to(combat: FrozenCombat, viewer: Viewer) -> bool:
+        """A side sees the fights its own aircraft are in."""
+        return any(viewer.on_side(f.blue) for f in combat.iter_flights())
 
     @staticmethod
     def for_combat(combat: FrozenCombat, theater: ConflictTheater) -> FrozenCombatJs:

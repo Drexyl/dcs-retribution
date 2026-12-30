@@ -1,9 +1,17 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 
 from game import Game
+from ..auth import ADMIN_VIEWER
 from ..dependencies import GameContext, QtCallbacks, QtContext
+from ..lookups import (
+    find_control_point,
+    find_downed_pilot,
+    find_flight,
+    find_front_line,
+    find_tgo,
+)
 
 router: APIRouter = APIRouter(prefix="/qt")
 
@@ -18,7 +26,7 @@ def new_front_line_package(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    qt.create_new_package(game.db.front_lines.get(front_line_id))
+    qt.create_new_package(find_front_line(game, front_line_id))
 
 
 @router.post(
@@ -31,7 +39,7 @@ def new_tgo_package(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    qt.create_new_package(game.db.tgos.get(tgo_id))
+    qt.create_new_package(find_tgo(game, tgo_id))
 
 
 @router.post(
@@ -44,7 +52,7 @@ def show_tgo_info(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    qt.show_tgo_info(game.db.tgos.get(tgo_id))
+    qt.show_tgo_info(find_tgo(game, tgo_id))
 
 
 @router.post(
@@ -57,12 +65,7 @@ def new_cp_package(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    cp = game.theater.find_control_point_by_id(cp_id)
-    if cp is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no control point with ID {cp_id}",
-        )
+    cp = find_control_point(game, cp_id)
     qt.create_new_package(cp)
 
 
@@ -76,13 +79,7 @@ def new_downed_pilot_package(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    try:
-        downed = game.db.downed_pilots.get(pilot_id)
-    except KeyError:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no downed pilot with ID {pilot_id}",
-        )
+    downed = find_downed_pilot(game, ADMIN_VIEWER, pilot_id)
     qt.create_new_package(downed)
 
 
@@ -96,12 +93,7 @@ def select_flight(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    flight = game.db.flights.get(flight_id)
-    if flight is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no flight with ID {flight_id}",
-        )
+    flight = find_flight(game, ADMIN_VIEWER, flight_id)
     qt.select_flight(flight)
 
 
@@ -115,10 +107,5 @@ def show_control_point_info(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    cp = game.theater.find_control_point_by_id(cp_id)
-    if cp is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no control point with ID {cp_id}",
-        )
+    cp = find_control_point(game, cp_id)
     qt.show_control_point_info(cp)

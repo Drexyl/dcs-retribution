@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from math import isfinite
 from typing import Union
 
 from dcs import Point
 from dcs.mapping import LatLng
+from dcs.terrain import Terrain
 from pydantic import BaseModel
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon
 
+from game.commands.errors import InvalidCommandError
 from game.theater import ConflictTheater
 
 
@@ -22,6 +25,14 @@ class LeafletPoint(BaseModel):
     @staticmethod
     def from_latlng(latlng: LatLng) -> LeafletPoint:
         return LeafletPoint(lat=latlng.lat, lng=latlng.lng)
+
+    def to_point(self, terrain: Terrain) -> Point:
+        """Converts a position chosen by a user, refusing any that isn't on Earth."""
+        if -90 <= self.lat <= 90 and -180 <= self.lng <= 180:
+            point = Point.from_latlng(LatLng(self.lat, self.lng), terrain)
+            if isfinite(point.x) and isfinite(point.y):
+                return point
+        raise InvalidCommandError("That isn't a place on the map.")
 
 
 LeafletLine = list[LeafletPoint]

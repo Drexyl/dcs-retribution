@@ -28,6 +28,8 @@ describe("FlightPlansLayer", () => {
                 id: "foo",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -61,6 +63,8 @@ describe("FlightPlansLayer", () => {
                 id: "bar",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -111,6 +115,8 @@ describe("FlightPlansLayer", () => {
                 id: "foo",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -144,6 +150,8 @@ describe("FlightPlansLayer", () => {
                 id: "bar",
                 blue: false,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -190,6 +198,8 @@ describe("FlightPlansLayer", () => {
                 id: "foo",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -238,6 +248,8 @@ describe("FlightPlansLayer", () => {
                 id: "foo",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -271,6 +283,8 @@ describe("FlightPlansLayer", () => {
                 id: "bar",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -317,6 +331,8 @@ describe("FlightPlansLayer", () => {
                 id: "foo",
                 blue: true,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",
@@ -363,6 +379,8 @@ describe("FlightPlansLayer", () => {
                 id: "foo",
                 blue: false,
                 sidc: "",
+                position: null,
+                revision: "1.0",
                 waypoints: [
                   {
                     name: "",

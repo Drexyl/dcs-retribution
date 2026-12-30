@@ -4,7 +4,8 @@ import {
   useClearControlPointDestinationMutation,
   useSetControlPointDestinationMutation,
 } from "../../api/liberationApi";
-import { makeLocationMarkerEventHandlers } from "./EventHandlers";
+import { useLatest } from "../../hooks/useLatest";
+import { useLocationMarkerEventHandlers } from "./EventHandlers";
 import { iconForControlPoint } from "./Icons";
 import LocationTooltipText from "./LocationTooltipText";
 import { MovementPath, MovementPathHandle } from "./MovementPath";
@@ -84,10 +85,21 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
     setHasDestination(true);
   }, []);
 
-  const resetDestination = useCallback(() => {
-    setPosition(props.controlPoint.position);
-    setHasDestination(false);
-  }, [props]);
+  // Follow changes made by other people, and by the server.
+  const { destination, position: origin } = props.controlPoint;
+  useEffect(() => {
+    setPosition(destination ?? origin);
+    setHasDestination(destination != null);
+  }, [destination, origin]);
+
+  const latest = useLatest(props.controlPoint);
+  const showLatest = () => {
+    const cp = latest.current;
+    setPosition(cp.destination ?? cp.position);
+    setHasDestination(cp.destination != null);
+  };
+  // The revision that was on screen when the drag began.
+  const dragRevision = useRef(props.controlPoint.revision);
 
   const [putDestination, { isLoading }] =
     useSetControlPointDestinationMutation();
@@ -107,7 +119,7 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
     );
   });
 
-  const locationClickHandlers = makeLocationMarkerEventHandlers(
+  const locationClickHandlers = useLocationMarkerEventHandlers(
     props.controlPoint
   );
 
@@ -136,12 +148,16 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
           },
           contextmenu: () => {
             if (props.controlPoint.destination) {
-              cancelTravel({ cpId: props.controlPoint.id }).then(() => {
-                resetDestination();
+              cancelTravel({
+                cpId: props.controlPoint.id,
+                "if-match": props.controlPoint.revision,
               });
             } else {
               locationClickHandlers.contextmenu();
             }
+          },
+          dragstart: () => {
+            dragRevision.current = props.controlPoint.revision;
           },
           drag: (event) => {
             const destination = event.target.getLatLng();
@@ -161,17 +177,17 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
             pathRef.current?.setDestination(destination);
           },
           dragend: async (event) => {
-            const currentPosition = new LatLng(position.lat, position.lng);
             const destination = event.target.getLatLng();
             setDestination(destination);
             try {
               await putDestination({
                 cpId: props.controlPoint.id,
-                body: { lat: destination.lat, lng: destination.lng },
+                "if-match": dragRevision.current,
+                leafletPoint: { lat: destination.lat, lng: destination.lng },
               }).unwrap();
             } catch (error) {
               console.error("setDestination failed", error);
-              setDestination(currentPosition);
+              showLatest();
             }
           },
         }}
@@ -189,7 +205,7 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
 
 interface SecondaryMarkerProps {
   controlPoint: ControlPoint;
-  destination: LatLngLiteral | undefined;
+  destination: LatLngLiteral | null;
 }
 
 /**

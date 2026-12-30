@@ -39,7 +39,7 @@ class HoldZonesJs(BaseModel):
         ip = flight.package.waypoints.ingress
         join = flight.package.waypoints.join
         geometry = HoldZoneGeometry(
-            target.position, home.position, ip, join, game.blue, game.theater
+            target.position, home.position, ip, join, flight.coalition, game.theater
         )
         return HoldZonesJs(
             homeBubble=ShapelyUtil.poly_to_leaflet(geometry.home_bubble, game.theater),
@@ -88,7 +88,9 @@ class JoinZonesJs(BaseModel):
         if flight.package.waypoints is None:
             return JoinZonesJs.empty()
         ip = flight.package.waypoints.ingress
-        geometry = JoinZoneGeometry(target.position, home.position, ip, game.blue)
+        geometry = JoinZoneGeometry(
+            target.position, home.position, ip, flight.coalition
+        )
         return JoinZonesJs(
             homeBubble=ShapelyUtil.poly_to_leaflet(geometry.home_bubble, game.theater),
             targetBubble=ShapelyUtil.poly_to_leaflet(

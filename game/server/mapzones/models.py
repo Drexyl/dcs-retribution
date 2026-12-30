@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint, LeafletPoly, ShapelyUtil
 from game.theater import ConflictTheater, Player
 from game.threatzones import ThreatZones
@@ -45,7 +46,10 @@ class UnculledZoneJs(BaseModel):
         title = "UnculledZone"
 
     @staticmethod
-    def from_game(game: Game) -> list[UnculledZoneJs]:
+    def from_game(game: Game, viewer: Viewer) -> list[UnculledZoneJs]:
+        if not viewer.is_admin:
+            # These are drawn around both sides' targets.
+            return []
         return [
             UnculledZoneJs(
                 position=zone.latlng(),

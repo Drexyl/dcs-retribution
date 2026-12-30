@@ -1,22 +1,19 @@
-import { ControlPoint } from "../../api/_liberationApi";
-import backend from "../../api/backend";
+import {
+  ControlPoint,
+  useOpenControlPointInfoDialogMutation,
+  useOpenNewControlPointPackageDialogMutation,
+} from "../../api/liberationApi";
 
-function openInfoDialog(controlPoint: ControlPoint) {
-  backend.post(`/qt/info/control-point/${controlPoint.id}`);
-}
-
-function openNewPackageDialog(controlPoint: ControlPoint) {
-  backend.post(`/qt/create-package/control-point/${controlPoint.id}`);
-}
-
-export const makeLocationMarkerEventHandlers = (controlPoint: ControlPoint) => {
+export const useLocationMarkerEventHandlers = (controlPoint: ControlPoint) => {
+  const [openInfoDialog] = useOpenControlPointInfoDialogMutation();
+  const [openNewPackageDialog] = useOpenNewControlPointPackageDialogMutation();
   return {
     click: () => {
-      openInfoDialog(controlPoint);
+      openInfoDialog({ cpId: controlPoint.id });
     },
 
     contextmenu: () => {
-      openNewPackageDialog(controlPoint);
+      openNewPackageDialog({ cpId: controlPoint.id });
     },
   };
 };

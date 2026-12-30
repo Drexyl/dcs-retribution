@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.combat.models import FrozenCombatJs
 from game.server.controlpoints.models import ControlPointJs
 from game.server.flights.models import FlightJs
@@ -16,6 +17,7 @@ from game.server.navmesh.models import NavMeshJs
 from game.server.supplyroutes.models import SupplyRouteJs
 from game.server.tgos.models import TgoJs
 from game.theater import Player
+from game.theater.theatergroundobject import MotorpoolGroundObject
 
 if TYPE_CHECKING:
     from game import Game
@@ -48,8 +50,16 @@ class GameUpdateEventsJs(BaseModel):
 
     @classmethod
     def from_events(
-        cls, events: GameUpdateEvents, game: Game | None
+        cls,
+        events: GameUpdateEvents,
+        game: Game | None,
+        viewer: Viewer,
+        desktop: bool,
     ) -> GameUpdateEventsJs:
+        """Builds what one viewer may see of a batch of events.
+
+        Selecting a flight in the Qt sidebar only concerns the desktop's own map.
+        """
         # We still need to be able to send update events when there is no game loaded
         # because we need to send the unload event.
         new_combats = []
@@ -62,25 +72,30 @@ class GameUpdateEventsJs(BaseModel):
         updated_front_lines = []
         if game is not None:
             new_combats = [
-                FrozenCombatJs.for_combat(c, game.theater) for c in events.new_combats
+                FrozenCombatJs.for_combat(c, game.theater)
+                for c in events.new_combats
+                if FrozenCombatJs.visible_to(c, viewer)
             ]
             updated_combats = [
                 FrozenCombatJs.for_combat(c, game.theater)
                 for c in events.updated_combats
+                if FrozenCombatJs.visible_to(c, viewer)
             ]
             updated_navmeshes = {
                 player: NavMeshJs.from_navmesh(mesh, game)
                 for player, mesh in events.navmesh_updates.items()
+                if viewer.on_side(player)
             }
             updated_threat_zones = {
                 player: ThreatZonesJs.from_zones(zones, game.theater)
                 for player, zones in events.threat_zones_updated.items()
             }
-            updated_unculled_zones = UnculledZoneJs.from_game(game)
+            if events.unculled_zones_updated:
+                updated_unculled_zones = UnculledZoneJs.from_game(game, viewer)
             for node in events.updated_iads:
                 updated_iads.extend(IadsConnectionJs.connections_for_node(node))
             if events.updated_supply_routes:
-                updated_supply_routes = SupplyRouteJs.all_in_game(game)
+                updated_supply_routes = SupplyRouteJs.all_in_game(game, viewer)
             for route in updated_supply_routes:
                 route.points = []
             updated_front_lines = [
@@ -90,33 +105,53 @@ class GameUpdateEventsJs(BaseModel):
 
         return GameUpdateEventsJs(
             updated_flight_positions={
-                f[0].id: f[1].latlng() for f in events.updated_flight_positions
+                f[0].id: f[1].latlng()
+                for f in events.updated_flight_positions
+                if viewer.on_side(f[0].blue)
             },
             new_combats=new_combats,
             updated_combats=updated_combats,
-            ended_combats=[c.id for c in events.ended_combats],
+            ended_combats=[
+                c.id
+                for c in events.ended_combats
+                if FrozenCombatJs.visible_to(c, viewer)
+            ],
             navmesh_updates=updated_navmeshes,
             updated_unculled_zones=updated_unculled_zones,
             threat_zones_updated=updated_threat_zones,
             new_flights=[
-                FlightJs.for_flight(f, with_waypoints=True) for f in events.new_flights
+                FlightJs.for_flight(f, with_waypoints=True)
+                for f in events.new_flights
+                if viewer.on_side(f.blue)
             ],
             updated_flights=[
                 FlightJs.for_flight(f, with_waypoints=True)
                 for f in events.updated_flights
+                if viewer.on_side(f.blue)
             ],
-            deleted_flights=events.deleted_flights,
-            selected_flight=events.selected_flight,
-            deselected_flight=events.deselected_flight,
+            deleted_flights={
+                flight_id
+                for flight_id, side in events.deleted_flights.items()
+                if viewer.on_side(side)
+            },
+            selected_flight=events.selected_flight if desktop else None,
+            deselected_flight=events.deselected_flight and desktop,
             updated_front_lines=updated_front_lines,
             deleted_front_lines=events.deleted_front_lines,
             updated_tgos=[
-                TgoJs.for_tgo(tgo)
+                TgoJs.for_tgo(tgo, viewer)
                 for tgo in sorted(events.updated_tgos, key=lambda tgo: tgo.id)
+                if viewer.is_admin
+                or viewer.on_side(tgo.control_point.captured)
+                or not (
+                    tgo in events.private_updates
+                    or isinstance(tgo, MotorpoolGroundObject)
+                )
             ],
             updated_control_points=[
-                ControlPointJs.for_control_point(cp)
+                ControlPointJs.for_control_point(cp, viewer)
                 for cp in events.updated_control_points
+                if cp not in events.private_updates or viewer.on_side(cp.captured)
             ],
             updated_iads=updated_iads,
             deleted_iads=events.deleted_iads_connections,

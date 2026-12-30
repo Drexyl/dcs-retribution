@@ -1,10 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from game import Game
 from .models import DownedPilotJs
+from ..auth import Viewer, current_viewer
 from ..dependencies import GameContext
+from ..lookups import find_downed_pilot
 
 router: APIRouter = APIRouter(prefix="/downed-pilots")
 
@@ -12,8 +14,9 @@ router: APIRouter = APIRouter(prefix="/downed-pilots")
 @router.get("/", operation_id="list_downed_pilots", response_model=list[DownedPilotJs])
 def list_downed_pilots(
     game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> list[DownedPilotJs]:
-    return DownedPilotJs.all_in_game(game)
+    return DownedPilotJs.all_in_game(game, viewer)
 
 
 @router.get(
@@ -22,13 +25,8 @@ def list_downed_pilots(
     response_model=DownedPilotJs,
 )
 def get_downed_pilot(
-    pilot_id: UUID, game: Game = Depends(GameContext.require)
+    pilot_id: UUID,
+    game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> DownedPilotJs:
-    try:
-        downed = game.db.downed_pilots.get(pilot_id)
-    except KeyError:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no downed pilot with ID {pilot_id}",
-        )
-    return DownedPilotJs.for_pilot(downed)
+    return DownedPilotJs.for_pilot(find_downed_pilot(game, viewer, pilot_id))

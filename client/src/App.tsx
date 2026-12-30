@@ -1,14 +1,16 @@
 import LiberationMap from "./components/liberationmap";
+import Notice from "./components/session/Notice";
+import SessionBar from "./components/session/SessionBar";
 import useEventStream from "./hooks/useEventSteam";
-import useInitialGameState from "./hooks/useInitialGameState";
 
 function App() {
-  useInitialGameState();
   useEventStream();
 
   return (
     <div className="App">
       <LiberationMap />
+      <SessionBar />
+      <Notice />
     </div>
   );
 }

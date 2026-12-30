@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.controlpoints.models import ControlPointJs
 from game.server.downedpilots.models import DownedPilotJs
 from game.server.flights.models import FlightJs
@@ -41,20 +42,20 @@ class GameJs(BaseModel):
         title = "Game"
 
     @staticmethod
-    def from_game(game: Game) -> GameJs:
+    def from_game(game: Game, viewer: Viewer) -> GameJs:
         return GameJs(
-            control_points=ControlPointJs.all_in_game(game),
-            tgos=TgoJs.all_in_game(game),
-            downed_pilots=DownedPilotJs.all_in_game(game),
-            supply_routes=SupplyRouteJs.all_in_game(game),
+            control_points=ControlPointJs.all_in_game(game, viewer),
+            tgos=TgoJs.all_in_game(game, viewer),
+            downed_pilots=DownedPilotJs.all_in_game(game, viewer),
+            supply_routes=SupplyRouteJs.all_in_game(game, viewer),
             front_lines=FrontLineJs.all_in_game(game),
-            flights=FlightJs.all_in_game(game, with_waypoints=True),
+            flights=FlightJs.all_in_game(game, True, viewer),
             iads_network=IadsNetworkJs.from_network(game.theater.iads_network),
             threat_zones=ThreatZoneContainerJs.for_game(game),
-            navmeshes=NavMeshesJs.from_game(game),
+            navmeshes=NavMeshesJs.from_game(game, viewer),
             map_center=LeafletPoint.from_latlng(
                 game.theater.terrain.map_view_default.position.latlng()
             ),
-            unculled_zones=UnculledZoneJs.from_game(game),
+            unculled_zones=UnculledZoneJs.from_game(game, viewer),
             map_zones=MapZonesJs.from_game(game),
         )

@@ -3,6 +3,9 @@ import {
   useGetCommitBoundaryForFlightQuery,
   useSelectFlightMutation,
 } from "../../api/liberationApi";
+import { selectFlight as flightSelected } from "../../api/flightsSlice";
+import { selectControlsDesktop } from "../../api/sessionSlice";
+import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import WaypointMarker from "../waypointmarker";
 import { Polyline as LPolyline } from "leaflet";
 import { ReactElement, useEffect, useRef } from "react";
@@ -32,6 +35,8 @@ function FlightPlanPath(props: FlightPlanProps) {
   const color = pathColor(props);
   const waypoints = props.flight.waypoints;
   const [selectFlight] = useSelectFlightMutation();
+  const dispatch = useAppDispatch();
+  const controlsDesktop = useAppSelector(selectControlsDesktop);
 
   const polylineRef = useRef<LPolyline | null>(null);
 
@@ -65,10 +70,11 @@ function FlightPlanPath(props: FlightPlanProps) {
     .filter((waypoint) => waypoint.include_in_path)
     .map((waypoint) => waypoint.position);
 
-  // Only blue flight plans are interactive: hovering highlights the route in
-  // yellow and clicking selects the owning package (and flight) in the Qt
-  // sidebar via a round-trip through the server.
-  const interactive = props.flight.blue;
+  // Hovering an interactive flight plan highlights the route in yellow. In the
+  // app's own window, clicking it selects the owning package (and flight) in the
+  // Qt sidebar via a round-trip through the server, which only works for blue. In
+  // a browser, clicking selects it on this map alone.
+  const interactive = props.flight.blue || !controlsDesktop;
 
   return (
     <Polyline
@@ -89,7 +95,11 @@ function FlightPlanPath(props: FlightPlanProps) {
                 }
               },
               click: () => {
-                selectFlight({ flightId: props.flight.id });
+                if (controlsDesktop) {
+                  selectFlight({ flightId: props.flight.id });
+                } else {
+                  dispatch(flightSelected(props.flight.id));
+                }
               },
             }
           : undefined

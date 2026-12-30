@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from game.commands.revisions import REVISIONS
+from game.viewer import Permission, Viewer
 from game.server.leaflet import LeafletPoint
 
 if TYPE_CHECKING:
@@ -20,14 +22,21 @@ class ControlPointJs(BaseModel):
     mobile: bool
     destination: LeafletPoint | None
     sidc: str
+    revision: str
 
     class Config:
         title = "ControlPoint"
 
     @staticmethod
-    def for_control_point(control_point: ControlPoint) -> ControlPointJs:
+    def for_control_point(
+        control_point: ControlPoint, viewer: Viewer
+    ) -> ControlPointJs:
+        # Must be read before anything else. See RevisionTracker.of.
+        owned = viewer.on_side(control_point.captured)
+        # Even the fact that something changed is the owner's business.
+        revision = REVISIONS.of(control_point.id) if owned else ""
         destination = None
-        if control_point.target_position is not None:
+        if owned and control_point.target_position is not None:
             destination = control_point.target_position.latlng()
         if control_point.captured.is_blue:
             blue = True
@@ -38,13 +47,16 @@ class ControlPointJs(BaseModel):
             name=control_point.name,
             blue=blue,
             position=control_point.position.latlng(),
-            mobile=control_point.moveable and control_point.captured.is_blue,
+            mobile=control_point.moveable
+            and viewer.may(Permission.COMMAND_SIDE, control_point.captured),
             destination=destination,
             sidc=str(control_point.sidc()),
+            revision=revision,
         )
 
     @staticmethod
-    def all_in_game(game: Game) -> list[ControlPointJs]:
+    def all_in_game(game: Game, viewer: Viewer) -> list[ControlPointJs]:
         return [
-            ControlPointJs.for_control_point(cp) for cp in game.theater.controlpoints
+            ControlPointJs.for_control_point(cp, viewer)
+            for cp in game.theater.controlpoints
         ]

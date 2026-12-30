@@ -1,7 +1,106 @@
 import { baseApi as api } from "./baseApi";
-
 const injectedRtkApi = api.injectEndpoints({
   endpoints: (build) => ({
+    getSession: build.query<GetSessionApiResponse, GetSessionApiArg>({
+      query: () => ({ url: `/session` }),
+    }),
+    login: build.mutation<LoginApiResponse, LoginApiArg>({
+      query: (queryArg) => ({
+        url: `/session/login`,
+        method: "POST",
+        body: queryArg.loginJs,
+      }),
+    }),
+    redeemDesktopToken: build.mutation<
+      RedeemDesktopTokenApiResponse,
+      RedeemDesktopTokenApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/session/desktop`,
+        method: "POST",
+        body: queryArg.desktopTokenJs,
+      }),
+    }),
+    logout: build.mutation<LogoutApiResponse, LogoutApiArg>({
+      query: () => ({ url: `/session/logout`, method: "POST" }),
+    }),
+    viewAs: build.mutation<ViewAsApiResponse, ViewAsApiArg>({
+      query: (queryArg) => ({
+        url: `/session/view-as`,
+        method: "POST",
+        body: queryArg.viewAsJs,
+      }),
+    }),
+    listAccounts: build.query<ListAccountsApiResponse, ListAccountsApiArg>({
+      query: () => ({ url: `/admin/accounts` }),
+    }),
+    setAccountPassword: build.mutation<
+      SetAccountPasswordApiResponse,
+      SetAccountPasswordApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/accounts/${queryArg.accountId}/password`,
+        method: "PUT",
+        body: queryArg.passwordJs,
+      }),
+    }),
+    disableAccount: build.mutation<
+      DisableAccountApiResponse,
+      DisableAccountApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/accounts/${queryArg.accountId}/password`,
+        method: "DELETE",
+      }),
+    }),
+    getAuditLog: build.query<GetAuditLogApiResponse, GetAuditLogApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/audit`,
+        params: { limit: queryArg.limit },
+      }),
+    }),
+    getNetworkStatus: build.query<
+      GetNetworkStatusApiResponse,
+      GetNetworkStatusApiArg
+    >({
+      query: () => ({ url: `/admin/network` }),
+    }),
+    setNetworkMode: build.mutation<
+      SetNetworkModeApiResponse,
+      SetNetworkModeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/network`,
+        method: "PUT",
+        body: queryArg.networkConfigJs,
+      }),
+    }),
+    getAcmeTerms: build.query<GetAcmeTermsApiResponse, GetAcmeTermsApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/certificate/terms`,
+        params: { staging: queryArg.staging },
+      }),
+    }),
+    requestCertificate: build.mutation<
+      RequestCertificateApiResponse,
+      RequestCertificateApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/certificate/request`,
+        method: "POST",
+        body: queryArg.certificateRequestJs,
+      }),
+    }),
+    installCertificate: build.mutation<
+      InstallCertificateApiResponse,
+      InstallCertificateApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/certificate`,
+        method: "PUT",
+        body: queryArg.ownCertificateJs,
+      }),
+    }),
     listControlPoints: build.query<
       ListControlPointsApiResponse,
       ListControlPointsApiArg
@@ -30,7 +129,8 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/control-points/${queryArg.cpId}/destination`,
         method: "PUT",
-        body: queryArg.body,
+        body: queryArg.leafletPoint,
+        headers: { "if-match": queryArg["if-match"] },
       }),
     }),
     clearControlPointDestination: build.mutation<
@@ -40,6 +140,7 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/control-points/${queryArg.cpId}/cancel-travel`,
         method: "PUT",
+        headers: { "if-match": queryArg["if-match"] },
       }),
     }),
     getDebugHoldZones: build.query<
@@ -57,6 +158,18 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/debug/waypoint-geometries/join/${queryArg.flightId}`,
       }),
+    }),
+    listDownedPilots: build.query<
+      ListDownedPilotsApiResponse,
+      ListDownedPilotsApiArg
+    >({
+      query: () => ({ url: `/downed-pilots/` }),
+    }),
+    getDownedPilotById: build.query<
+      GetDownedPilotByIdApiResponse,
+      GetDownedPilotByIdApiArg
+    >({
+      query: (queryArg) => ({ url: `/downed-pilots/${queryArg.pilotId}` }),
     }),
     listFlights: build.query<ListFlightsApiResponse, ListFlightsApiArg>({
       query: (queryArg) => ({
@@ -92,6 +205,18 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     getGameState: build.query<GetGameStateApiResponse, GetGameStateApiArg>({
       query: () => ({ url: `/game/` }),
+    }),
+    getIadsNetwork: build.query<
+      GetIadsNetworkApiResponse,
+      GetIadsNetworkApiArg
+    >({
+      query: () => ({ url: `/iads-network/` }),
+    }),
+    getIadsConnectionsForTgo: build.query<
+      GetIadsConnectionsForTgoApiResponse,
+      GetIadsConnectionsForTgoApiArg
+    >({
+      query: (queryArg) => ({ url: `/iads-network/for-tgo/${queryArg.tgoId}` }),
     }),
     getTerrainZones: build.query<
       GetTerrainZonesApiResponse,
@@ -135,15 +260,6 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
-    openNewDownedPilotPackageDialog: build.mutation<
-      OpenNewDownedPilotPackageDialogApiResponse,
-      OpenNewDownedPilotPackageDialogApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/qt/create-package/downed-pilot/${queryArg.pilotId}`,
-        method: "POST",
-      }),
-    }),
     openTgoInfoDialog: build.mutation<
       OpenTgoInfoDialogApiResponse,
       OpenTgoInfoDialogApiArg
@@ -162,6 +278,21 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    openNewDownedPilotPackageDialog: build.mutation<
+      OpenNewDownedPilotPackageDialogApiResponse,
+      OpenNewDownedPilotPackageDialogApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/qt/create-package/downed-pilot/${queryArg.pilotId}`,
+        method: "POST",
+      }),
+    }),
+    selectFlight: build.mutation<SelectFlightApiResponse, SelectFlightApiArg>({
+      query: (queryArg) => ({
+        url: `/qt/select-flight/${queryArg.flightId}`,
+        method: "POST",
+      }),
+    }),
     openControlPointInfoDialog: build.mutation<
       OpenControlPointInfoDialogApiResponse,
       OpenControlPointInfoDialogApiArg
@@ -171,32 +302,11 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
-    selectFlight: build.mutation<
-      SelectFlightApiResponse,
-      SelectFlightApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/qt/select-flight/${queryArg.flightId}`,
-        method: "POST",
-      }),
-    }),
     listSupplyRoutes: build.query<
       ListSupplyRoutesApiResponse,
       ListSupplyRoutesApiArg
     >({
       query: () => ({ url: `/supply-routes/` }),
-    }),
-    listDownedPilots: build.query<
-      ListDownedPilotsApiResponse,
-      ListDownedPilotsApiArg
-    >({
-      query: () => ({ url: `/downed-pilots/` }),
-    }),
-    getDownedPilotById: build.query<
-      GetDownedPilotByIdApiResponse,
-      GetDownedPilotByIdApiArg
-    >({
-      query: (queryArg) => ({ url: `/downed-pilots/${queryArg.pilotId}` }),
     }),
     listTgos: build.query<ListTgosApiResponse, ListTgosApiArg>({
       query: () => ({ url: `/tgos/` }),
@@ -220,7 +330,8 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/tgos/${queryArg.tgoId}/destination`,
         method: "PUT",
-        body: queryArg.body,
+        body: queryArg.leafletPoint,
+        headers: { "if-match": queryArg["if-match"] },
       }),
     }),
     clearTgoDestination: build.mutation<
@@ -230,6 +341,7 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/tgos/${queryArg.tgoId}/cancel-travel`,
         method: "PUT",
+        headers: { "if-match": queryArg["if-match"] },
       }),
     }),
     listAllWaypointsForFlight: build.query<
@@ -246,24 +358,73 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/waypoints/${queryArg.flightId}/${queryArg.waypointIdx}/position`,
         method: "POST",
         body: queryArg.leafletPoint,
+        headers: { "if-match": queryArg["if-match"] },
       }),
-    }),
-    getIadsNetwork: build.query<
-      GetIadsNetworkApiResponse,
-      GetIadsNetworkApiArg
-    >({
-      query: () => ({ url: `/iads-network/` }),
-    }),
-    getIadsConnectionsForTgo: build.query<
-      GetIadsConnectionsForTgoApiResponse,
-      GetIadsConnectionsForTgoApiArg
-    >({
-      query: (queryArg) => ({ url: `/iads-network/for-tgo/${queryArg.tgoId}` }),
     }),
   }),
   overrideExisting: false,
 });
 export { injectedRtkApi as _liberationApi };
+export type GetSessionApiResponse =
+  /** status 200 Successful Response */ Session | null;
+export type GetSessionApiArg = void;
+export type LoginApiResponse = /** status 200 Successful Response */ Session;
+export type LoginApiArg = {
+  loginJs: LoginJs;
+};
+export type RedeemDesktopTokenApiResponse =
+  /** status 200 Successful Response */ Session;
+export type RedeemDesktopTokenApiArg = {
+  desktopTokenJs: DesktopTokenJs;
+};
+export type LogoutApiResponse = unknown;
+export type LogoutApiArg = void;
+export type ViewAsApiResponse = /** status 200 Successful Response */ Session;
+export type ViewAsApiArg = {
+  viewAsJs: ViewAsJs;
+};
+export type ListAccountsApiResponse =
+  /** status 200 Successful Response */ Account[];
+export type ListAccountsApiArg = void;
+export type SetAccountPasswordApiResponse =
+  /** status 200 Successful Response */ Account[];
+export type SetAccountPasswordApiArg = {
+  accountId: AccountId;
+  passwordJs: PasswordJs;
+};
+export type DisableAccountApiResponse =
+  /** status 200 Successful Response */ Account[];
+export type DisableAccountApiArg = {
+  accountId: AccountId;
+};
+export type GetAuditLogApiResponse =
+  /** status 200 Successful Response */ AuditEntry[];
+export type GetAuditLogApiArg = {
+  limit?: number;
+};
+export type GetNetworkStatusApiResponse =
+  /** status 200 Successful Response */ NetworkStatus;
+export type GetNetworkStatusApiArg = void;
+export type SetNetworkModeApiResponse =
+  /** status 200 Successful Response */ NetworkStatus;
+export type SetNetworkModeApiArg = {
+  networkConfigJs: NetworkConfigJs;
+};
+export type GetAcmeTermsApiResponse =
+  /** status 200 Successful Response */ TermsJs;
+export type GetAcmeTermsApiArg = {
+  staging?: boolean;
+};
+export type RequestCertificateApiResponse =
+  /** status 202 Successful Response */ NetworkStatus;
+export type RequestCertificateApiArg = {
+  certificateRequestJs: CertificateRequestJs;
+};
+export type InstallCertificateApiResponse =
+  /** status 200 Successful Response */ NetworkStatus;
+export type InstallCertificateApiArg = {
+  ownCertificateJs: OwnCertificateJs;
+};
 export type ListControlPointsApiResponse =
   /** status 200 Successful Response */ ControlPoint[];
 export type ListControlPointsApiArg = void;
@@ -280,15 +441,17 @@ export type ControlPointDestinationInRangeApiArg = {
   lng: number;
 };
 export type SetControlPointDestinationApiResponse =
-  /** status 204 Successful Response */ undefined;
+  /** status 204 Successful Response */ void;
 export type SetControlPointDestinationApiArg = {
   cpId: string;
-  body: LatLng;
+  "if-match"?: string;
+  leafletPoint: LatLng;
 };
 export type ClearControlPointDestinationApiResponse =
-  /** status 204 Successful Response */ undefined;
+  /** status 204 Successful Response */ void;
 export type ClearControlPointDestinationApiArg = {
   cpId: string;
+  "if-match"?: string;
 };
 export type GetDebugHoldZonesApiResponse =
   /** status 200 Successful Response */ HoldZones;
@@ -299,6 +462,14 @@ export type GetDebugJoinZonesApiResponse =
   /** status 200 Successful Response */ JoinZones;
 export type GetDebugJoinZonesApiArg = {
   flightId: string;
+};
+export type ListDownedPilotsApiResponse =
+  /** status 200 Successful Response */ DownedPilot[];
+export type ListDownedPilotsApiArg = void;
+export type GetDownedPilotByIdApiResponse =
+  /** status 200 Successful Response */ DownedPilot;
+export type GetDownedPilotByIdApiArg = {
+  pilotId: string;
 };
 export type ListFlightsApiResponse =
   /** status 200 Successful Response */ Flight[];
@@ -325,8 +496,16 @@ export type GetFrontLineByIdApiArg = {
   frontLineId: string;
 };
 export type GetGameStateApiResponse =
-  /** status 200 Successful Response */ Game;
+  /** status 200 Successful Response */ Game | null;
 export type GetGameStateApiArg = void;
+export type GetIadsNetworkApiResponse =
+  /** status 200 Successful Response */ IadsNetwork;
+export type GetIadsNetworkApiArg = void;
+export type GetIadsConnectionsForTgoApiResponse =
+  /** status 200 Successful Response */ IadsConnection[];
+export type GetIadsConnectionsForTgoApiArg = {
+  tgoId: string;
+};
 export type GetTerrainZonesApiResponse =
   /** status 200 Successful Response */ MapZones;
 export type GetTerrainZonesApiArg = void;
@@ -339,7 +518,7 @@ export type GetThreatZonesApiArg = void;
 export type GetNavmeshApiResponse =
   /** status 200 Successful Response */ NavMesh;
 export type GetNavmeshApiArg = {
-  forPlayer: boolean;
+  forPlayer: Player;
 };
 export type OpenNewFrontLinePackageDialogApiResponse =
   /** status 200 Successful Response */ any;
@@ -351,11 +530,6 @@ export type OpenNewTgoPackageDialogApiResponse =
 export type OpenNewTgoPackageDialogApiArg = {
   tgoId: string;
 };
-export type OpenNewDownedPilotPackageDialogApiResponse =
-  /** status 200 Successful Response */ any;
-export type OpenNewDownedPilotPackageDialogApiArg = {
-  pilotId: string;
-};
 export type OpenTgoInfoDialogApiResponse =
   /** status 200 Successful Response */ any;
 export type OpenTgoInfoDialogApiArg = {
@@ -366,27 +540,23 @@ export type OpenNewControlPointPackageDialogApiResponse =
 export type OpenNewControlPointPackageDialogApiArg = {
   cpId: string;
 };
+export type OpenNewDownedPilotPackageDialogApiResponse =
+  /** status 200 Successful Response */ any;
+export type OpenNewDownedPilotPackageDialogApiArg = {
+  pilotId: string;
+};
+export type SelectFlightApiResponse = /** status 200 Successful Response */ any;
+export type SelectFlightApiArg = {
+  flightId: string;
+};
 export type OpenControlPointInfoDialogApiResponse =
   /** status 200 Successful Response */ any;
 export type OpenControlPointInfoDialogApiArg = {
   cpId: string;
 };
-export type SelectFlightApiResponse =
-  /** status 200 Successful Response */ any;
-export type SelectFlightApiArg = {
-  flightId: string;
-};
 export type ListSupplyRoutesApiResponse =
   /** status 200 Successful Response */ SupplyRoute[];
 export type ListSupplyRoutesApiArg = void;
-export type ListDownedPilotsApiResponse =
-  /** status 200 Successful Response */ DownedPilot[];
-export type ListDownedPilotsApiArg = void;
-export type GetDownedPilotByIdApiResponse =
-  /** status 200 Successful Response */ DownedPilot;
-export type GetDownedPilotByIdApiArg = {
-  pilotId: string;
-};
 export type ListTgosApiResponse = /** status 200 Successful Response */ Tgo[];
 export type ListTgosApiArg = void;
 export type GetTgoByIdApiResponse = /** status 200 Successful Response */ Tgo;
@@ -401,15 +571,17 @@ export type TgoDestinationInRangeApiArg = {
   lng: number;
 };
 export type SetTgoDestinationApiResponse =
-  /** status 204 Successful Response */ undefined;
+  /** status 204 Successful Response */ void;
 export type SetTgoDestinationApiArg = {
   tgoId: string;
-  body: LatLng;
+  "if-match"?: string;
+  leafletPoint: LatLng;
 };
 export type ClearTgoDestinationApiResponse =
-  /** status 204 Successful Response */ undefined;
+  /** status 204 Successful Response */ void;
 export type ClearTgoDestinationApiArg = {
   tgoId: string;
+  "if-match"?: string;
 };
 export type ListAllWaypointsForFlightApiResponse =
   /** status 200 Successful Response */ Waypoint[];
@@ -417,19 +589,109 @@ export type ListAllWaypointsForFlightApiArg = {
   flightId: string;
 };
 export type SetWaypointPositionApiResponse =
-  /** status 204 Successful Response */ undefined;
+  /** status 204 Successful Response */ void;
 export type SetWaypointPositionApiArg = {
   flightId: string;
   waypointIdx: number;
+  "if-match"?: string;
   leafletPoint: LatLng;
 };
-export type GetIadsNetworkApiResponse =
-  /** status 200 Successful Response */ IadsNetwork;
-export type GetIadsNetworkApiArg = void;
-export type GetIadsConnectionsForTgoApiResponse =
-  /** status 200 Successful Response */ IadsConnection[];
-export type GetIadsConnectionsForTgoApiArg = {
-  tgoId: string;
+export type AccountId =
+  | "admin"
+  | "blue-commander"
+  | "blue-general"
+  | "blue-officer"
+  | "red-commander"
+  | "red-general"
+  | "red-officer";
+export type Role = "admin" | "commander" | "general" | "officer";
+export type Permission =
+  | "view"
+  | "plan_missions"
+  | "command_side"
+  | "mark_ready"
+  | "administer";
+export type Session = {
+  account: AccountId;
+  role: Role;
+  side: string | null;
+  permissions: Permission[];
+  desktop: boolean;
+  viewing_as: AccountId | null;
+};
+export type ValidationError = {
+  loc: (string | number)[];
+  msg: string;
+  type: string;
+};
+export type HttpValidationError = {
+  detail?: ValidationError[];
+};
+export type LoginJs = {
+  account: string;
+  password: string;
+};
+export type DesktopTokenJs = {
+  token: string;
+};
+export type ViewAsJs = {
+  account: AccountId | null;
+};
+export type Account = {
+  id: AccountId;
+  enabled: boolean;
+  internet_ok: boolean;
+};
+export type PasswordJs = {
+  password: string;
+};
+export type AuditEntry = {
+  time: string;
+  action: string;
+  account: string;
+  address: string;
+  ok: boolean;
+  detail: string;
+};
+export type NetworkMode = "local" | "lan" | "internet";
+export type Certificate = {
+  domains: string[];
+  issuer: string;
+  expires: string;
+  expired: boolean;
+  automatic: boolean;
+  staging: boolean;
+};
+export type NetworkStatus = {
+  mode: NetworkMode;
+  active: NetworkMode;
+  changing: boolean;
+  error: string | null;
+  urls: string[];
+  lan_port: number;
+  internet_port: number;
+  domain: string | null;
+  certificate: Certificate | null;
+  certificate_requesting: boolean;
+  certificate_error: string | null;
+};
+export type NetworkConfigJs = {
+  mode: NetworkMode;
+  lan_port: number;
+  internet_port: number;
+  domain?: string | null;
+};
+export type TermsJs = {
+  url: string;
+};
+export type CertificateRequestJs = {
+  domain: string;
+  staging: boolean;
+  accept_terms: boolean;
+};
+export type OwnCertificateJs = {
+  certificate_pem: string;
+  private_key_pem: string;
 };
 export type LatLng = {
   lat: number;
@@ -441,16 +703,9 @@ export type ControlPoint = {
   blue: boolean;
   position: LatLng;
   mobile: boolean;
-  destination?: LatLng;
+  destination: LatLng | null;
   sidc: string;
-};
-export type ValidationError = {
-  loc: (string | number)[];
-  msg: string;
-  type: string;
-};
-export type HttpValidationError = {
-  detail?: ValidationError[];
+  revision: string;
 };
 export type HoldZones = {
   homeBubble: LatLng[][];
@@ -468,6 +723,16 @@ export type JoinZones = {
   permissibleZones: LatLng[][][];
   preferredLines: LatLng[][];
 };
+export type DownedPilot = {
+  id: string;
+  name: string;
+  squadron: string;
+  aircraft: string;
+  blue: boolean;
+  position: LatLng;
+  turns_remaining: number;
+  sidc: string;
+};
 export type Waypoint = {
   name: string;
   position: LatLng;
@@ -481,23 +746,14 @@ export type Waypoint = {
 export type Flight = {
   id: string;
   blue: boolean;
-  position?: LatLng;
+  position: LatLng | null;
   sidc: string;
-  waypoints?: Waypoint[];
+  waypoints: Waypoint[] | null;
+  revision: string;
 };
 export type FrontLine = {
   id: string;
   extents: LatLng[];
-};
-export type DownedPilot = {
-  id: string;
-  name: string;
-  squadron: string;
-  aircraft: string;
-  blue: boolean;
-  position: LatLng;
-  turns_remaining: number;
-  sidc: string;
 };
 export type AggregateGroundUnitEntry = {
   unit_type: string;
@@ -512,18 +768,19 @@ export type Tgo = {
   blue: boolean;
   position: LatLng;
   units: string[];
-  reserve_units?: string[];
-  expected_inventory?: AggregateGroundUnitEntry[] | null;
-  unrendered_reserve?: AggregateGroundUnitEntry[] | null;
-  in_transit_units?: AggregateGroundUnitEntry[] | null;
-  inbound_units?: AggregateGroundUnitEntry[] | null;
+  reserve_units: string[];
+  expected_inventory: AggregateGroundUnitEntry[] | null;
+  unrendered_reserve: AggregateGroundUnitEntry[] | null;
+  in_transit_units: AggregateGroundUnitEntry[] | null;
+  inbound_units: AggregateGroundUnitEntry[] | null;
   threat_ranges: number[];
   detection_ranges: number[];
   dead: boolean;
   sidc: string;
-  task?: [string, string];
+  task: [string, string] | null;
   mobile: boolean;
-  destination?: LatLng;
+  destination: LatLng | null;
+  revision: string;
 };
 export type SupplyRoute = {
   id: string;
@@ -571,6 +828,11 @@ export type UnculledZone = {
   position: LatLng;
   radius: number;
 };
+export type MapZones = {
+  inclusion: LatLng[][][];
+  exclusion: LatLng[][][];
+  sea: LatLng[][][];
+};
 export type Game = {
   control_points: ControlPoint[];
   tgos: Tgo[];
@@ -581,16 +843,26 @@ export type Game = {
   iads_network: IadsNetwork;
   threat_zones: ThreatZoneContainer;
   navmeshes: NavMeshes;
-  map_center?: LatLng;
+  map_center: LatLng | null;
   unculled_zones: UnculledZone[];
   map_zones: MapZones;
 };
-export type MapZones = {
-  inclusion: LatLng[][][];
-  exclusion: LatLng[][][];
-  sea: LatLng[][][];
-};
+export type Player = "Neutral" | "Blue" | "Red";
 export const {
+  useGetSessionQuery,
+  useLoginMutation,
+  useRedeemDesktopTokenMutation,
+  useLogoutMutation,
+  useViewAsMutation,
+  useListAccountsQuery,
+  useSetAccountPasswordMutation,
+  useDisableAccountMutation,
+  useGetAuditLogQuery,
+  useGetNetworkStatusQuery,
+  useSetNetworkModeMutation,
+  useGetAcmeTermsQuery,
+  useRequestCertificateMutation,
+  useInstallCertificateMutation,
   useListControlPointsQuery,
   useGetControlPointByIdQuery,
   useControlPointDestinationInRangeQuery,
@@ -598,26 +870,28 @@ export const {
   useClearControlPointDestinationMutation,
   useGetDebugHoldZonesQuery,
   useGetDebugJoinZonesQuery,
+  useListDownedPilotsQuery,
+  useGetDownedPilotByIdQuery,
   useListFlightsQuery,
   useGetFlightByIdQuery,
   useGetCommitBoundaryForFlightQuery,
   useListFrontLinesQuery,
   useGetFrontLineByIdQuery,
   useGetGameStateQuery,
+  useGetIadsNetworkQuery,
+  useGetIadsConnectionsForTgoQuery,
   useGetTerrainZonesQuery,
   useListUnculledZonesQuery,
   useGetThreatZonesQuery,
   useGetNavmeshQuery,
   useOpenNewFrontLinePackageDialogMutation,
   useOpenNewTgoPackageDialogMutation,
-  useOpenNewDownedPilotPackageDialogMutation,
   useOpenTgoInfoDialogMutation,
   useOpenNewControlPointPackageDialogMutation,
-  useOpenControlPointInfoDialogMutation,
+  useOpenNewDownedPilotPackageDialogMutation,
   useSelectFlightMutation,
+  useOpenControlPointInfoDialogMutation,
   useListSupplyRoutesQuery,
-  useListDownedPilotsQuery,
-  useGetDownedPilotByIdQuery,
   useListTgosQuery,
   useGetTgoByIdQuery,
   useTgoDestinationInRangeQuery,
@@ -625,6 +899,4 @@ export const {
   useClearTgoDestinationMutation,
   useListAllWaypointsForFlightQuery,
   useSetWaypointPositionMutation,
-  useGetIadsNetworkQuery,
-  useGetIadsConnectionsForTgoQuery,
 } = injectedRtkApi;

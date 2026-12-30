@@ -1,27 +1,37 @@
 from uuid import UUID
 
-from dcs import Point
-from dcs.mapping import LatLng
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, status
 from starlette.responses import Response
 
 from game import Game
+from game.commands.errors import InvalidCommandError, NotAllowedError
+from game.commands.movement import ClearShipDestination, SetShipDestination
+from game.theater.theatergroundobject import ShipGroundObject
 from .models import TgoJs
+from ..auth import Permission, Viewer, current_viewer
+from ..commands import CommandRunner, command_runner
 from ..dependencies import GameContext
 from ..leaflet import LeafletPoint
-from game.theater.theatergroundobject import ShipGroundObject
+from ..lookups import find_tgo
 
 router: APIRouter = APIRouter(prefix="/tgos")
 
 
 @router.get("/", operation_id="list_tgos", response_model=list[TgoJs])
-def list_tgos(game: Game = Depends(GameContext.require)) -> list[TgoJs]:
-    return TgoJs.all_in_game(game)
+def list_tgos(
+    game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
+) -> list[TgoJs]:
+    return TgoJs.all_in_game(game, viewer)
 
 
 @router.get("/{tgo_id}", operation_id="get_tgo_by_id", response_model=TgoJs)
-def get_tgo(tgo_id: UUID, game: Game = Depends(GameContext.require)) -> TgoJs:
-    return TgoJs.for_tgo(game.db.tgos.get(tgo_id))
+def get_tgo(
+    tgo_id: UUID,
+    game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
+) -> TgoJs:
+    return TgoJs.for_tgo(find_tgo(game, tgo_id), viewer)
 
 
 @router.get(
@@ -30,18 +40,18 @@ def get_tgo(tgo_id: UUID, game: Game = Depends(GameContext.require)) -> TgoJs:
     response_model=bool,
 )
 def tgo_destination_in_range(
-    tgo_id: UUID, lat: float, lng: float, game: Game = Depends(GameContext.require)
+    tgo_id: UUID,
+    lat: float,
+    lng: float,
+    game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> bool:
-    tgo = game.db.tgos.get(tgo_id)
+    tgo = find_tgo(game, tgo_id)
+    if not viewer.may(Permission.COMMAND_SIDE, tgo.control_point.captured):
+        raise NotAllowedError(f"{tgo} is not on your side")
     if not isinstance(tgo, ShipGroundObject):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail=f"{tgo} is not a movable ship"
-        )
-    if not tgo.control_point.captured.is_blue:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail=f"{tgo} is not owned by the player"
-        )
-    point = Point.from_latlng(LatLng(lat, lng), game.theater.terrain)
+        raise InvalidCommandError(f"{tgo} is not a movable ship")
+    point = LeafletPoint(lat=lat, lng=lng).to_point(game.theater.terrain)
     return tgo.destination_in_range(point)
 
 
@@ -54,42 +64,13 @@ def tgo_destination_in_range(
 def set_tgo_destination(
     tgo_id: UUID,
     destination: LeafletPoint = Body(..., title="destination"),
-    game: Game = Depends(GameContext.require),
+    commands: CommandRunner = Depends(command_runner),
 ) -> None:
-    tgo = game.db.tgos.get(tgo_id)
-    if not isinstance(tgo, ShipGroundObject):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail=f"{tgo} is not a movable ship"
+    commands.run(
+        lambda game: SetShipDestination(
+            find_tgo(game, tgo_id), destination.to_point(game.theater.terrain)
         )
-    if not tgo.control_point.captured.is_blue:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail=f"{tgo} is not owned by the player"
-        )
-    point = Point.from_latlng(
-        LatLng(destination.lat, destination.lng), game.theater.terrain
     )
-    if not tgo.destination_in_range(point):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot move {tgo} more than "
-            f"{tgo.max_move_distance.nautical_miles}nm.",
-        )
-    # Only enforce the sea/land constraint when the theater has a landmap;
-    # without one is_in_sea() returns False for every point, which would reject
-    # all moves (carriers face the same gap and likewise skip the check).
-    if game.theater.landmap and (
-        not game.theater.is_in_sea(point)
-        or game.theater.landmap.land_inbetween(tgo.position, point)
-    ):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot move {tgo} over land or out of the sea.",
-        )
-    tgo.target_position = point
-    from .. import EventStream
-
-    with EventStream.event_context() as events:
-        events.update_tgo(tgo)
 
 
 @router.put(
@@ -99,19 +80,6 @@ def set_tgo_destination(
     response_class=Response,
 )
 def clear_tgo_destination(
-    tgo_id: UUID, game: Game = Depends(GameContext.require)
+    tgo_id: UUID, commands: CommandRunner = Depends(command_runner)
 ) -> None:
-    tgo = game.db.tgos.get(tgo_id)
-    if not isinstance(tgo, ShipGroundObject):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST, detail=f"{tgo} is not a movable ship"
-        )
-    if not tgo.control_point.captured.is_blue:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail=f"{tgo} is not owned by the player"
-        )
-    tgo.target_position = None
-    from .. import EventStream
-
-    with EventStream.event_context() as events:
-        events.update_tgo(tgo)
+    commands.run(lambda game: ClearShipDestination(find_tgo(game, tgo_id)))

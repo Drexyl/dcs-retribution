@@ -15,8 +15,9 @@ test("grounded aircraft do not render", async () => {
       flight={{
         id: "",
         blue: true,
-        position: undefined,
+        position: null,
         sidc: "",
+        revision: "1.0",
         waypoints: [],
       }}
     />
@@ -36,6 +37,7 @@ test("in-flight aircraft render", async () => {
           lng: 20,
         },
         sidc: "foobar",
+        revision: "1.0",
         waypoints: [],
       }}
     />

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from PySide6.QtCore import QUrl
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
+from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 
+from game.server.auth import AuthContext
 from game.server.settings import ServerSettings
 from qt_ui.liberation_install import server_port
 from qt_ui.models import GameModel
@@ -35,21 +35,20 @@ class QLiberationMap(QWebEngineView):
         self.setMinimumSize(800, 600)
 
         self.page = LoggingWebPage(self)
-        # Required to allow "cross-origin" access from file:// scoped canvas.html to the
-        # localhost HTTP backend.
-        self.page.settings().setAttribute(
-            QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True
-        )
 
+        # Signs this window in as the admin. The token works once and only on this PC.
+        # It's in the fragment because browsers never send that to a server, so it
+        # can't end up in a log.
+        token = AuthContext.get().sessions.issue_desktop_token()
         if dev:
-            url = QUrl("http://localhost:3000")
+            url = QUrl("http://localhost:3000/")
         else:
-            url = QUrl.fromLocalFile(str(Path("client/build/index.html").resolve()))
-        server_settings = ServerSettings.get(server_port())
-        host = server_settings.server_bind_address
-        if host.startswith("::"):
-            host = f"[{host}]"
-        port = server_settings.server_port
-        url.setQuery(f"server={host}:{port}")
+            server_settings = ServerSettings.get(server_port())
+            url = QUrl()
+            url.setScheme("http")
+            url.setHost(server_settings.server_bind_address)
+            url.setPort(server_settings.server_port)
+            url.setPath("/")
+        url.setFragment(f"desktop={token}")
         self.page.load(url)
         self.setPage(self.page)

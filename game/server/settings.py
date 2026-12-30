@@ -10,20 +10,20 @@ class ServerSettings(BaseSettings):
     """Settings controlling server behavior.
 
     The values listed here will be automatically modified based on the environment. e.g.
-    running with SERVER_BIND_ADDRESS=0.0.0.0 will cause the server to bind to all
-    interfaces.
+    running with CORS_ALLOW_DEBUG_SERVER=true will allow the React development server.
 
     https://fastapi.tiangolo.com/advanced/settings
     """
 
-    # WARNING: Be extremely cautious exposing the server to other machines. As there is
-    # no client/server workflow yet, security has not been a focus.
+    # The private connection used by the Qt window. Only loopback addresses are accepted.
+    # Other machines connect through the listener in network.py, set up in the app.
     server_bind_address: str = "::1"
 
     # This (and the address) will be passed the the front end as a query parameter.
     server_port: int = 16880
 
-    # Enable to allow cross-origin requests from http://localhost:3000.
+    # Enable for client development: allows http://localhost:3000 and publishes the API
+    # schema at /api/openapi.json.
     cors_allow_debug_server: bool = False
 
     class Config:

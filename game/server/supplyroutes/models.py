@@ -5,6 +5,7 @@ from typing import Any, TYPE_CHECKING
 from dcs import Point
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint
 
 if TYPE_CHECKING:
@@ -15,9 +16,13 @@ if TYPE_CHECKING:
 
 class TransportFinder:
     def __init__(
-        self, game: Game, control_point_a: ControlPoint, control_point_b: ControlPoint
+        self,
+        game: Game,
+        control_point_a: ControlPoint,
+        control_point_b: ControlPoint,
+        viewer: Viewer,
     ) -> None:
-        self.game = game
+        self.coalitions = [c for c in game.coalitions if viewer.on_side(c.player)]
         self.control_point_a = control_point_a
         self.control_point_b = control_point_b
 
@@ -38,13 +43,16 @@ class TransportFinder:
         return transports
 
     def find_transports(self, sea_route: bool) -> list[MultiGroupTransport]:
-        if sea_route:
-            return self.find_in_transport_map(
-                self.game.blue.transfers.cargo_ships
-            ) + self.find_in_transport_map(self.game.red.transfers.cargo_ships)
-        return self.find_in_transport_map(
-            self.game.blue.transfers.convoys
-        ) + self.find_in_transport_map(self.game.red.transfers.convoys)
+        transports = []
+        for coalition in self.coalitions:
+            transports.extend(
+                self.find_in_transport_map(
+                    coalition.transfers.cargo_ships
+                    if sea_route
+                    else coalition.transfers.convoys
+                )
+            )
+        return transports
 
     def describe_active_transports(self, sea_route: bool) -> list[str]:
         transports = self.find_transports(sea_route)
@@ -74,7 +82,12 @@ class SupplyRouteJs(BaseModel):
 
     @staticmethod
     def for_link(
-        game: Game, a: ControlPoint, b: ControlPoint, points: list[Point], sea: bool
+        a: ControlPoint,
+        b: ControlPoint,
+        points: list[Point],
+        sea: bool,
+        game: Game,
+        viewer: Viewer,
     ) -> SupplyRouteJs:
         if a.captured.is_blue:
             blue = True
@@ -98,13 +111,13 @@ class SupplyRouteJs(BaseModel):
             front_active=not sea and a.front_is_active(b),
             is_sea=sea,
             blue=blue,
-            active_transports=TransportFinder(game, a, b).describe_active_transports(
-                sea
-            ),
+            active_transports=TransportFinder(
+                game, a, b, viewer
+            ).describe_active_transports(sea),
         )
 
     @staticmethod
-    def all_in_game(game: Game) -> list[SupplyRouteJs]:
+    def all_in_game(game: Game, viewer: Viewer) -> list[SupplyRouteJs]:
         seen = set()
         routes = []
         for control_point in game.theater.controlpoints:
@@ -114,7 +127,7 @@ class SupplyRouteJs(BaseModel):
                     continue
                 routes.append(
                     SupplyRouteJs.for_link(
-                        game, control_point, destination, list(route), sea=False
+                        control_point, destination, list(route), False, game, viewer
                     )
                 )
             for destination, route in control_point.shipping_lanes.items():
@@ -124,7 +137,7 @@ class SupplyRouteJs(BaseModel):
                     continue
                 routes.append(
                     SupplyRouteJs.for_link(
-                        game, control_point, destination, list(route), sea=True
+                        control_point, destination, list(route), True, game, viewer
                     )
                 )
         return routes

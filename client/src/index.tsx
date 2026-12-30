@@ -1,6 +1,6 @@
 import App from "./App";
 import { setupStore } from "./app/store";
-import { SocketProvider } from "./components/socketprovider/socketprovider";
+import SessionGate from "./components/session/SessionGate";
 import "./index.css";
 import * as serviceWorker from "./serviceWorker";
 import React from "react";
@@ -13,9 +13,9 @@ const root = ReactDOM.createRoot(
 root.render(
   <React.StrictMode>
     <Provider store={setupStore()}>
-      <SocketProvider>
+      <SessionGate>
         <App />
-      </SocketProvider>
+      </SessionGate>
     </Provider>
   </React.StrictMode>
 );

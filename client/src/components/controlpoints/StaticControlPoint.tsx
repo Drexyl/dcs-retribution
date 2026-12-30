@@ -1,5 +1,5 @@
 import { ControlPoint } from "../../api/_liberationApi";
-import { makeLocationMarkerEventHandlers } from "./EventHandlers";
+import { useLocationMarkerEventHandlers } from "./EventHandlers";
 import { iconForControlPoint } from "./Icons";
 import LocationTooltipText from "./LocationTooltipText";
 import { Marker, Tooltip } from "react-leaflet";
@@ -9,6 +9,7 @@ interface StaticControlPointProps {
 }
 
 export const StaticControlPoint = (props: StaticControlPointProps) => {
+  const eventHandlers = useLocationMarkerEventHandlers(props.controlPoint);
   return (
     <Marker
       position={props.controlPoint.position}
@@ -17,7 +18,7 @@ export const StaticControlPoint = (props: StaticControlPointProps) => {
       // other markers are helpful so we want to keep them, but make sure the CP
       // is always the clickable thing.
       zIndexOffset={1000}
-      eventHandlers={makeLocationMarkerEventHandlers(props.controlPoint)}
+      eventHandlers={eventHandlers}
     >
       <Tooltip>
         <LocationTooltipText name={props.controlPoint.name} />

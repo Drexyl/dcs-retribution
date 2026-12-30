@@ -15,7 +15,6 @@ import {
   deleteFrontLine,
   updateFrontLine,
 } from "./frontLinesSlice";
-import reloadGameState from "./gamestate";
 import {
   ControlPoint,
   Flight,
@@ -35,7 +34,7 @@ import { LatLng } from "leaflet";
 import { updateIadsConnection, removeIadsConnection } from "./iadsNetworkSlice";
 import { supplyRoutesUpdated } from "./supplyRoutesSlice";
 
-interface GameUpdateEvents {
+export interface GameUpdateEvents {
   updated_flight_positions: { [id: string]: LatLng };
   new_combats: Combat[];
   updated_combats: Combat[];
@@ -60,6 +59,7 @@ interface GameUpdateEvents {
   new_turn: boolean;
 }
 
+/** Applies changes to the store. CampaignFeed handles the ones needing a reload. */
 export const handleStreamedEvents = (
   dispatch: AppDispatch,
   events: GameUpdateEvents
@@ -142,15 +142,7 @@ export const handleStreamedEvents = (
     dispatch(supplyRoutesUpdated(events.updated_supply_routes));
   }
 
-  if (events.reset_on_map_center != null) {
-    reloadGameState(dispatch);
-  }
-
   if (events.game_unloaded) {
     dispatch(gameUnloaded());
-  }
-
-  if (events.new_turn) {
-    reloadGameState(dispatch, true);
   }
 };

@@ -1,5 +1,8 @@
 from PySide6.QtWidgets import QComboBox
 
+from game.commands.command import CommandContext
+from game.commands.frontline import SetFrontLineStance
+from game.server.auth import ADMIN_VIEWER
 from game.theater import CombatStance, ControlPoint
 
 
@@ -20,5 +23,7 @@ class QGroundForcesStrategySelector(QComboBox):
         self.currentTextChanged.connect(self.on_change)
 
     def on_change(self):
-        print(self.currentData())
-        self.cp.stances[self.enemy_cp.id] = self.currentData()
+        game = self.cp.coalition.game
+        SetFrontLineStance(self.cp, self.enemy_cp, self.currentData()).run(
+            CommandContext(game, ADMIN_VIEWER, game.conditions.start_time)
+        )

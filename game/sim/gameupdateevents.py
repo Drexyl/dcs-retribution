@@ -29,13 +29,18 @@ class GameUpdateEvents:
     threat_zones_updated: dict[Player, ThreatZones] = field(default_factory=dict)
     new_flights: set[Flight] = field(default_factory=set)
     updated_flights: set[Flight] = field(default_factory=set)
-    deleted_flights: set[UUID] = field(default_factory=set)
+    #: The side each deleted flight belonged to, since it can't be looked up later.
+    deleted_flights: dict[UUID, Player] = field(default_factory=dict)
     selected_flight: UUID | None = None
     deselected_flight: bool = False
     updated_front_lines: set[FrontLine] = field(default_factory=set)
     deleted_front_lines: set[UUID] = field(default_factory=set)
     updated_tgos: set[TheaterGroundObject] = field(default_factory=set)
     updated_control_points: set[ControlPoint] = field(default_factory=set)
+    #: Updated objects whose change only their own side may know about.
+    private_updates: set[TheaterGroundObject | ControlPoint] = field(
+        default_factory=set
+    )
     updated_iads: set[IadsNetworkNode] = field(default_factory=set)
     deleted_iads_connections: set[UUID] = field(default_factory=set)
     updated_supply_routes: bool = False
@@ -97,11 +102,11 @@ class GameUpdateEvents:
         return self
 
     def delete_flight(self, flight: Flight) -> GameUpdateEvents:
-        self.deleted_flights.add(flight.id)
+        self.deleted_flights[flight.id] = flight.blue
         return self
 
     def delete_flights_in_package(self, package: Package) -> GameUpdateEvents:
-        self.deleted_flights.update({f.id for f in package.flights})
+        self.deleted_flights.update({f.id: f.blue for f in package.flights})
         return self
 
     def select_flight(self, flight: Flight) -> GameUpdateEvents:
@@ -124,6 +129,14 @@ class GameUpdateEvents:
 
     def update_tgo(self, tgo: TheaterGroundObject) -> GameUpdateEvents:
         self.updated_tgos.add(tgo)
+        self.private_updates.discard(tgo)
+        return self
+
+    def update_tgo_orders(self, tgo: TheaterGroundObject) -> GameUpdateEvents:
+        """Announces new orders to the TGO's own side only."""
+        if tgo not in self.updated_tgos:
+            self.updated_tgos.add(tgo)
+            self.private_updates.add(tgo)
         return self
 
     def update_motorpools_at(self, *control_points: ControlPoint) -> GameUpdateEvents:
@@ -144,6 +157,16 @@ class GameUpdateEvents:
 
     def update_control_point(self, control_point: ControlPoint) -> GameUpdateEvents:
         self.updated_control_points.add(control_point)
+        self.private_updates.discard(control_point)
+        return self
+
+    def update_control_point_orders(
+        self, control_point: ControlPoint
+    ) -> GameUpdateEvents:
+        """Announces new orders to the control point's own side only."""
+        if control_point not in self.updated_control_points:
+            self.updated_control_points.add(control_point)
+            self.private_updates.add(control_point)
         return self
 
     def update_iads_node(self, iads_node: IadsNetworkNode) -> GameUpdateEvents:

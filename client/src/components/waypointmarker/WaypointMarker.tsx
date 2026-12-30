@@ -3,6 +3,9 @@ import {
   Waypoint,
   useSetWaypointPositionMutation,
 } from "../../api/liberationApi";
+import { selectCan } from "../../api/sessionSlice";
+import { useAppSelector } from "../../app/hooks";
+import { useLatest } from "../../hooks/useLatest";
 import { Icon } from "leaflet";
 import { Marker as LMarker } from "leaflet";
 import icon from "leaflet/dist/images/marker-icon.png";
@@ -38,6 +41,7 @@ const WaypointMarker = (props: WaypointMarkerProps) => {
   const map = useMap();
   const marker: MutableRefObject<LMarker | undefined> = useRef();
 
+  const canPlan = useAppSelector(selectCan("plan_missions"));
   const [putDestination] = useSetWaypointPositionMutation();
 
   const rebindTooltip = useCallback(() => {
@@ -57,13 +61,21 @@ const WaypointMarker = (props: WaypointMarkerProps) => {
   }, [map]);
   useMapEvent("zoomend", rebindTooltip);
 
-  useEffect(() => {
-    const waypoint = props.waypoint;
-    marker.current?.setTooltipContent(
-      `${props.number-1} ${waypoint.name}<br />` +
-        `${waypoint.altitude_ft.toFixed()} ft ${waypoint.altitude_reference}<br />` +
-        waypoint.timing
+  const latest = useLatest(props.waypoint);
+  // The revision that was on screen when the drag began.
+  const dragRevision = useRef(props.flight.revision);
+
+  const tooltipText = () => {
+    const waypoint = latest.current;
+    return (
+      `${props.number - 1} ${waypoint.name}<br />` +
+      `${waypoint.altitude_ft.toFixed()} ft ${waypoint.altitude_reference}<br />` +
+      waypoint.timing
     );
+  };
+
+  useEffect(() => {
+    marker.current?.setTooltipContent(tooltipText());
   });
 
   const waypoint = props.waypoint;
@@ -71,10 +83,11 @@ const WaypointMarker = (props: WaypointMarkerProps) => {
     <Marker
       position={waypoint.position}
       icon={WAYPOINT_ICON}
-      draggable
+      draggable={canPlan}
       eventHandlers={{
         dragstart: (e) => {
           const m: LMarker = e.target;
+          dragRevision.current = props.flight.revision;
           m.setTooltipContent("Waiting to recompute TOT...");
         },
         dragend: async (e) => {
@@ -84,10 +97,14 @@ const WaypointMarker = (props: WaypointMarkerProps) => {
             await putDestination({
               flightId: props.flight.id,
               waypointIdx: props.number,
+              "if-match": dragRevision.current,
               leafletPoint: { lat: destination.lat, lng: destination.lng },
-            });
+            }).unwrap();
           } catch (e) {
             console.error("Failed to set waypoint position", e);
+            // Nothing changed, so put the marker back where the waypoint is.
+            m.setLatLng(latest.current.position);
+            m.setTooltipContent(tooltipText());
           }
         },
       }}

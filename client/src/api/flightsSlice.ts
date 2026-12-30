@@ -47,7 +47,10 @@ export const flightsSlice = createSlice({
       action: PayloadAction<[string, LatLng][]>
     ) => {
       for (const [id, position] of action.payload) {
-        state.flights[id].position = position;
+        // The flight may have been removed since this was sent.
+        if (id in state.flights) {
+          state.flights[id].position = position;
+        }
       }
     },
   },

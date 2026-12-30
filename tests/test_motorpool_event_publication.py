@@ -597,7 +597,7 @@ def test_airlift_planning_and_cancellation_emit_one_final_update(
 
     removed: list[Any] = []
     package = SimpleNamespace(flights=[])
-    fake_flight = SimpleNamespace(id="flight-1", package=package)
+    fake_flight = SimpleNamespace(id="flight-1", package=package, blue=Player.BLUE)
 
     def remove_flight(flight: Any) -> None:
         removed.append(flight)
@@ -612,7 +612,7 @@ def test_airlift_planning_and_cancellation_emit_one_final_update(
 
     assert removed == [fake_flight]
     assert removed_packages == [package]
-    assert cancel_events.deleted_flights == {"flight-1"}
+    assert cancel_events.deleted_flights == {"flight-1": Player.BLUE}
     assert pubs == []
 
 

@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from game.viewer import Viewer
 from game.server.leaflet import LeafletPoly, ShapelyUtil
 
 if TYPE_CHECKING:
     from game import Game
+    from game.coalition import Coalition
     from game.navmesh import NavMesh
 
 
@@ -46,8 +48,11 @@ class NavMeshesJs(BaseModel):
         title = "NavMeshes"
 
     @staticmethod
-    def from_game(game: Game) -> NavMeshesJs:
-        return NavMeshesJs(
-            blue=NavMeshJs.from_navmesh(game.blue.nav_mesh, game),
-            red=NavMeshJs.from_navmesh(game.red.nav_mesh, game),
-        )
+    def from_game(game: Game, viewer: Viewer) -> NavMeshesJs:
+        def mesh_for(coalition: Coalition) -> NavMeshJs:
+            # A side's mesh reveals which threats it knows about.
+            if not viewer.on_side(coalition.player):
+                return NavMeshJs(polys=[])
+            return NavMeshJs.from_navmesh(coalition.nav_mesh, game)
+
+        return NavMeshesJs(blue=mesh_for(game.blue), red=mesh_for(game.red))

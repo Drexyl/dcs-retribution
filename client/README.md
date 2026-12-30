@@ -9,21 +9,22 @@ Liberation (the Qt UI):
 
 - `CORS_ALLOW_DEBUG_SERVER=true`
 
-  This will allow the front-end to make requests to the server, as long as the
-  front-end is running on http://localhost:3000.
+  This allows requests from http://localhost:3000 and publishes the API schema.
+  The development server forwards `/api` to the app (see `src/setupProxy.js`).
 
 Then, run `npm start` to start the development server. Launch the Qt UI with
-`--new-map --dev` to connect the webview to the development server, or navigate
-to http://localhost:3000 in your browser.
+`--dev` to connect the webview to the development server, or navigate to
+http://localhost:3000 in your browser and sign in. Accounts are off until you set
+their passwords in the app, under **Accounts & access** on the map.
 
 ## Regenerating the API stubs
 
-The backend uses FastAPI which exposes `/openapi.json`. This is consumed by
+The backend uses FastAPI which exposes `/api/openapi.json`. This is consumed by
 `@rtk-query/codegen-openapi` to automatically generate the API stubs in
 `src/api/liberationApi.ts`.
 
 If you make a change to the API surface the typescript API will need to be
-regenerated. To do this, first launch Liberation (to start the backend) and run
+regenerated. To do this, first launch the app with the variable above set (to start the backend) and run
 
 ```powershell
 npm run regenerate-api

@@ -7,6 +7,7 @@ import frontLinesReducer from "../api/frontLinesSlice";
 import iadsNetworkReducer from "../api/iadsNetworkSlice";
 import mapReducer from "../api/mapSlice";
 import navMeshReducer from "../api/navMeshSlice";
+import sessionReducer, { sessionEnded } from "../api/sessionSlice";
 import supplyRoutesReducer from "../api/supplyRoutesSlice";
 import tgosReducer from "../api/tgosSlice";
 import threatZonesReducer from "../api/threatZonesSlice";
@@ -20,7 +21,7 @@ import {
   configureStore,
 } from "@reduxjs/toolkit";
 
-const rootReducer = combineReducers({
+const appReducer = combineReducers({
   combat: combatReducer,
   controlPoints: controlPointsReducer,
   downedPilots: downedPilotsReducer,
@@ -28,6 +29,7 @@ const rootReducer = combineReducers({
   frontLines: frontLinesReducer,
   map: mapReducer,
   navmeshes: navMeshReducer,
+  session: sessionReducer,
   supplyRoutes: supplyRoutesReducer,
   iadsNetwork: iadsNetworkReducer,
   tgos: tgosReducer,
@@ -36,6 +38,15 @@ const rootReducer = combineReducers({
   unculledZones: unculledZonesReducer,
   mapZones: mapZonesReducer,
 });
+
+// Whoever signs in next, perhaps for the other side, must not see what was here.
+const rootReducer: typeof appReducer = (state, action) =>
+  appReducer(
+    state !== undefined && sessionEnded.match(action)
+      ? ({ session: state.session } as typeof state)
+      : state,
+    action
+  );
 
 export function setupStore(preloadedState?: PreloadedState<RootState>) {
   return configureStore({

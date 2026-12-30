@@ -3,7 +3,8 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from game import Game
-from game.server import GameContext
+from game.server.auth import Viewer, current_viewer
+from game.server.dependencies import GameContext
 from .models import MapZonesJs, ThreatZoneContainerJs, UnculledZoneJs
 from ..leaflet import ShapelyUtil
 
@@ -42,8 +43,9 @@ def get_terrain(game: Game = Depends(GameContext.require)) -> MapZonesJs:
 )
 def get_unculled_zones(
     game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> list[UnculledZoneJs]:
-    return UnculledZoneJs.from_game(game)
+    return UnculledZoneJs.from_game(game, viewer)
 
 
 @router.get(

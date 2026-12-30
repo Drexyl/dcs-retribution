@@ -1,4 +1,5 @@
 import { selectMapCenter } from "../../api/mapSlice";
+import { selectIsRedSide } from "../../api/sessionSlice";
 import { useAppSelector } from "../../app/hooks";
 import AircraftLayer from "../aircraftlayer";
 import AirDefenseRangeLayer from "../airdefenserangelayer";
@@ -17,6 +18,7 @@ import TerrainZonesLayers from "../terrainzones/TerrainZonesLayers";
 import TgosLayer from "../tgoslayer/TgosLayer";
 import { CoalitionThreatZones } from "../threatzones";
 import { WaypointDebugZonesControls } from "../waypointdebugzones/WaypointDebugZonesControls";
+import "./secureTiles";
 import "./LiberationMap.css";
 import { Map } from "leaflet";
 import { useEffect, useRef } from "react";
@@ -26,6 +28,7 @@ import { LayersControl, MapContainer, ScaleControl } from "react-leaflet";
 export default function LiberationMap() {
   const map = useRef<Map>(null);
   const mapCenter = useAppSelector(selectMapCenter);
+  const isRed = useAppSelector(selectIsRedSide);
   useEffect(() => {
     map.current?.setView(mapCenter, map.current?.getZoom() ?? 8, { animate: true, duration: 1 });
   });
@@ -89,33 +92,33 @@ export default function LiberationMap() {
           <FrontLinesLayer />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Enemy SAM threat range" checked>
-          <AirDefenseRangeLayer blue={false} />
+          <AirDefenseRangeLayer blue={isRed} />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Enemy SAM detection range">
-          <AirDefenseRangeLayer blue={false} detection />
+          <AirDefenseRangeLayer blue={isRed} detection />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Enemy IADS Network">
-          <Iadsnetworklayer blue={false} />
+          <Iadsnetworklayer blue={isRed} />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Allied SAM threat range">
-          <AirDefenseRangeLayer blue={true} />
+          <AirDefenseRangeLayer blue={!isRed} />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Allied SAM detection range">
-          <AirDefenseRangeLayer blue={true} detection />
+          <AirDefenseRangeLayer blue={!isRed} detection />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Highlight radar emitter on hover" checked>
           <EmitterHighlightToggle />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Allied IADS Network">
-          <Iadsnetworklayer blue={true} />
+          <Iadsnetworklayer blue={!isRed} />
         </LayersControl.Overlay>
         <LayersControl.Overlay name="Selected flight plan">
           <FlightPlansLayer selectedOnly />
         </LayersControl.Overlay>
-        <LayersControl.Overlay name="All blue flight plans" checked>
+        <LayersControl.Overlay name="All blue flight plans" checked={!isRed}>
           <FlightPlansLayer blue={true} />
         </LayersControl.Overlay>
-        <LayersControl.Overlay name="All red flight plans">
+        <LayersControl.Overlay name="All red flight plans" checked={isRed}>
           <FlightPlansLayer blue={false} />
         </LayersControl.Overlay>
       </LayersControl>

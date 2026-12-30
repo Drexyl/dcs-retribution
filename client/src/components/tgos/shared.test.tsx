@@ -47,6 +47,9 @@ const tgo = (overrides: Partial<TgoModel> = {}): TgoModel => ({
   detection_ranges: [],
   dead: false,
   sidc: "SFGPUCI----K---",
+  task: null,
+  destination: null,
+  revision: "1.0",
   mobile: false,
   ...overrides,
 });

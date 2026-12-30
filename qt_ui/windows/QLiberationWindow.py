@@ -25,12 +25,14 @@ from game.game import TurnState
 from game.layout import LAYOUTS
 from game.persistency import pre_pretense_backups_dir
 from game.pretense.pretensemissiongenerator import PretenseMissionGenerator
+from game.commands.dispatcher import CommandDispatcher
 from game.server import EventStream, GameContext
 from game.server.dependencies import QtCallbacks, QtContext
 from game.theater import ControlPoint, MissionTarget, TheaterGroundObject
 from game.theater.controlpoint import motorpools_inside_capture_zone
 from qt_ui import liberation_install
 from qt_ui.dialogs import Dialog
+from qt_ui.gameowner import QtGameOwner
 from qt_ui.models import GameModel
 from qt_ui.simcontroller import SimController
 from qt_ui.uiconstants import URLS
@@ -70,6 +72,8 @@ class QLiberationWindow(QMainWindow):
         self.sim_controller.sim_update.connect(EventStream.put_nowait)
         self.game_model = GameModel(game, self.sim_controller)
         GameContext.set_model(self.game_model)
+        self.game_owner = QtGameOwner(self.game_model, self)
+        GameContext.set_dispatcher(CommandDispatcher(self.game_owner))
         self.new_package_signal.connect(
             lambda target: Dialog.open_new_package_dialog(target, self)
         )

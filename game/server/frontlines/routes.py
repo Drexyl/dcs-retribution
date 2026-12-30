@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from game import Game
 from .models import FrontLineJs
 from ..dependencies import GameContext
+from ..lookups import find_front_line
 
 router: APIRouter = APIRouter(prefix="/front-lines")
 
@@ -21,5 +22,5 @@ def get_front_line(
     front_line_id: UUID, game: Game = Depends(GameContext.require)
 ) -> FrontLineJs:
     return FrontLineJs.for_front_line(
-        game.theater, game.db.front_lines.get(front_line_id)
+        game.theater, find_front_line(game, front_line_id)
     )

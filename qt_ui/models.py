@@ -17,12 +17,25 @@ from game.ato.airtaaskingorder import AirTaskingOrder
 from game.ato.flight import Flight
 from game.ato.flighttype import FlightType
 from game.ato.package import Package
+from game.commands.command import Command, CommandContext
+from game.commands.planning import (
+    AbortFlight,
+    AddFlight,
+    AddPackage,
+    DeletePackage,
+    RemoveFlight,
+    SetPackageAsap,
+    SetPackageTot,
+    refresh_tot,
+)
+from game.commands.transfers import CancelTransfer, CreateTransfer
 from game.dcs.beacons import Beacons
 from game.game import Game
 from game.radio.RadioFrequencyContainer import RadioFrequencyContainer
 from game.radio.radios import RadioFrequency
 from game.radio.tacan import TacanChannel
 from game.server import EventStream
+from game.server.auth import ADMIN_VIEWER
 from game.sim.gameupdateevents import GameUpdateEvents
 from game.squadrons.squadron import Pilot, Squadron
 from game.squadrons.pilot import PilotStatus
@@ -162,7 +175,9 @@ class PackageModel(QAbstractListModel):
         """Adds the given flight to the package."""
         with self.game_model.sim_controller.paused_sim():
             self.beginInsertRows(QModelIndex(), self.rowCount(), self.rowCount())
-            self.package.add_flight(flight)
+            self.game_model.run_command(
+                AddFlight(self.package, flight), GameUpdateEvents()
+            )
             # update_tot is not called here because the new flight does not have a
             # flight plan yet. Will be called manually by the caller.
             self.endInsertRows()
@@ -173,21 +188,27 @@ class PackageModel(QAbstractListModel):
 
     def cancel_or_abort_flight(self, flight: Flight) -> None:
         with self.game_model.sim_controller.paused_sim():
-            if flight.state.cancelable:
-                self.delete_flight(flight)
-                EventStream.put_nowait(GameUpdateEvents().delete_flight(flight))
-            else:
-                flight.abort()
-                EventStream.put_nowait(GameUpdateEvents().update_flight(flight))
+            with EventStream.event_context() as events:
+                self.cancel_or_abort_into(flight, events)
+
+    def cancel_or_abort_into(self, flight: Flight, events: GameUpdateEvents) -> None:
+        """As cancel_or_abort_flight, leaving the caller to publish the events."""
+        if flight.state.cancelable:
+            self._remove_flight(flight, events)
+        else:
+            self.game_model.run_command(AbortFlight(flight), events)
 
     def delete_flight(self, flight: Flight) -> None:
-        """Removes the given flight from the package."""
+        """Removes the given flight from the package without announcing it."""
+        self._remove_flight(flight, GameUpdateEvents())
+
+    def _remove_flight(self, flight: Flight, events: GameUpdateEvents) -> None:
         with self.game_model.sim_controller.paused_sim():
             index = self.package.flights.index(flight)
             self.beginRemoveRows(QModelIndex(), index, index)
-            self.package.remove_flight(flight)
+            self.game_model.run_command(RemoveFlight(flight), events)
             self.endRemoveRows()
-            self.update_tot()
+            self.refresh()
             self.game_model.release_freq(flight.frequency)
             self.game_model.release_tacan(flight.tacan)
 
@@ -197,23 +218,30 @@ class PackageModel(QAbstractListModel):
 
     def set_tot(self, tot: datetime.datetime) -> None:
         with self.game_model.sim_controller.paused_sim():
-            self.package.time_over_target = tot
-            self.update_tot()
+            self.game_model.run_command(
+                SetPackageTot(self.package, tot), GameUpdateEvents()
+            )
+            self.refresh()
 
     def set_asap(self, asap: bool) -> None:
         with self.game_model.sim_controller.paused_sim():
-            self.package.auto_asap = asap
-            self.update_tot()
+            self.game_model.run_command(
+                SetPackageAsap(self.package, asap), GameUpdateEvents()
+            )
+            self.refresh()
 
     def update_tot(self) -> None:
         with self.game_model.sim_controller.paused_sim():
-            if self.package.auto_asap:
-                self.package.set_tot_asap(
-                    self.game_model.sim_controller.current_time_in_sim
-                )
-            self.tot_changed.emit()
-            # For some reason this is needed to make the UI update quickly.
-            self.layoutChanged.emit()
+            refresh_tot(
+                self.package, self.game_model.sim_controller.current_time_in_sim
+            )
+            self.refresh()
+
+    def refresh(self) -> None:
+        """Redraws the package after its flights or timing changed."""
+        self.tot_changed.emit()
+        # For some reason this is needed to make the UI update quickly.
+        self.layoutChanged.emit()
 
     @property
     def mission_target(self) -> MissionTarget:
@@ -273,7 +301,9 @@ class AtoModel(QAbstractListModel):
         """Adds a package to the ATO."""
         with self.game_model.sim_controller.paused_sim():
             self.beginInsertRows(QModelIndex(), self.rowCount(), self.rowCount())
-            self.ato.add_package(package)
+            self.game_model.run_command(
+                AddPackage(self.ato, package), GameUpdateEvents()
+            )
             # We do not need to send events for new flights in the package here. Events
             # were already sent when the flights were added to the in-progress package.
             self.endInsertRows()
@@ -289,25 +319,20 @@ class AtoModel(QAbstractListModel):
         with self.game_model.sim_controller.paused_sim():
             with EventStream.event_context() as events:
                 if all(f.state.cancelable for f in package.flights):
-                    events.delete_flights_in_package(package)
-                    self._delete_package(package)
+                    self._delete_package(package, events)
                     return
 
                 package_model = self.find_matching_package_model(package)
-                for flight in package.flights:
-                    if flight.state.cancelable:
-                        package_model.delete_flight(flight)
-                        events.delete_flight(flight)
-                    else:
-                        flight.abort()
-                        events.update_flight(flight)
+                # Copied because removing a flight changes the list.
+                for flight in list(package.flights):
+                    package_model.cancel_or_abort_into(flight, events)
 
-    def _delete_package(self, package: Package) -> None:
+    def _delete_package(self, package: Package, events: GameUpdateEvents) -> None:
         """Removes the given package from the ATO."""
         self.package_models.release(package)
         index = self.ato.packages.index(package)
         self.beginRemoveRows(QModelIndex(), index, index)
-        self.ato.remove_package(package)
+        self.game_model.run_command(DeletePackage(self.ato, package), events)
         self.endRemoveRows()
         # noinspection PyUnresolvedReferences
         self.client_slots_changed.emit()
@@ -510,27 +535,17 @@ class TransferModel(QAbstractListModel):
         count_before = transfers.pending_transfer_count
         self.beginInsertRows(QModelIndex(), insert_row, insert_row)
         events = GameUpdateEvents()
-        transfers.new_transfer(transfer, now, events)
+        # Both ends' motorpools are refreshed by the command. Without that the
+        # published payload carries stale motorpool buckets.
+        command = CreateTransfer(transfer)
+        command.run(CommandContext(self.game_model.game, ADMIN_VIEWER, now, events))
         self.endInsertRows()
         if transfers.pending_transfer_count > count_before + 1:
             # Airlift planning split the transfer into more rows than were
             # announced, so resync the views.
             self.beginResetModel()
             self.endResetModel()
-        # The Qt model supplies its own event batch, so it owns the mid-turn
-        # motorpool refresh that PendingTransfers performs only on its
-        # standalone path. Without it the published payload carries stale
-        # motorpool buckets. Both ends refresh: the destination's inbound
-        # units change even though its reserve does not. The replan is
-        # targeted by Game.refresh_motorpools, which only rebuilds the
-        # opposing ATO when it actually targets one of these motorpools.
-        replanned = self.game_model.game.refresh_motorpools(
-            transfer.origin,
-            transfer.destination,
-            events=events,
-            replan_opposing_coalition=True,
-        )
-        if replanned:
+        if command.opponent_replanned:
             # The replan cleared and rebuilt red.ato.packages in place, which
             # AtoModel reads live without a change notification.
             self.game_model.red_ato_model.replace_from_game(player=False)
@@ -546,7 +561,6 @@ class TransferModel(QAbstractListModel):
         if not self._is_transfer_authorized(transfer):
             self._emit_authorization_failure(transfer, "cancel")
             return
-        transfers = self._transfers_for(self.owner_of(transfer))
         visible_transfers = self._all_transfers()
         if transfer not in visible_transfers:
             self._emit_authorization_failure(transfer, "cancel")
@@ -554,17 +568,14 @@ class TransferModel(QAbstractListModel):
         index = visible_transfers.index(transfer)
         self.beginRemoveRows(QModelIndex(), index, index)
         events = GameUpdateEvents()
-        transfers.cancel_transfer(transfer, events)
-        self.endRemoveRows()
-        # Same ownership of the mid-turn refresh as new_transfer: the Qt model
-        # publishes its own batch, so it refreshes motorpools before publishing.
-        replanned = self.game_model.game.refresh_motorpools(
-            transfer.origin,
-            transfer.destination,
-            events=events,
-            replan_opposing_coalition=True,
+        command = CancelTransfer(transfer)
+        command.run(
+            CommandContext(
+                self.game_model.game, ADMIN_VIEWER, datetime.datetime.now(), events
+            )
         )
-        if replanned:
+        self.endRemoveRows()
+        if command.opponent_replanned:
             # The replan cleared and rebuilt red.ato.packages in place, which
             # AtoModel reads live without a change notification.
             self.game_model.red_ato_model.replace_from_game(player=False)
@@ -755,6 +766,11 @@ class GameModel:
         if self.game is None:
             raise RuntimeError("GameModel has no Game set")
         return self.game
+
+    def run_command(self, command: Command, events: GameUpdateEvents) -> None:
+        """Runs a command for the person at this PC, who is always the admin."""
+        now = self.sim_controller.current_time_in_sim
+        command.run(CommandContext(self.get(), ADMIN_VIEWER, now, events))
 
     def init_comms_registry(self) -> None:
         if self.game is None:

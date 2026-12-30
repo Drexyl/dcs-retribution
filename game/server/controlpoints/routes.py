@@ -1,15 +1,20 @@
 from uuid import UUID
 
-from dcs import Point
-from dcs.mapping import LatLng
-from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, status
 from starlette.responses import Response
 
 from game import Game
-from game.theater.player import Player
+from game.commands.errors import NotAllowedError
+from game.commands.movement import (
+    ClearControlPointDestination,
+    SetControlPointDestination,
+)
 from .models import ControlPointJs
+from ..auth import Permission, Viewer, current_viewer
+from ..commands import CommandRunner, command_runner
 from ..dependencies import GameContext
 from ..leaflet import LeafletPoint
+from ..lookups import find_control_point
 
 router: APIRouter = APIRouter(prefix="/control-points")
 
@@ -19,23 +24,20 @@ router: APIRouter = APIRouter(prefix="/control-points")
 )
 def list_control_points(
     game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> list[ControlPointJs]:
-    return ControlPointJs.all_in_game(game)
+    return ControlPointJs.all_in_game(game, viewer)
 
 
 @router.get(
     "/{cp_id}", operation_id="get_control_point_by_id", response_model=ControlPointJs
 )
 def get_control_point(
-    cp_id: UUID, game: Game = Depends(GameContext.require)
+    cp_id: UUID,
+    game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> ControlPointJs:
-    cp = game.theater.find_control_point_by_id(cp_id)
-    if cp is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no control point with ID {cp_id}",
-        )
-    return ControlPointJs.for_control_point(cp)
+    return ControlPointJs.for_control_point(find_control_point(game, cp_id), viewer)
 
 
 @router.get(
@@ -44,16 +46,16 @@ def get_control_point(
     response_model=bool,
 )
 def destination_in_range(
-    cp_id: UUID, lat: float, lng: float, game: Game = Depends(GameContext.require)
+    cp_id: UUID,
+    lat: float,
+    lng: float,
+    game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> bool:
-    cp = game.theater.find_control_point_by_id(cp_id)
-    if cp is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no control point with ID {cp_id}",
-        )
-
-    point = Point.from_latlng(LatLng(lat, lng), game.theater.terrain)
+    cp = find_control_point(game, cp_id)
+    if not viewer.may(Permission.COMMAND_SIDE, cp.captured):
+        raise NotAllowedError(f"{cp} is not on your side")
+    point = LeafletPoint(lat=lat, lng=lng).to_point(game.theater.terrain)
     return cp.destination_in_range(point)
 
 
@@ -66,44 +68,13 @@ def destination_in_range(
 def set_destination(
     cp_id: UUID,
     destination: LeafletPoint = Body(..., title="destination"),
-    game: Game = Depends(GameContext.require),
+    commands: CommandRunner = Depends(command_runner),
 ) -> None:
-    cp = game.theater.find_control_point_by_id(cp_id)
-    if cp is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no control point with ID {cp_id}",
+    commands.run(
+        lambda game: SetControlPointDestination(
+            find_control_point(game, cp_id), destination.to_point(game.theater.terrain)
         )
-    if not cp.moveable:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"{cp} is not mobile")
-    if not cp.captured.is_blue:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail=f"{cp} is not owned by the player"
-        )
-
-    point = Point.from_latlng(
-        LatLng(destination.lat, destination.lng), game.theater.terrain
     )
-    if not cp.destination_in_range(point):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot move {cp} more than "
-            f"{cp.max_move_distance.nautical_miles}nm.",
-        )
-    if (
-        cp.is_fleet
-        and game.theater.landmap
-        and game.theater.landmap.land_inbetween(cp.position, point)
-    ):
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            detail=f"Cannot move {cp} over land.",
-        )
-    cp.target_position = point
-    from .. import EventStream
-
-    with EventStream.event_context() as events:
-        events.update_control_point(cp)
 
 
 @router.put(
@@ -112,22 +83,9 @@ def set_destination(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
 )
-def cancel_travel(cp_id: UUID, game: Game = Depends(GameContext.require)) -> None:
-    cp = game.theater.find_control_point_by_id(cp_id)
-    if cp is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            detail=f"Game has no control point with ID {cp_id}",
-        )
-    if not cp.moveable:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"{cp} is not mobile")
-    if not cp.captured.is_blue:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail=f"{cp} is not owned by the player"
-        )
-
-    cp.target_position = None
-    from .. import EventStream
-
-    with EventStream.event_context() as events:
-        events.update_control_point(cp)
+def cancel_travel(
+    cp_id: UUID, commands: CommandRunner = Depends(command_runner)
+) -> None:
+    commands.run(
+        lambda game: ClearControlPointDestination(find_control_point(game, cp_id))
+    )

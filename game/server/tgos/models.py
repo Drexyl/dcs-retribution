@@ -11,6 +11,8 @@ from game.missiongenerator.motorpoolpopulator import (
     motorpools_at,
     select_capped,
 )
+from game.commands.revisions import REVISIONS
+from game.viewer import Permission, Viewer
 from game.server.leaflet import LeafletPoint
 from game.theater.theatergroundobject import MotorpoolGroundObject, ShipGroundObject
 
@@ -45,6 +47,7 @@ class TgoJs(BaseModel):
     task: Optional[tuple[str, str]]
     mobile: bool
     destination: Optional[LeafletPoint]
+    revision: str
 
     class Config:
         title = "Tgo"
@@ -66,18 +69,28 @@ class TgoJs(BaseModel):
         ]
 
     @staticmethod
-    def for_tgo(tgo: TheaterGroundObject) -> TgoJs:
-        threat_ranges = [group.max_threat_range().meters for group in tgo.groups]
-        detection_ranges = [group.max_detection_range().meters for group in tgo.groups]
+    def for_tgo(tgo: TheaterGroundObject, viewer: Viewer) -> TgoJs:
+        # Must be read before anything else. See RevisionTracker.of.
+        owner = tgo.control_point.captured
+        owned = viewer.on_side(owner)
+        # Even the fact that something changed is the owner's business.
+        revision = REVISIONS.of(tgo.id) if owned else ""
+        # What is parked in a motorpool is that side's reserve, so all of it is hidden.
+        hidden = isinstance(tgo, MotorpoolGroundObject) and not owned
+        groups = [] if hidden else tgo.groups
+        threat_ranges = [group.max_threat_range().meters for group in groups]
+        detection_ranges = [group.max_detection_range().meters for group in groups]
         if tgo.control_point.captured.is_blue:
             blue = True
         else:
             blue = False
-        mobile = isinstance(tgo, ShipGroundObject) and blue
+        mobile = isinstance(tgo, ShipGroundObject) and viewer.may(
+            Permission.COMMAND_SIDE, owner
+        )
         destination: Optional[LeafletPoint] = None
         if (
             isinstance(tgo, ShipGroundObject)
-            and blue
+            and owned
             and tgo.target_position is not None
         ):
             destination = LeafletPoint.from_latlng(tgo.target_position.latlng())
@@ -86,12 +99,17 @@ class TgoJs(BaseModel):
         unrendered_reserve: Optional[list[AggregateGroundUnitEntry]] = None
         in_transit_units: Optional[list[AggregateGroundUnitEntry]] = None
         inbound_units: Optional[list[AggregateGroundUnitEntry]] = None
-        if isinstance(tgo, MotorpoolGroundObject):
+        if owned and isinstance(tgo, MotorpoolGroundObject):
             reserve_units = [unit.display_name for unit in tgo.units]
             motorpools = motorpools_at(tgo.control_point)
             if motorpools and motorpools[0] is tgo:
                 control_point = tgo.control_point
-                if control_point.detailed_ground_inventory_visible:
+                # The setting hides enemy stock from the admin, who is also a player.
+                # A side's own account always sees its own.
+                if (
+                    not viewer.is_admin
+                    or control_point.detailed_ground_inventory_visible
+                ):
                     reserve = reserve_armor_for(control_point)
                     settings = control_point.coalition.game.settings
                     selected = (
@@ -120,7 +138,7 @@ class TgoJs(BaseModel):
             category=tgo.category,
             blue=blue,
             position=tgo.position.latlng(),
-            units=[unit.display_name for unit in tgo.units],
+            units=[] if hidden else [unit.display_name for unit in tgo.units],
             reserve_units=reserve_units,
             expected_inventory=expected_inventory,
             unrendered_reserve=unrendered_reserve,
@@ -128,25 +146,26 @@ class TgoJs(BaseModel):
             inbound_units=inbound_units,
             threat_ranges=threat_ranges,
             detection_ranges=detection_ranges,
-            dead=tgo.is_dead,
+            dead=tgo.is_dead and not hidden,
             sidc=str(tgo.sidc()),
             task=(
                 (
-                    tgo.groups[0].ground_object.task.description,
-                    tgo.groups[0].ground_object.task.role.value,
+                    groups[0].ground_object.task.description,
+                    groups[0].ground_object.task.role.value,
                 )
-                if tgo.groups and tgo.groups[0].ground_object.task is not None
+                if groups and groups[0].ground_object.task is not None
                 else None
             ),
             mobile=mobile,
             destination=destination,
+            revision=revision,
         )
 
     @staticmethod
-    def all_in_game(game: Game) -> list[TgoJs]:
+    def all_in_game(game: Game, viewer: Viewer) -> list[TgoJs]:
         tgos = []
         for control_point in game.theater.controlpoints:
             for tgo in control_point.connected_objectives:
                 if not tgo.is_control_point:
-                    tgos.append(TgoJs.for_tgo(tgo))
+                    tgos.append(TgoJs.for_tgo(tgo, viewer))
         return tgos

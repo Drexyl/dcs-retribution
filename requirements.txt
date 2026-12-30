@@ -1,3 +1,4 @@
+acme==5.12.1
 altgraph==0.17.4
 anyio==3.7.1
 asgiref==3.8.1
@@ -5,19 +6,25 @@ atomicwrites==1.4.1
 attrs==25.3.0
 black==26.5.1
 certifi==2025.1.31
+cffi==2.1.1
 cfgv==3.4.0
+charset-normalizer==3.5.3
 click==8.1.8
 colorama==0.4.6
+cryptography==51.0.1
 distlib==0.3.9
 Faker==37.0.2
 fastapi==0.124.4
 filelock==3.20.3
 h11==0.16.0
+httpcore==1.0.9
 httptools==0.6.4
+httpx==0.29.0
 identify==2.6.9
 idna==3.10
 iniconfig==2.1.0
 Jinja2==3.1.6
+josepy==2.4.0
 lupa==2.7
 MarkupSafe==3.0.2
 mypy==1.15.0
@@ -31,13 +38,16 @@ Pillow==12.2.0
 platformdirs==4.3.7
 pluggy==1.5.0
 pre-commit==4.2.0
+pycparser==3.12
 pydantic==2.11.0b2
 pydantic-settings==2.8.1
 pydcs @ git+https://github.com/dcs-retribution/pydcs@922277fe04e23f709f558b23d53d8a16d53c2ffb
 pyinstaller==6.19.0
 pyinstaller-hooks-contrib==2026.0
+pyOpenSSL==26.5.1
 pyparsing==3.2.1
 pyproj==3.7.1
+pyRFC3339==2.1.2
 pyshp==2.3.1
 PySide6==6.4.2
 PySide6-Addons==6.4.2
@@ -48,6 +58,7 @@ python-dateutil==2.9.0.post0
 python-dotenv==1.0.1
 pywin32-ctypes==0.2.2
 PyYAML==6.0.2
+requests==2.34.2
 Shapely==2.1.0rc1
 shiboken6==6.4.2
 six==1.17.0
@@ -63,6 +74,7 @@ types-MarkupSafe==1.1.10
 types-Pillow==10.2.0.20240822
 types-PyYAML==6.0.12.20241230
 types-tabulate==0.9.0.20241207
+urllib3==2.8.1
 uvicorn==0.34.0
 virtualenv==20.36.1
 watchgod==0.8.2

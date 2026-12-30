@@ -5,16 +5,15 @@ from uuid import uuid4
 
 import pytest
 from dcs.mapping import Point
-from fastapi import HTTPException
 
+from game.commands.command import Command, CommandContext
+from game.commands.errors import InvalidCommandError, NotAllowedError
+from game.commands.movement import ClearShipDestination, SetShipDestination
 from game.missiongenerator.motorpoolpopulator import MotorpoolPopulator, select_capped
+from game.server.auth import ADMIN_VIEWER, VIEWERS, AccountId, Viewer
 from game.server.leaflet import LeafletPoint
 from game.server.tgos.models import TgoJs
-from game.server.tgos.routes import (
-    clear_tgo_destination,
-    set_tgo_destination,
-    tgo_destination_in_range,
-)
+from game.server.tgos.routes import tgo_destination_in_range
 from game.sim import GameUpdateEvents
 from game.theater.base import Base
 from game.theater.controlpoint import ControlPoint, OffMapSpawn, Player
@@ -78,11 +77,11 @@ def _patch_latlng(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_for_tgo_mobile_and_destination(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_latlng(monkeypatch)
     ship = _ship(blue=True)
-    js = TgoJs.for_tgo(ship)
+    js = TgoJs.for_tgo(ship, ADMIN_VIEWER)
     assert js.mobile is True
     assert js.destination is None
     ship.target_position = Point(1000, 2000, None)  # type: ignore[arg-type]
-    js2 = TgoJs.for_tgo(ship)
+    js2 = TgoJs.for_tgo(ship, ADMIN_VIEWER)
     assert js2.destination is not None
 
 
@@ -90,10 +89,11 @@ def test_for_tgo_red_ship_not_mobile(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_latlng(monkeypatch)
     ship = _ship(blue=False)
     ship.target_position = Point(1000, 2000, None)  # type: ignore[arg-type]
-    js = TgoJs.for_tgo(ship)
+    js = TgoJs.for_tgo(ship, VIEWERS[AccountId.BLUE_COMMANDER])
     assert js.mobile is False
-    # A red ship's queued destination must not leak to the client.
+    # A red ship's queued destination must not leak to blue.
     assert js.destination is None
+    assert TgoJs.for_tgo(ship, VIEWERS[AccountId.RED_OFFICER]).destination is not None
 
 
 def test_for_tgo_non_ship_not_mobile(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,7 +107,7 @@ def test_for_tgo_non_ship_not_mobile(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     cp._coalition = SimpleNamespace(player=player)  # type: ignore[assignment]
     sam = SamGroundObject(name="sam", location=location, control_point=cp, task=None)
-    assert TgoJs.for_tgo(sam).mobile is False
+    assert TgoJs.for_tgo(sam, ADMIN_VIEWER).mobile is False
 
 
 def _populated_motorpools(
@@ -185,8 +185,10 @@ def test_motorpool_tgo_reserve_units_match_popup_display_names(
     motorpools, _ = _populated_motorpools({abrams: 3}, cap=3)
     tgo = motorpools[0]
 
-    assert TgoJs.for_tgo(tgo).reserve_units == [unit.display_name for unit in tgo.units]
-    assert TgoJs.for_tgo(tgo).reserve_units[0].startswith("2228 |")
+    assert TgoJs.for_tgo(tgo, ADMIN_VIEWER).reserve_units == [
+        unit.display_name for unit in tgo.units
+    ]
+    assert TgoJs.for_tgo(tgo, ADMIN_VIEWER).reserve_units[0].startswith("2228 |")
 
 
 def test_initial_tgo_serialization_does_not_reconcile_motorpools(
@@ -203,7 +205,7 @@ def test_initial_tgo_serialization_does_not_reconcile_motorpools(
     game = cp.coalition.game
     next_unit_id_before = game.next_unit_id()
 
-    payloads = TgoJs.all_in_game(game)
+    payloads = TgoJs.all_in_game(game, ADMIN_VIEWER)
 
     # A motorpool that has not been rendered yet serializes as empty; the
     # payload build must not render it or advance the ID counters.
@@ -225,7 +227,7 @@ def test_motorpool_tgo_expected_inventory_includes_pending_orders(
         pending_orders=lambda unit_type: 2 if unit_type == abrams else -1,
     )
 
-    expected = TgoJs.for_tgo(motorpools[0]).expected_inventory
+    expected = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).expected_inventory
 
     assert expected is not None
     assert [entry.dict() for entry in expected] == [
@@ -253,10 +255,11 @@ def test_event_serialization_does_not_mutate_motorpool_payload(
     cp.base.total_armor = 3
     events = GameUpdateEvents().update_motorpools_at(cp)
     monkeypatch.setattr(
-        "game.server.eventstream.models.UnculledZoneJs.from_game", lambda _game: []
+        "game.server.eventstream.models.UnculledZoneJs.from_game",
+        lambda _game, _viewer: [],
     )
 
-    payload = GameUpdateEventsJs.from_events(events, game)
+    payload = GameUpdateEventsJs.from_events(events, game, ADMIN_VIEWER, True)
 
     assert len(payload.updated_tgos) == 1
     # The base gained an unrendered unit, but serialization must not re-render
@@ -286,7 +289,7 @@ def test_event_serialization_sorts_updated_tgos_by_stable_id(
     tgos = {first, second}
     expected = sorted(tgos, key=lambda tgo: tgo.id)
 
-    def serialize(tgo: StubTgo) -> TgoJs:
+    def serialize(tgo: StubTgo, _viewer: Viewer) -> TgoJs:
         return TgoJs(
             id=tgo.id,
             name=tgo.name,
@@ -307,15 +310,20 @@ def test_event_serialization_sorts_updated_tgos_by_stable_id(
             task=None,
             mobile=False,
             destination=None,
+            revision="1.0",
         )
 
     monkeypatch.setattr("game.server.eventstream.models.TgoJs.for_tgo", serialize)
     monkeypatch.setattr(
-        "game.server.eventstream.models.UnculledZoneJs.from_game", lambda _game: []
+        "game.server.eventstream.models.UnculledZoneJs.from_game",
+        lambda _game, _viewer: [],
     )
 
     payload = GameUpdateEventsJs.from_events(
-        GameUpdateEvents(updated_tgos=cast(Any, tgos)), cast(Any, SimpleNamespace())
+        GameUpdateEvents(updated_tgos=cast(Any, tgos)),
+        cast(Any, SimpleNamespace()),
+        ADMIN_VIEWER,
+        True,
     )
 
     assert [tgo.name for tgo in payload.updated_tgos] == [tgo.name for tgo in expected]
@@ -328,7 +336,7 @@ def test_same_cp_motorpool_payloads_are_disjoint(
     abrams = next(GroundUnitType.for_dcs_type(Armor.M_1_Abrams))
     motorpools, _ = _populated_motorpools({abrams: 6}, cap=6, count=2)
 
-    payloads = [TgoJs.for_tgo(tgo).reserve_units for tgo in motorpools]
+    payloads = [TgoJs.for_tgo(tgo, ADMIN_VIEWER).reserve_units for tgo in motorpools]
 
     assert payloads == [[unit.display_name for unit in tgo.units] for tgo in motorpools]
     assert set(payloads[0]).isdisjoint(payloads[1])
@@ -390,7 +398,7 @@ def test_motorpool_aggregate_inventory_uses_primary_marker_once(
         )
     ]
 
-    first, second = (TgoJs.for_tgo(tgo) for tgo in motorpools)
+    first, second = (TgoJs.for_tgo(tgo, ADMIN_VIEWER) for tgo in motorpools)
 
     assert first.unrendered_reserve is not None
     assert first.in_transit_units is not None
@@ -444,7 +452,7 @@ def test_motorpool_transfers_do_not_survive_origin_capture(
     blue_transfers.new_transfer(transfer, datetime.now())
 
     # Before the capture the staged transfer is the origin's outbound bucket.
-    transit = TgoJs.for_tgo(motorpools[0]).in_transit_units
+    transit = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units
     assert transit is not None
     assert [(entry.unit_type, entry.count) for entry in transit] == [
         (abrams.variant_id, 1)
@@ -458,9 +466,9 @@ def test_motorpool_transfers_do_not_survive_origin_capture(
     # empty instead of disclosing the other side's units, and without the cheat
     # the detailed buckets are hidden entirely.
     origin.detailed_ground_inventory_visible = True
-    assert TgoJs.for_tgo(motorpools[0]).in_transit_units == []
+    assert TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units == []
     origin.detailed_ground_inventory_visible = False
-    assert TgoJs.for_tgo(motorpools[0]).in_transit_units is None
+    assert TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units is None
 
 
 def test_enemy_motorpool_hides_detailed_inventory_unless_cheat(
@@ -474,7 +482,7 @@ def test_enemy_motorpool_hides_detailed_inventory_unless_cheat(
     )
 
     cp.detailed_ground_inventory_visible = False
-    hidden = TgoJs.for_tgo(motorpools[0])
+    hidden = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER)
     assert hidden.reserve_units
     assert hidden.expected_inventory is None
     assert hidden.unrendered_reserve is None
@@ -482,7 +490,7 @@ def test_enemy_motorpool_hides_detailed_inventory_unless_cheat(
     assert hidden.inbound_units is None
 
     cp.detailed_ground_inventory_visible = True
-    visible = TgoJs.for_tgo(motorpools[0])
+    visible = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER)
     assert visible.expected_inventory is not None
     assert visible.unrendered_reserve is not None
     assert visible.in_transit_units == []
@@ -574,17 +582,22 @@ def test_new_transfer_emits_motorpool_tgo_update(
     assert events.updated_tgos == {tgo}
 
 
-def _patch_point(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Routes build a DCS Point from lat/lng; with terrain=None, stub from_latlng
-    # to return a fixed point so range/sea checks are exercised deterministically.
-    monkeypatch.setattr(
-        "game.server.tgos.routes.Point.from_latlng",
-        staticmethod(lambda latlng, terrain: Point(latlng.lat, latlng.lng, None)),  # type: ignore[arg-type]
-    )
+def _run(
+    command: Command, game: Any, account: AccountId = AccountId.ADMIN
+) -> GameUpdateEvents:
+    context = CommandContext(game, VIEWERS[account], datetime(2020, 1, 1))
+    command.run(context)
+    return context.events
 
 
-def test_set_destination_rejects_non_ship(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def _move(
+    tgo: Any, x: float, game: Any, account: AccountId = AccountId.ADMIN
+) -> GameUpdateEvents:
+    destination = Point(x, 0, None)  # type: ignore[arg-type]
+    return _run(SetShipDestination(tgo, destination), game, account)
+
+
+def test_set_destination_rejects_non_ship() -> None:
     location = PresetLocation(
         name="l", position=Point(0, 0, None), heading=Heading(0)  # type: ignore[arg-type]
     )
@@ -594,89 +607,69 @@ def test_set_destination_rejects_non_ship(monkeypatch: pytest.MonkeyPatch) -> No
     )
     cp._coalition = SimpleNamespace(player=player)  # type: ignore[assignment]
     sam = SamGroundObject(name="sam", location=location, control_point=cp, task=None)
-    with pytest.raises(HTTPException) as exc:
-        set_tgo_destination(uuid4(), LeafletPoint(lat=10, lng=0), _game(sam))
-    assert exc.value.status_code == 400
+    with pytest.raises(InvalidCommandError):
+        _move(sam, 10, _game(sam))
 
 
-def test_set_destination_rejects_red(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def test_set_destination_rejects_other_side() -> None:
     ship = _ship(blue=False)
-    with pytest.raises(HTTPException) as exc:
-        set_tgo_destination(uuid4(), LeafletPoint(lat=10, lng=0), _game(ship))
-    assert exc.value.status_code == 403
+    with pytest.raises(NotAllowedError):
+        _move(ship, 10, _game(ship), AccountId.BLUE_COMMANDER)
 
 
-def test_set_destination_rejects_out_of_range(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def test_set_destination_rejects_out_of_range() -> None:
     ship = _ship(blue=True)
     far = nautical_miles(80).meters + 5000.0
-    with pytest.raises(HTTPException) as exc:
-        set_tgo_destination(uuid4(), LeafletPoint(lat=far, lng=0), _game(ship))
-    assert exc.value.status_code == 400
+    with pytest.raises(InvalidCommandError):
+        _move(ship, far, _game(ship))
 
 
-def test_set_destination_rejects_land(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def test_set_destination_rejects_land() -> None:
     ship = _ship(blue=True)
-    with pytest.raises(HTTPException) as exc:
-        set_tgo_destination(
-            uuid4(), LeafletPoint(lat=1000, lng=0), _game(ship, land_between=True)
-        )
-    assert exc.value.status_code == 400
+    with pytest.raises(InvalidCommandError):
+        _move(ship, 1000, _game(ship, land_between=True))
 
 
-def test_set_destination_accepts_open_water(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def test_set_destination_accepts_open_water() -> None:
     ship = _ship(blue=True)
-    set_tgo_destination(uuid4(), LeafletPoint(lat=1000, lng=0), _game(ship))
+    _move(ship, 1000, _game(ship))
     assert ship.target_position is not None
     # The stored point must match the requested destination (no lat/lng swap).
     assert ship.target_position.x == 1000
     assert ship.target_position.y == 0
 
 
-def test_set_destination_rejects_not_in_sea(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def test_set_destination_rejects_not_in_sea() -> None:
     ship = _ship(blue=True)
-    with pytest.raises(HTTPException) as exc:
-        set_tgo_destination(
-            uuid4(), LeafletPoint(lat=1000, lng=0), _game(ship, sea=False)
-        )
-    assert exc.value.status_code == 400
+    with pytest.raises(InvalidCommandError):
+        _move(ship, 1000, _game(ship, sea=False))
 
 
-def test_set_destination_allows_when_no_landmap(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_set_destination_allows_when_no_landmap() -> None:
     # Maps without a landmap can't answer is_in_sea (returns False for every
     # point); the sea/land check must be skipped so ships remain movable there,
     # matching carrier behavior.
-    _patch_point(monkeypatch)
     ship = _ship(blue=True)
-    set_tgo_destination(
-        uuid4(), LeafletPoint(lat=1000, lng=0), _game(ship, sea=False, landmap=False)
-    )
+    _move(ship, 1000, _game(ship, sea=False, landmap=False))
     assert ship.target_position is not None
 
 
-def test_cancel_travel_rejects_red() -> None:
+def test_cancel_travel_rejects_other_side() -> None:
     ship = _ship(blue=False)
-    with pytest.raises(HTTPException) as exc:
-        clear_tgo_destination(uuid4(), _game(ship))
-    assert exc.value.status_code == 403
+    with pytest.raises(NotAllowedError):
+        _run(ClearShipDestination(ship), _game(ship), AccountId.BLUE_COMMANDER)
 
 
 def test_cancel_travel_clears_blue_ship() -> None:
     ship = _ship(blue=True)
     ship.target_position = Point(1000, 2000, None)  # type: ignore[arg-type]
-    clear_tgo_destination(uuid4(), _game(ship))
+    _run(ClearShipDestination(ship), _game(ship))
     assert ship.target_position is None
 
 
-def test_destination_in_range_rejects_red(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch_point(monkeypatch)
+def test_destination_in_range_rejects_other_side() -> None:
     ship = _ship(blue=False)
-    with pytest.raises(HTTPException) as exc:
-        tgo_destination_in_range(uuid4(), 10.0, 0.0, _game(ship))
-    assert exc.value.status_code == 403
+    with pytest.raises(NotAllowedError):
+        tgo_destination_in_range(
+            uuid4(), 10.0, 0.0, _game(ship), VIEWERS[AccountId.BLUE_COMMANDER]
+        )
