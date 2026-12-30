@@ -245,13 +245,18 @@ local function setup(options, data)
     end
     UNIT = { FindByName = function(_, name) return units[name] end }
     -- Troop templates hold as many soldiers as their name says, e.g. "CTLD Blue Troops (24)".
+    -- Like MOOSE's, the lookup returns the stored template that later spawns are copied from, not a copy.
+    local group_templates = {}
     _DATABASE = {
         GetGroupTemplate = function(_, name)
-            local count = tonumber(name:match("%((%d+)%)"))
+            local count = tonumber(name:match("%((%d+)%)")) or (name == "CTLD Blue M-113" and 1)
             if not count then return nil end
-            local template_units = {}
-            for i = 1, count do template_units[i] = { name = name .. " #" .. i } end
-            return { units = template_units }
+            if not group_templates[name] then
+                local template_units = {}
+                for i = 1, count do template_units[i] = { name = name .. " #" .. i } end
+                group_templates[name] = { units = template_units, hidden = true }
+            end
+            return group_templates[name]
         end,
     }
     SPAWN = {}
@@ -425,6 +430,9 @@ local function test_cargo_registration()
     check(cargo.Templates[1] == "CTLD Blue Troops (6)" and cargo.troops == 6 and cargo.mass == 100, "troop cargo fields")
     check(#ctlds.blue.crate_cargo == 1 and #ctlds.red.crate_cargo == 0, "crate cargo per coalition")
     check(ctlds.blue.crate_cargo[1].Name == "M-113" and ctlds.blue.crate_cargo[1].crates == 1, "one crate per vehicle")
+    for _, name in ipairs({ "CTLD Blue Troops (6)", "CTLD Red Troops (12)", "CTLD Blue M-113" }) do
+        check(_DATABASE:GetGroupTemplate(name).hidden == false, name .. " spawns groups players can see on the map")
+    end
     check(ctlds.blue.dropcratesanywhere == true, "crates can be unpacked anywhere")
 end
 
