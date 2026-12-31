@@ -1238,6 +1238,17 @@ class Settings:
         GAMEPLAY_SECTION,
         default=True,
     )
+    generate_target_kneeboards: bool = boolean_option(
+        "Draw targets and threats on the kneeboard",
+        MISSION_GENERATOR_PAGE,
+        GAMEPLAY_SECTION,
+        default=True,
+        detail=(
+            "Adds a drawing of the target with its coordinates, and a list of the known "
+            "air defenses along the route. With fog of war they only show what your side "
+            "knows."
+        ),
+    )
     generate_dark_kneeboard: bool = boolean_option(
         "Generate dark kneeboard",
         MISSION_GENERATOR_PAGE,
@@ -1560,7 +1571,10 @@ class Settings:
         GAMEPLAY_SECTION,
         default=False,
         detail=(
-            "Enables dynamic slots. Please note that losses from dynamic slots won't be registered."
+            "Enables dynamic slots. Please note that losses from dynamic slots won't be"
+            " registered. With fog of war, kneeboards then leave out targets,"
+            " threats and most of the flight plan, because the enemy could read them in"
+            " the same aircraft."
         ),
     )
     dynamic_slots_hot: bool = boolean_option(
