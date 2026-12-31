@@ -9,6 +9,7 @@ create the pydcs groups and statics for those areas and add them to the mission.
 from __future__ import annotations
 
 import logging
+import math
 import random
 from collections import defaultdict
 from typing import Any, Dict, Iterator, List, Optional, TYPE_CHECKING, Type, Tuple
@@ -63,6 +64,7 @@ from game.missiongenerator.groundforcepainter import (
     GroundForcePainter,
 )
 from game.missiongenerator.missiondata import CarrierInfo, MissionData
+from game.missiongenerator.movers import fleets_patrol
 from game.point_with_heading import PointWithHeading
 from game.radio.RadioFrequencyContainer import RadioFrequencyContainer
 from game.radio.radios import RadioFrequency, RadioRegistry
@@ -82,6 +84,7 @@ from game.theater import (
     NavalControlPoint,
     Airfield,
 )
+from game.theater.pathing import patrol_box, sea_paths
 from game.theater.theatergroundobject import (
     CarrierGroundObject,
     EwrGroundObject,
@@ -267,6 +270,11 @@ def farp_truck_types_for_country(
     return tanker_type, ammo_truck_type, power_truck_type
 
 
+#: How fast fleets sail around their box, and for how long.
+PATROL_SPEED = knots(12)
+PATROL_SECONDS = 5 * 60 * 60
+
+
 class GroundObjectGenerator:
     """generates the DCS groups and units from the TheaterGroundObject"""
 
@@ -327,6 +335,8 @@ class GroundObjectGenerator:
                     self.sail_to_destination(
                         self.ground_object.target_position, ship_group
                     )
+                elif fleets_patrol(self.game.settings):
+                    self.patrol(ship_group)
 
     def create_vehicle_group(
         self, group_name: str, units: list[TheaterUnit]
@@ -428,6 +438,27 @@ class GroundObjectGenerator:
         group.add_waypoint(destination, speed.kph)
         self.ground_object.rotate(heading)
         return heading
+
+    def patrol(self, group: ShipGroup) -> None:
+        """Sails around a box, if there is room for one, rather than sit still.
+
+        The campaign's position doesn't change: the fleet is never more than a few miles
+        from it.
+        """
+        start = group.points[0].position
+        corners = patrol_box(self.game.theater, start, group.units[0].heading)
+        if corners is None:
+            return
+        # Every order is in the mission file, so this needs no script.
+        lap = 2 * (
+            corners[0].distance_to_point(corners[1])
+            + corners[1].distance_to_point(corners[2])
+        )
+        laps = math.ceil(PATROL_SPEED.meters_per_second * PATROL_SECONDS / lap)
+        group.points[0].speed = PATROL_SPEED.meters_per_second
+        for _ in range(laps):
+            for corner in corners:
+                group.add_waypoint(corner, PATROL_SPEED.kph)
 
     def create_static_group(self, unit: TheaterUnit) -> None:
         static_group = self.m.static_group(
@@ -758,12 +789,17 @@ class GenericCarrierGenerator(GroundObjectGenerator):
         wind = self.game.conditions.weather.wind.at_0m
         brc = Heading.from_degrees(wind.direction).opposite
         # Aim for 25kts over the deck.
-        carrier_speed = knots(25) - mps(wind.speed)
-        for attempt in range(5):
-            point = group.points[0].position.point_from_heading(
-                brc.degrees, 100000 - attempt * 20000
-            )
-            if self.game.theater.is_in_sea(point):
+        # In a storm there is enough wind without any, but a carrier needs to steer.
+        carrier_speed = knots(max(25 - mps(wind.speed).knots, 5))
+        paths = sea_paths(self.game.theater)
+        start = group.points[0].position
+        for distance in (100000, 80000, 60000, 40000, 20000, 10000):
+            point = start.point_from_heading(brc.degrees, distance)
+            # Not only the end, but the way there. A carrier that the campaign put close
+            # to a coast may still leave, as long as it doesn't cross it.
+            if self.game.theater.is_in_sea(point) and (
+                paths is None or paths.is_open_from_coast(start, point)
+            ):
                 group.points[0].speed = carrier_speed.meters_per_second
                 group.add_waypoint(point, carrier_speed.kph)
                 # Rotate the whole ground object to the new course

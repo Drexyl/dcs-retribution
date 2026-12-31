@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
+
+import shapely as shp
 
 from game.plugins import LuaPluginManager
 from game.settings import Settings
+from game.theater import ConflictTheater
+from game.theater.landmap import load_landmap
+from game.theater.pathing import sea_paths
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
     make_cohorts_mission,
+    make_movement_mission,
     make_pickups_mission,
     make_placement_mission,
     make_scripted_groups_mission,
@@ -76,6 +84,32 @@ def test_placement_mission(tmp_path: Path) -> None:
     # Nothing shoots here.
     assert failed == ["attack on the moved trucks"], world.lines_with("FAIL")
     assert len(passed) == 34, sorted(passed)
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_movement_mission(tmp_path: Path) -> None:
+    # The same map that the routes were planned on.
+    landmap = load_landmap(Path("resources/theaters/caucasus/landmap.p"))
+    assert landmap is not None
+    paths = sea_paths(cast(ConflictTheater, SimpleNamespace(landmap=landmap)))
+    assert paths is not None
+    world = DcsWorld(make_movement_mission(tmp_path), tmp_path)
+    world.lua.globals().is_sea = lambda x, y: shp.contains_xy(paths.area, x, y).item()
+    world.execute("mock.surface = function(x, y) return is_sea(x, y) and 3 or 1 end")
+    world.advance(1510)
+    passed = results(world)
+    assert len(passed) == 15
+    # Nothing moves here.
+    for name in (
+        "ship on a bad route goes around",
+        "planned route needs no change",
+        "patrol box is in deep water",
+        "measured: depth",
+    ):
+        assert passed[name], (name, world.lines_with(name))
+    assert "1 new routes" in " ".join(world.lines_with("held convoy")) or "2 new" in (
+        " ".join(world.lines_with("held convoy"))
+    )
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 

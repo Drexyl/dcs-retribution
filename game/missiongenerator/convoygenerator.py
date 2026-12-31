@@ -21,6 +21,10 @@ if TYPE_CHECKING:
     from game.theater.player import Player
 
 
+#: Metres between the vehicles of a convoy at the start.
+COLUMN_SPACING = 20
+
+
 class ConvoyGenerator:
     def __init__(self, mission: Mission, game: Game, unit_map: UnitMap) -> None:
         self.mission = mission
@@ -79,6 +83,9 @@ class ConvoyGenerator:
                         "convoy may experience issues at mission start"
                     )
                     break
+
+        else:
+            self._form_column(group, convoy)
 
         wpts: List[Point] = []
         route = convoy.origin.convoy_route_to(convoy.destination)
@@ -143,6 +150,23 @@ class ConvoyGenerator:
                 group.add_unit(v)
 
         return group
+
+    def _form_column(self, group: VehicleGroup, convoy: Convoy) -> None:
+        """One behind the other, instead of side by side across the fields."""
+        start = group.units[0].position
+        route = convoy.origin.convoy_route_to(convoy.destination)
+        ahead = next((p for p in route if p.distance_to_point(start) > 100), None)
+        if ahead is None:
+            return
+        heading = start.heading_between_point(ahead)
+        for number, unit in enumerate(group.units):
+            position = start.point_from_heading(heading, -COLUMN_SPACING * number)
+            theater = self.game.theater
+            if theater.landmap is None or theater.is_on_land(
+                position, ignore_exclusion=True
+            ):
+                unit.position = position
+            unit.heading = heading
 
     @staticmethod
     def make_drivable(group: VehicleGroup) -> None:

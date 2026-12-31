@@ -24,6 +24,10 @@ from game.sim import GameUpdateEvents
 from game.sim.missionresultsprocessor import MissionResultsProcessor
 from game.sim.missionsimulation import MissionSimulation
 from game.theater import Player
+from game.theater.theatergroundobject import (
+    GenericCarrierGroundObject,
+    ShipGroundObject,
+)
 from game.transfers import TransferOrder
 from tests.missiongenerator.dcsworld import DcsWorld
 
@@ -104,6 +108,22 @@ def test_every_group_is_created(flown: Flown) -> None:
         assert exists, f"{name} is missing"
     for name in flown.simulation.unit_map.convoys:
         assert flown.world.eval("function(n) return Unit.getByName(n) ~= nil end")(name)
+
+
+def test_moving_groups_are_looked_after(flown: Flown) -> None:
+    movers = flown.world.eval("RECKONING.data.movers")
+    kinds = {name: mover.kind for name, mover in movers.items()}
+    for convoy in flown.game.blue.transfers.convoys:
+        assert kinds[convoy.name] == "convoy"
+    # Carriers and their escorts stay on course.
+    for cp in flown.game.theater.controlpoints:
+        for tgo in cp.ground_objects:
+            for group in tgo.groups:
+                if isinstance(tgo, GenericCarrierGroundObject):
+                    assert group.group_name not in kinds
+                elif isinstance(tgo, ShipGroundObject) and group.group_name in kinds:
+                    assert kinds[group.group_name] == "fleet"
+    assert len(list(flown.world.eval("RECKONING.movement.movers"))) == len(kinds)
 
 
 def test_scripted_groups_are_not_in_the_mission_file(flown: Flown) -> None:

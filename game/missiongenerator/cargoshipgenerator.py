@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from dcs import Mission
 from dcs.unitgroup import ShipGroup
 
+from game.theater.pathing import around_land
 from game.transfers import CargoShip
 from game.unitmap import UnitMap
 from game.utils import knots
@@ -30,7 +31,7 @@ class CargoShipGenerator:
 
     def generate_cargo_ship(self, ship: CargoShip) -> ShipGroup:
         coalition = self.game.coalition_for(ship.player_owned)
-        waypoints = ship.route
+        waypoints = around_land(self.game.theater, ship.route)
 
         country = coalition.faction.country
         country = self.mission.country(country.name)

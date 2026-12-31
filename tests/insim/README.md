@@ -22,6 +22,10 @@ wood near Kobuleti and marks it: blue cars should stand in gaps, red trucks unde
 `reckoning-test-4-pickups` shows whether soldiers board AI helicopters. It writes a
 timeline of each pickup to `dcs.log` (lines with `RECKONING-TEST|PICKUP`).
 
+`reckoning-test-5-movement` shows whether convoys and ships get where they should. At the
+"Front line groups" mark on the F10 map, look whether the groups stand and drive in
+believable formations. "measured: depth" shows the surface and depth that DCS reports.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

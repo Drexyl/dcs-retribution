@@ -10,7 +10,7 @@ from dcs.action import AITaskPush
 from dcs.condition import GroupLifeLess, Or, TimeAfter, UnitDamaged
 from dcs.country import Country
 from dcs.mapping import Point, Vector2
-from dcs.point import PointAction
+from dcs.point import MovingPoint, PointAction
 from dcs.task import (
     AFAC,
     AttackGroup,
@@ -41,9 +41,11 @@ from game.ground_forces.combat_stance import CombatStance
 from game.naming import namegen
 from game.radio.radios import RadioRegistry
 from game.theater.controlpoint import ControlPoint, Player
+from game.theater.pathing import land_paths
 from game.unitmap import UnitMap
 from game.utils import Heading
 from .aircraft.aircraftpainter import AircraftPainterJtac
+from .formations import arrange
 from .frontlineconflictdescription import FrontLineConflictDescription
 from .groundforcepainter import GroundForcePainter
 from .missiondata import JtacInfo, MissionData, FrontlineUnitGroupsInfo
@@ -94,6 +96,8 @@ class FlotGenerator:
         self.unit_map = unit_map
         self.radio_registry = radio_registry
         self.mission_data = mission_data
+        #: The formation that each group moves in, by group id.
+        self.formations: dict[int, PointAction] = {}
 
     def generate(self) -> None:
         position = FrontLineConflictDescription.frontline_position(
@@ -314,6 +318,24 @@ class FlotGenerator:
             )
         )
 
+    def _attack_formation(self, dcs_group: VehicleGroup) -> PointAction:
+        """How a group moves when it is close to the enemy."""
+        return self.formations.get(dcs_group.id, PointAction.OffRoad)
+
+    def _advance_to(
+        self, dcs_group: VehicleGroup, destination: Point, formation: PointAction
+    ) -> MovingPoint:
+        """Adds a waypoint, and others before it if there is water in between.
+
+        Returns the waypoint at the destination.
+        """
+        paths = land_paths(self.conflict.theater)
+        if paths is not None:
+            way = paths.find(dcs_group.points[-1].position, destination, 200)
+            for point in (way or [])[1:-1]:
+                dcs_group.add_waypoint(point, self.wpt_pointaction)
+        return dcs_group.add_waypoint(destination, formation)
+
     def _set_reform_waypoint(
         self,
         dcs_group: VehicleGroup,
@@ -326,7 +348,7 @@ class FlotGenerator:
         reform_point = dcs_group.position.point_from_heading(
             forward_heading.degrees, 50
         )
-        rp = dcs_group.add_waypoint(reform_point)
+        rp = dcs_group.add_waypoint(reform_point, self._attack_formation(dcs_group))
         hold = ControlledTask(Hold())
         hold.stop_after_duration(hold_duration.seconds)
         rp.add_task(hold)
@@ -429,8 +451,9 @@ class FlotGenerator:
                 target_point = self.conflict.theater.nearest_land_pos(
                     target.points[0].position + rand_offset
                 )
-                dcs_group.add_waypoint(target_point)
-                dcs_group.points[2].tasks.append(AttackGroup(target.id))
+                self._advance_to(
+                    dcs_group, target_point, self._attack_formation(dcs_group)
+                ).tasks.append(AttackGroup(target.id))
 
             if (
                 to_cp.position.distance_to_point(dcs_group.points[0].position)
@@ -446,7 +469,7 @@ class FlotGenerator:
                 attack_point = self.find_offensive_point(
                     dcs_group, offset_heading, AGGRESIVE_MOVE_DISTANCE
                 )
-            dcs_group.add_waypoint(attack_point, self.wpt_pointaction)
+            self._advance_to(dcs_group, attack_point, self.wpt_pointaction)
         elif stance == CombatStance.BREAKTHROUGH:
             # In breakthrough mode, the units will move forward
             # If the enemy base is close enough, the units will attack the base
@@ -464,11 +487,11 @@ class FlotGenerator:
                 attack_point = self.find_offensive_point(
                     dcs_group, offset_heading, BREAKTHROUGH_OFFENSIVE_DISTANCE
                 )
-            dcs_group.add_waypoint(attack_point, self.wpt_pointaction)
+            self._advance_to(dcs_group, attack_point, self.wpt_pointaction)
         elif stance == CombatStance.ELIMINATION:
             # In elimination mode, the units focus on destroying as much enemy groups as possible
             targets = self.find_n_nearest_enemy_groups(dcs_group, enemy_groups, 3)
-            for i, target in enumerate(targets, start=1):
+            for target in targets:
                 rand_offset = Vector2(
                     random.randint(-RANDOM_OFFSET_ATTACK, RANDOM_OFFSET_ATTACK),
                     random.randint(-RANDOM_OFFSET_ATTACK, RANDOM_OFFSET_ATTACK),
@@ -476,8 +499,14 @@ class FlotGenerator:
                 target_point = self.conflict.theater.nearest_land_pos(
                     target.points[0].position + rand_offset
                 )
-                dcs_group.add_waypoint(target_point, self.wpt_pointaction)
-                dcs_group.points[i + 1].tasks.append(AttackGroup(target.id))
+                formation = (
+                    self.wpt_pointaction
+                    if self.game.settings.perf_frontline_units_prefer_roads
+                    else self._attack_formation(dcs_group)
+                )
+                self._advance_to(dcs_group, target_point, formation).tasks.append(
+                    AttackGroup(target.id)
+                )
             if (
                 to_cp.position.distance_to_point(dcs_group.points[0].position)
                 <= AGGRESIVE_MOVE_DISTANCE
@@ -485,7 +514,7 @@ class FlotGenerator:
                 attack_point = self.conflict.theater.nearest_land_pos(
                     to_cp.position.random_point_within(500, 0)
                 )
-                dcs_group.add_waypoint(attack_point)
+                self._advance_to(dcs_group, attack_point, PointAction.OffRoad)
 
         if stance != CombatStance.RETREAT:
             self.add_morale_trigger(dcs_group, forward_heading)
@@ -524,7 +553,7 @@ class FlotGenerator:
                 attack_point = self.find_offensive_point(
                     dcs_group, forward_heading, AGGRESIVE_MOVE_DISTANCE
                 )
-            dcs_group.add_waypoint(attack_point, self.wpt_pointaction)
+            self._advance_to(dcs_group, attack_point, self.wpt_pointaction)
 
         if stance != CombatStance.RETREAT:
             self.add_morale_trigger(dcs_group, forward_heading)
@@ -794,6 +823,7 @@ class FlotGenerator:
             g = self._generate_group(
                 is_player,
                 country,
+                group.role,
                 group.unit_type,
                 group.size,
                 final_position,
@@ -819,6 +849,7 @@ class FlotGenerator:
         self,
         player: Player,
         side: Country,
+        role: CombatGroupRole,
         unit_type: GroundUnitType,
         count: int,
         at: Point,
@@ -835,6 +866,9 @@ class FlotGenerator:
             group_size=count,
             heading=heading.degrees,
         )
+        self.formations[group.id] = arrange(
+            group, role, heading, self.conflict.theater
+        ).movement
         group.hidden_on_mfd = True
         if self.game.settings.perf_red_alert_state:
             group.points[0].tasks.append(OptAlarmState(2))

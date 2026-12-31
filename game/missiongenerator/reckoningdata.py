@@ -19,6 +19,8 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
     sites       by id: name, side, category, base, x, y, groups
     intel       by side, only with fog: by site id: level, x, y, radius, age. A module
                 must not tell a side about any other enemy site
+    movers      by group name: kind ("convoy", "cargo ship" or "fleet"), side, speed
+                (m/s), points. See reckoning_movement.lua
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
@@ -74,6 +76,7 @@ class ReckoningData:
             "pools": self._pools(),
             "flights": self._flights(),
             "sites": self._sites(),
+            "movers": self._movers(),
             "owners": self._owners(),
         }
         if fog_is_on(self.game):
@@ -232,6 +235,9 @@ class ReckoningData:
                     **self._position(known.position),
                 }
         return intel
+
+    def _movers(self) -> dict[str, Any]:
+        return {m.group_name: m.as_lua() for m in self.mission_data.movers}
 
     def _owners(self) -> dict[str, str]:
         plugins = self.game.settings.plugins

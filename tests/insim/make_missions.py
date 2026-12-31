@@ -18,8 +18,8 @@ from dcs.helicopters import UH_1H
 from dcs.lua.serialize import dumps
 from dcs.mapping import LatLng, Vector2
 from dcs.planes import A_10A, C_17A, F_15C
-from dcs.point import MovingPoint
-from dcs.ships import Dry_cargo_ship_1
+from dcs.point import MovingPoint, PointAction
+from dcs.ships import Dry_cargo_ship_1, PERRY
 from dcs.statics import Warehouse
 from dcs.task import (
     AttackGroup,
@@ -28,6 +28,7 @@ from dcs.task import (
     Escort,
     EscortTaskAction,
     GroundAttack,
+    Hold,
     OptROE,
     OptVerticalTakeoffLanding,
     Transport,
@@ -40,8 +41,12 @@ from dcs.unitgroup import FlyingGroup, MovingGroup, VehicleGroup
 from dcs.vehicles import Armor, Infantry, Unarmed
 
 from game import Game
+from game.ground_forces.ai_ground_planner import CombatGroupRole
+from game.missiongenerator.formations import arrange
 from game.missiongenerator.luagenerator import LuaGenerator
+from game.missiongenerator.luatables import lua_table
 from game.missiongenerator.missiondata import MissionData
+from game.missiongenerator.movers import Mover, MoverKind
 from game.missiongenerator.scriptedgroups import (
     ScriptedGroup,
     ScriptedGroupExtractor,
@@ -50,7 +55,11 @@ from game.missiongenerator.scriptedgroups import (
 from game.plugins import LuaPluginManager
 from game.radio.radios import RadioRegistry
 from game.settings import Settings
+from game.theater import ConflictTheater
+from game.theater.landmap import load_landmap
+from game.theater.pathing import around_land, patrol_box, sea_paths
 from game.unitmap import UnitMap
+from game.utils import Heading
 
 HERE = Path(__file__).parent
 OUTPUT = Path("dcs-test-missions")
@@ -448,12 +457,93 @@ def make_pickups_mission(folder: Path) -> Path:
     return path
 
 
+def make_movement_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    landmap = load_landmap(Path("resources/theaters/caucasus/landmap.p"))
+    theater = object.__new__(ConflictTheater)
+    theater.landmap = landmap
+    senaki, kobuleti = test.airport("Senaki-Kolkhi"), test.airport("Kobuleti")
+    movers = []
+
+    for number, name in enumerate(("Convoy", "Held convoy")):
+        start = test.point(kobuleti.x + 300 + 150 * number, kobuleti.y - 200)
+        convoy = mission.vehicle_group(
+            test.usa, name, Unarmed.Ural_375, start, group_size=4
+        )
+        convoy.add_waypoint(senaki, PointAction.OnRoad, 40)
+        if name == "Held convoy":
+            convoy.points[0].tasks.append(Hold())
+        movers.append(Mover.from_group(convoy, MoverKind.CONVOY, 2))
+
+    # Around the cape at Sukhumi.
+    start = test.point(kobuleti.x + 96800, kobuleti.y - 80100)
+    goal = test.point(kobuleti.x + 80100, kobuleti.y - 60700)
+    paths = sea_paths(theater)
+    assert paths is not None and not paths.is_open(start, goal)
+    direct, planned = [start, goal], around_land(theater, [start, goal])
+    assert len(planned) > 2
+    for name, route in (("Lost freighter", direct), ("Freighter", planned)):
+        ship = mission.ship_group(
+            test.usa,
+            name,
+            Dry_cargo_ship_1,
+            start.point_from_heading(270, 1500 if name == "Freighter" else 0),
+        )
+        for point in route[1:]:
+            ship.add_waypoint(point, 28)
+        movers.append(Mover.from_group(ship, MoverKind.CARGO_SHIP, 2))
+
+    station = test.point(kobuleti.x + 5000, kobuleti.y - 40000)
+    corners = patrol_box(theater, station, 0)
+    assert corners is not None
+    fleet = mission.ship_group(test.usa, "Fleet", PERRY, station, group_size=3)
+    for corner in corners * 2:
+        fleet.add_waypoint(corner, 28)
+    movers.append(Mover.from_group(fleet, MoverKind.FLEET, 2))
+
+    formations = []
+    kinds: list[tuple[str, CombatGroupRole, Any, int]] = [
+        ("Tanks 1", CombatGroupRole.TANK, Armor.M_1_Abrams, 4),
+        ("Tanks 2", CombatGroupRole.TANK, Armor.M_1_Abrams, 6),
+        ("Tanks 3", CombatGroupRole.TANK, Armor.M_1_Abrams, 8),
+        ("Fighting vehicles", CombatGroupRole.IFV, Armor.M_2_Bradley, 5),
+        ("Scouts", CombatGroupRole.RECON, Armor.M1043_HMMWV_Armament, 3),
+        ("Soldiers", CombatGroupRole.INFANTRY, Infantry.Soldier_M4, 8),
+    ]
+    for number, (name, role, kind, size) in enumerate(kinds):
+        # Open fields, as seen in the other missions.
+        position = test.point(senaki.x - 9000, senaki.y + 4000 + 700 * number)
+        group = mission.vehicle_group(test.usa, name, kind, position, group_size=size)
+        formation = arrange(group, role, Heading.from_degrees(0), theater)
+        group.add_waypoint(position.point_from_heading(0, 1500), formation.movement, 15)
+        formations.append(name)
+
+    names = [m.group_name for m in movers] + formations
+    data = {m.group_name: m.as_lua() for m in movers}
+    path = folder / "reckoning-test-5-movement.miz"
+    test.save(
+        path,
+        "movement.lua",
+        before="\n".join(
+            [
+                lua_table(data, "dcsRetribution.Reckoning.movers"),
+                lua_table(names, "WATCHED"),
+                lua_table(formations, "FORMATIONS"),
+                f"FLEET_HEADING = {station.heading_between_point(corners[0])}",
+            ]
+        ),
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
         make_cohorts_mission,
         make_placement_mission,
         make_pickups_mission,
+        make_movement_mission,
     ):
         print(make(folder))
 

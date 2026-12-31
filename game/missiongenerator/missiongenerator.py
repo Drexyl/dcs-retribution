@@ -44,6 +44,7 @@ from .ctldtemplategenerator import CtldTemplateGenerator
 from .luagenerator import LuaGenerator
 from .missiondata import MissionData
 from .rebelliongenerator import RebellionGenerator
+from .movers import find_movers
 from .scriptedgroups import ScriptedGroupExtractor, ScriptedGroupsOption
 from .motorpoolpopulator import MotorpoolPopulator
 from .tgogenerator import TgoGenerator
@@ -137,6 +138,7 @@ class MissionGenerator:
         TriggerGenerator(self.mission, self.game).generate()
         ForcedOptionsGenerator(self.mission, self.game).generate()
         VisualsGenerator(self.mission, self.game).generate()
+        self.mission_data.movers = find_movers(self.mission, self.unit_map)
         # Must run after everything that creates groups or refers to them.
         self.mission_data.scripted_groups = ScriptedGroupExtractor(
             self.mission, self.unit_map

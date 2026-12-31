@@ -24,6 +24,16 @@
             ]
         },
         {
+            "nameInUI": "Help convoys and ships that are stuck",
+            "mnemonic": "movement",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Fleets patrol instead of sitting still",
+            "mnemonic": "fleetPatrols",
+            "defaultValue": true
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -75,6 +85,10 @@
         {
             "file": "reckoning_menus.lua",
             "mnemonic": "reckoning_menus"
+        },
+        {
+            "file": "reckoning_movement.lua",
+            "mnemonic": "reckoning_movement"
         }
     ],
     "configurationWorkOrders": [
