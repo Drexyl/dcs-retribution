@@ -60,12 +60,16 @@ end)
 
 -- Orders in the mission file that name a group by its id --------------------------
 
-for name, title in pairs({
-    ["Scripted trucks"] = "attack by id",
-    ["Control trucks"] = "attack by id: control",
-}) do
-    TEST:within(660, title, TEST.losses(name, EXPECTED_SIZE[name]))
-end
+TEST:within(
+    660,
+    "attack by id",
+    TEST.attacked("Attackers of scripted", "Scripted trucks", 4)
+)
+TEST:within(
+    660,
+    "attack by id: control",
+    TEST.attacked("Attackers of control", "Control trucks", 4)
+)
 
 local function escorted(transport, escort)
     return function()
@@ -79,49 +83,6 @@ local function escorted(transport, escort)
 end
 TEST:at(420, "escort by id", escorted("Scripted transport-1", "Escort of scripted-1"))
 TEST:at(420, "escort by id: control", escorted("Control transport-1", "Escort of control-1"))
-
--- Says how the pickup went, so that a failure explains itself.
-local flights = {}
-local function watch(helicopter, infantry)
-    local flight = { closest = math.huge, landings = {} }
-    flights[helicopter] = flight
-    timer.scheduleFunction(function(_, now)
-        local heli, soldier = Unit.getByName(helicopter), Unit.getByName(infantry)
-        if heli and soldier then
-            local distance = TEST.distance(heli, soldier)
-            flight.closest = math.min(flight.closest, distance)
-            local down = not heli:inAir()
-            if down and not flight.down then
-                flight.landings[#flight.landings + 1] =
-                    string.format("landed at %d s, %.0f m away", now, distance)
-            end
-            flight.down = down
-        end
-        return now + 2
-    end, nil, timer.getTime() + 2)
-end
-
-local function embarked(infantry, helicopter)
-    watch(helicopter, infantry)
-    return function()
-        local flight = flights[helicopter]
-        local how = #flight.landings > 0 and table.concat(flight.landings, "; ")
-            or string.format("never landed, closest %.0f m", flight.closest)
-        if Unit.getByName(infantry) then
-            local heli = Unit.getByName(helicopter)
-            return false, (heli and "still on the ground" or "the helicopter is gone")
-                .. "; helicopter " .. how
-        end
-        for _, name in ipairs(dead_events) do
-            if name == infantry then
-                return false, "the soldier died"
-            end
-        end
-        return true, how
-    end
-end
-TEST:within(690, "embark by id", embarked("Scripted infantry-1", "Lift for scripted-1"))
-TEST:within(690, "embark by id: control", embarked("Control infantry-1", "Lift for control-1"))
 
 -- Triggers in the mission file, and losses ----------------------------------------
 

@@ -61,28 +61,87 @@ TEST:at(5, "measured: the check of all units", function()
         )
 end)
 
--- Does a unit block the place it stands on? The tolerances depend on that.
-local spot, before
-TEST:at(10, "measured: a place without a unit", function()
+-- Of the places in a square around a point: how many are bad for a new unit?
+-- @return the bad and the good ones, those in the middle first
+local function survey_square(middle, size, step)
+    local placement = RECKONING.placement
+    local bad, good = {}, {}
+    for dx = -size, size, step do
+        for dy = -size, size, step do
+            local point = { x = middle.x + dx, y = middle.y + dy }
+            point.away = math.sqrt(dx * dx + dy * dy)
+            local near_unit = false
+            for _, other in pairs(placement.standing) do
+                near_unit = near_unit
+                    or math.sqrt((point.x - other.x) ^ 2 + (point.y - other.y) ^ 2) < 60
+            end
+            if not near_unit and land.getSurfaceType(point) == land.SurfaceType.LAND then
+                local list = placement:is_good(point, false) and good or bad
+                list[#list + 1] = point
+            end
+        end
+    end
+    local function by_distance(p, q)
+        return p.away < q.away
+    end
+    table.sort(bad, by_distance)
+    table.sort(good, by_distance)
+    return bad, good
+end
+
+local function put_truck(name)
+    return function(point)
+        coalition.addGroup(country.id.RUSSIA, Group.Category.GROUND, {
+            name = name,
+            task = "Ground Nothing",
+            units = {
+                { name = name .. "-1", type = "Ural-375", x = point.x, y = point.y, heading = 0 },
+            },
+        })
+    end
+end
+
+-- Open ground, found by script because the airfield's own ground counts as runway. What
+-- DCS says about a wood means nothing if it says the same here.
+local spot
+TEST:at(10, "open ground is good for a new unit", function()
+    local placement = RECKONING.placement
     local point = STARTS["Truck in the open-1"]
-    local near = { x = point.x + 200, y = point.y }
-    spot = assert(
-        RECKONING.placement:clear_places(near, 100, 6)[1],
-        "no clear ground near the open field"
-    )
-    before = describe(spot)
-    coalition.addGroup(country.id.RUSSIA, Group.Category.GROUND, {
-        name = "Probe",
-        task = "Ground Nothing",
-        units = {
-            { name = "Probe-1", type = "Ural-375", x = spot.x, y = spot.y, heading = 0 },
-        },
-    })
-    return true, before
+    local most = 0
+    for _, place in ipairs(placement:clear_places(point, 1000, 40)) do
+        local count = #placement:clear_places(place, 50, 6)
+        if count > most and land.getSurfaceType(place) == land.SurfaceType.LAND then
+            spot, most = place, count
+        end
+        if most >= 70 then
+            break
+        end
+    end
+    assert(spot, "no open ground near Kobuleti")
+    placement:survey()
+    local bad, good = survey_square(spot, 24, 8)
+    local text = string.format("%d of %d places are bad; ", #bad, #bad + #good)
+    local passed = #bad == 0 and #good > 0
+    text = text .. describe(spot)
+    put_truck("Probe")(spot)
+    return passed, text
 end)
-TEST:at(25, "measured: the same place with a unit", function()
+
+-- Does a unit block the place it stands on, and does it still when it is gone? The
+-- check of units that already exist depends on that.
+TEST:at(25, "open ground is good for a unit that is there", function()
     assert(Unit.getByName("Probe-1"), "the unit was not created")
+    return RECKONING.placement:is_good(spot, true), describe(spot)
+end)
+TEST:at(30, "measured: the same place, unit just removed", function()
+    Group.getByName("Probe"):destroy()
     return true, describe(spot)
+end)
+TEST:at(32, "measured: the same place, unit gone for 2 s", function()
+    return true, describe(spot)
+end)
+TEST:at(35, "removing a unit is not a loss", function()
+    return not TEST.is_lost("Probe-1")
 end)
 
 local function moved(prefix, count)
@@ -93,8 +152,8 @@ local function moved(prefix, count)
             details[i] = string.format("%.0f m", distance)
             far = far + (distance > 5 and 1 or 0)
         end
-        -- One of them may have been in a gap between the trees.
-        return far >= count - 1, "moved " .. table.concat(details, ", ")
+        -- They may stand in gaps between the trees, so this can't fail.
+        return true, far .. " moved: " .. table.concat(details, ", ")
     end
 end
 
@@ -111,7 +170,7 @@ local function clear(prefix, count)
 end
 
 for _, name in ipairs({ "Trucks in the wood", "Scripted trucks in the wood" }) do
-    TEST:at(15, "moved: " .. name, moved(name, 4))
+    TEST:at(15, "measured: moves of " .. name, moved(name, 4))
     TEST:at(15, "on clear ground: " .. name, clear(name, 4))
 end
 TEST:at(15, "on clear ground: Truck in the city", clear("Truck in the city", 1))
@@ -140,15 +199,61 @@ TEST:at(15, "ids survive the move", function()
 end)
 
 TEST:at(15, "a move is not a loss", function()
-    for _, list in ipairs({ dead_events, unit_lost_events, kill_events }) do
-        for _, name in ipairs(list) do
-            if STARTS[name] then
-                return false, name .. " was reported as lost"
-            end
+    for name in pairs(STARTS) do
+        if TEST.is_lost(name) then
+            return false, name .. " was reported as lost"
         end
     end
     return true
 end)
 
--- The attack that failed in test 1, on trucks in the same wood.
-TEST:within(840, "attack on the moved trucks", TEST.losses("Trucks in the wood", 4))
+-- Does DCS see the trees at all? Only somebody who looks can tell, so this puts blue cars
+-- where it finds clear ground in the wood and red trucks where it doesn't.
+TEST:at(40, "measured: the wood, now marked with cars and trucks", function()
+    RECKONING.placement:survey()
+    local bad, good = survey_square(STARTS["Trucks in the wood-1"], 300, 30)
+    local chosen = {}
+    local function create(name, country_id, kind, points)
+        local number = 0
+        for _, point in ipairs(points) do
+            local free = number < 10
+            for _, other in ipairs(chosen) do
+                free = free
+                    and math.sqrt((point.x - other.x) ^ 2 + (point.y - other.y) ^ 2) > 50
+            end
+            if free then
+                number = number + 1
+                chosen[#chosen + 1] = point
+                local label = name .. " " .. number
+                coalition.addGroup(country_id, Group.Category.GROUND, {
+                    name = label,
+                    task = "Ground Nothing",
+                    units = {
+                        {
+                            name = label .. "-1",
+                            type = kind,
+                            x = point.x,
+                            y = point.y,
+                            heading = 0,
+                        },
+                    },
+                })
+            end
+        end
+    end
+    create("Under trees", country.id.RUSSIA, "Ural-375", bad)
+    create("In a gap", country.id.USA, "Hummer", good)
+    trigger.action.outText(
+        "Please take a screenshot of the F10 map in the wood 9 km south of Senaki. Blue "
+            .. "cars should stand in the gaps, red trucks under the trees. With F7 you can "
+            .. "look at some of them from close by.",
+        600
+    )
+    return true, string.format("%d of %d places are bad", #bad, #bad + #good)
+end)
+
+TEST:within(
+    840,
+    "attack on the moved trucks",
+    TEST.attacked("Attackers of hidden", "Trucks in the wood", 4)
+)

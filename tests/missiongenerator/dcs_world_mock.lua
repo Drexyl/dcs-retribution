@@ -597,16 +597,26 @@ land = {
 
 -- Trees and buildings are circles: mock.obstacles = { { x =, y =, r = }, ... }.
 -- Places come from a grid, like units in open country that never stand exactly on one.
+-- As measured in DCS, ground units are obstacles too, and the free ground around a place
+-- lies within the circle that is searched.
 mock.obstacles = {}
+local UNIT_BLOCKS = 10
 Disposition = {
     getSimpleZones = function(center, search_radius, clear_radius, count)
         local places = {}
         local step = math.max(clear_radius, 5)
+        local obstacles = {}
+        for _, o in ipairs(mock.obstacles) do obstacles[#obstacles + 1] = o end
+        for _, unit in pairs(units) do
+            if unit.group.category == Group.Category.GROUND then
+                obstacles[#obstacles + 1] = { x = unit.x, y = unit.y, r = UNIT_BLOCKS }
+            end
+        end
         for x = center.x - search_radius, center.x + search_radius, step do
             for y = center.z - search_radius, center.z + search_radius, step do
                 local free = #places < count
-                    and (x - center.x) ^ 2 + (y - center.z) ^ 2 <= search_radius ^ 2
-                for _, o in ipairs(free and mock.obstacles or {}) do
+                    and (x - center.x) ^ 2 + (y - center.z) ^ 2 <= (search_radius - clear_radius) ^ 2
+                for _, o in ipairs(free and obstacles or {}) do
                     if (x - o.x) ^ 2 + (y - o.y) ^ 2 < (o.r + clear_radius) ^ 2 then
                         free = false
                         break

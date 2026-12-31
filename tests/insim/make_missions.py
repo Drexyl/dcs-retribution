@@ -21,6 +21,7 @@ from dcs.ships import Dry_cargo_ship_1
 from dcs.statics import Warehouse
 from dcs.task import (
     AttackGroup,
+    DisembarkFromTransport,
     Embarking,
     EmbarkToTransport,
     Escort,
@@ -200,16 +201,37 @@ def _add_escort(test: TestMission, kind: str, start: Point) -> None:
         test.by_script(test.usa, transport)
 
 
-def _add_lift(test: TestMission, kind: str, position: Point) -> None:
+#: Forms of the orders for a pickup. "Campaign" is what CSAR flights use.
+PICKUPS = {
+    "Campaign": "as CSAR flights do it",
+    "List": "groups as a list, as in the DCS documentation",
+    "Assigned": "soldier assigned to the helicopter",
+    "Close": "helicopter lands 40 m away",
+    "Meeting": "soldier waits where the helicopter lands",
+    "Both": "list, and assigned to the helicopter",
+    "Destination": "soldier also has a place to get out",
+}
+
+
+def _add_pickup(test: TestMission, kind: str, position: Point) -> None:
     infantry = test.mission.vehicle_group(
-        test.usa, f"{kind} infantry", Infantry.Soldier_M4, position
+        test.usa, f"{kind} soldier", Infantry.Soldier_M4, position
     )
     test.rename_units(infantry)
-    where = Vector2(position.x, position.y)
-    infantry.points[0].tasks.append(EmbarkToTransport(position=where, zone_radius=300))
+    away = 40 if kind == "Close" else 150
+    touchdown = position.point_from_heading(270, away)
+    waits_at = touchdown if kind == "Meeting" else position
+    infantry.points[0].tasks.append(
+        EmbarkToTransport(position=Vector2(waits_at.x, waits_at.y), zone_radius=300)
+    )
+    if kind == "Destination":
+        drop = position.point_from_heading(270, 8000)
+        infantry.add_waypoint(drop).tasks.append(
+            DisembarkFromTransport(position=Vector2(drop.x, drop.y), zone_radius=300)
+        )
     helicopter = test.mission.flight_group_inflight(
         test.usa,
-        f"Lift for {kind.lower()}",
+        f"{kind} helicopter",
         UH_1H,
         position.point_from_heading(270, 6000),
         300,
@@ -217,20 +239,26 @@ def _add_lift(test: TestMission, kind: str, position: Point) -> None:
         Transport,
     )
     test.rename_units(helicopter)
-    # As CSAR flights do it (see csarpickup.py): too close to the soldier, the
-    # helicopter doesn't land.
-    landing = helicopter.add_waypoint(position.point_from_heading(270, 150), 100, 150)
+    landing = helicopter.add_waypoint(touchdown, 100, 150)
     landing.tasks.append(OptVerticalTakeoffLanding(True))
-    landing.tasks.append(
-        Embarking(
-            position=Vector2(landing.position.x, landing.position.y),
-            groupids=[infantry.id],
-            duration=300,
-        )
+    assigned = {helicopter.units[0].id: [infantry.id]}
+    embarking = Embarking(
+        position=Vector2(touchdown.x, touchdown.y),
+        groupids=[infantry.id],
+        distribution=assigned if kind in ("Assigned", "Both") else None,
+        duration=300,
     )
+    if kind in ("List", "Both"):
+        embarking.params["groupsForEmbarking"] = {1: infantry.id}
+        if kind == "Both":
+            embarking.params["distribution"] = {
+                helicopter.units[0].id: {1: infantry.id}
+            }
+    landing.tasks.append(embarking)
     helicopter.add_waypoint(position.point_from_heading(270, 10000), 300, 180)
-    if kind == "Scripted":
-        test.by_script(test.usa, infantry)
+    # Above the ground: some of the airfields lie higher than these numbers.
+    for item in [*helicopter.units, *helicopter.points]:
+        item.alt_type = "RADIO"
 
 
 def _add_target(test: TestMission, kind: str, position: Point, flag: int) -> None:
@@ -248,16 +276,13 @@ def _add_target(test: TestMission, kind: str, position: Point, flag: int) -> Non
 
 def make_scripted_groups_mission(folder: Path) -> Path:
     test = TestMission()
-    senaki, kutaisi = test.airport("Senaki-Kolkhi"), test.airport("Kutaisi")
+    senaki = test.airport("Senaki-Kolkhi")
     kobuleti = test.airport("Kobuleti")
     _add_attack(test, "Scripted", test.point(senaki.x + 9000, senaki.y))
-    # On an airfield, because there are no trees. The first version of this test had
-    # them in a wood, where the AI couldn't see them.
+    # On an airfield, where nothing hides them.
     _add_attack(test, "Control", test.airport("Sukhumi-Babushara"))
     _add_escort(test, "Scripted", test.point(kobuleti.x - 20000, kobuleti.y - 60000))
     _add_escort(test, "Control", test.point(kobuleti.x + 40000, kobuleti.y - 60000))
-    _add_lift(test, "Scripted", senaki)
-    _add_lift(test, "Control", kutaisi)
     _add_target(test, "Scripted", test.point(kobuleti.x + 300, kobuleti.y - 200), 71)
     _add_target(test, "Control", test.point(kobuleti.x + 300, kobuleti.y + 200), 72)
 
@@ -270,19 +295,22 @@ def make_scripted_groups_mission(folder: Path) -> Path:
     test.rename_units(ship)
     test.by_script(test.usa, ship)
     for name, offset, at_start in (
+        ("Scripted infantry", 400, True),
         ("Scripted late group", 500, True),
         ("Scripted request", 700, False),
     ):
         group = test.mission.vehicle_group(
-            test.usa, name, Unarmed.M_818, test.point(kobuleti.x + offset, kobuleti.y)
+            test.usa,
+            name,
+            Infantry.Soldier_M4 if "infantry" in name else Unarmed.M_818,
+            test.point(kobuleti.x + offset, kobuleti.y),
         )
         test.rename_units(group)
-        group.late_activation = at_start
+        group.late_activation = "late" in name
         test.by_script(test.usa, group, at_start)
 
     path = folder / "reckoning-test-1-scripted-groups.miz"
-    sizes = dumps({"Scripted trucks": 4, "Control trucks": 4}, "EXPECTED_SIZE")
-    test.save(path, "scripted_groups.lua", before=str(sizes))
+    test.save(path, "scripted_groups.lua")
     return path
 
 
@@ -386,11 +414,34 @@ def make_placement_mission(folder: Path) -> Path:
     return path
 
 
+def make_pickups_mission(folder: Path) -> Path:
+    test = TestMission()
+    # Airfields are flat and open.
+    places = [
+        test.airport(name)
+        for name in (
+            "Senaki-Kolkhi",
+            "Kutaisi",
+            "Kobuleti",
+            "Sukhumi-Babushara",
+            "Gudauta",
+            "Vaziani",
+            "Tbilisi-Lochini",
+        )
+    ]
+    for kind, position in zip(PICKUPS, places, strict=True):
+        _add_pickup(test, kind, position)
+    path = folder / "reckoning-test-4-pickups.miz"
+    test.save(path, "pickups.lua", before=str(dumps(PICKUPS, "PICKUPS")))
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
         make_cohorts_mission,
         make_placement_mission,
+        make_pickups_mission,
     ):
         print(make(folder))
 

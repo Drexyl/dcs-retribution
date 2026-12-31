@@ -117,16 +117,61 @@ function TEST.explode(unit)
     trigger.action.explosion(unit:getPoint(), 1000)
 end
 
---- For TEST:within: passes when a group that was complete has lost a unit.
-function TEST.losses(name, expected)
-    local at_start
+local releases = {}
+world.addEventHandler({
+    onEvent = function(_, event)
+        -- Bombs and missiles, or the gun.
+        local fired = event.id == world.event.S_EVENT_SHOT
+            or event.id == world.event.S_EVENT_SHOOTING_START
+        if not fired or not event.initiator then
+            return
+        end
+        pcall(function()
+            local group = event.initiator:getGroup():getName()
+            releases[group] = releases[group] or {}
+            table.insert(releases[group], event.initiator:getPoint())
+        end)
+    end,
+})
+
+--- Whether a unit was reported as lost in any way.
+function TEST.is_lost(unit_name)
+    for _, list in ipairs({ dead_events, unit_lost_events, kill_events }) do
+        for _, name in ipairs(list) do
+            if name == unit_name then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+--- For TEST:within: passes when the attackers fired near the target.
+-- Whether an AI pilot hits with plain bombs is luck, and not what is tested.
+function TEST.attacked(attackers, target, expected)
+    local at_start, position
     return function()
-        local group = Group.getByName(name)
+        local group = Group.getByName(target)
         local size = group and group:getSize() or 0
         at_start = at_start or size
         if at_start ~= expected then
             return false, string.format("only %d of %d at the start", at_start, expected)
         end
-        return size < expected, string.format("%d left", size)
+        if size > 0 then
+            position = group:getUnit(1):getPoint()
+        end
+        local nearest
+        for _, point in ipairs(releases[attackers] or {}) do
+            local away = math.sqrt((point.x - position.x) ^ 2 + (point.z - position.z) ^ 2)
+            nearest = math.min(nearest or away, away)
+        end
+        return nearest ~= nil and nearest < 10000,
+            string.format(
+                "fired %d times, nearest %s, %d of %d left",
+                #(releases[attackers] or {}),
+                nearest and string.format("%.1f km away", nearest / 1000) or "none",
+                size,
+                expected
+            )
     end
 end

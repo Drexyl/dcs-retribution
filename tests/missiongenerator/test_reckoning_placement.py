@@ -270,3 +270,10 @@ def test_nothing_is_put_on_a_farp(tmp_path: Path) -> None:
     world = start(tmp_path, pad + by_script().replace('"SAM-1", ', ""))
     assert world.eval('Unit.getByName("SAM-2"):getPoint().x') >= 0
     assert all(p.x > 0 for p in world.eval("RECKONING.placement.moved").values())
+
+
+def test_units_do_not_block_their_own_place(tmp_path: Path) -> None:
+    """They do for DCS, which must not make the check move them."""
+    world = start(tmp_path, option("All ground units") + IN_MISSION)
+    assert positions(world) == ORIGINAL
+    assert world.eval("RECKONING.placement.checked") == 3

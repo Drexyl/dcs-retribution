@@ -36,9 +36,13 @@ local SHIP_SPACING = 500
 local HELIPAD_SPACING = 80 -- from the middle of a FARP, which can have several pads
 local NEAR = 100 -- a unit moves this far on its own; beyond it the group moves
 local FAR = 500 -- nothing is moved further than this, except out of the water
--- How far the nearest clear place may be from a unit that stands well. A unit that
--- already exists blocks its own place.
-local TOLERANCE_NEW = 10
+-- How far the nearest clear place may be from a unit that stands well. DCS counts units
+-- as obstacles, so one that already exists has nothing clear within 16 to 18 m (measured
+-- in DCS 2.9.34). In open country the nearest place is 5 to 7 m away.
+--
+-- The check of existing units is therefore coarse. It misses a unit under trees with a
+-- gap within 20 m, and it moves units in the middle of a dense group in the open.
+local TOLERANCE_NEW = 8
 local TOLERANCE_EXISTING = 20
 -- Vehicles this close to a helipad serve it, and moved away they couldn't.
 local HELIPAD_RANGE = 150
@@ -182,7 +186,9 @@ function placement:clear_places(point, radius, clear)
     local center = { x = point.x, y = land.getHeight(point), z = point.y }
     local places = {}
     self.queries = self.queries + 1
-    for _, found in pairs(UTILS.GetSimpleZones(center, radius, clear, 1000) or {}) do
+    -- The free ground around a place has to lie within the circle that DCS searches.
+    local found_places = UTILS.GetSimpleZones(center, radius + clear, clear, 1000)
+    for _, found in pairs(found_places or {}) do
         local place = { x = found.x, y = found.z or found.y }
         place.away = distance(place, point)
         if place.away <= radius and surface(place) == land.SurfaceType.LAND then

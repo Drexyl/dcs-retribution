@@ -6,7 +6,9 @@ from pathlib import Path
 
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
+    PICKUPS,
     make_cohorts_mission,
+    make_pickups_mission,
     make_placement_mission,
     make_scripted_groups_mission,
 )
@@ -32,7 +34,7 @@ def test_scripted_groups_mission(tmp_path: Path) -> None:
         # Nothing moves or shoots here, and there are no triggers.
         if name.startswith(("ids", "late", "trigger waits")):
             assert result, name
-    assert len(passed) == 20
+    assert len(passed) == 18
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
     report = tmp_path / "Logs/reckoning-test-1-scripted-groups.txt"
     assert "PASS ids: Scripted ship" in report.read_text()
@@ -72,5 +74,16 @@ def test_placement_mission(tmp_path: Path) -> None:
     failed = [n for n, ok in passed.items() if not ok]
     # Nothing shoots here.
     assert failed == ["attack on the moved trucks"], world.lines_with("FAIL")
-    assert len(passed) == 30, sorted(passed)
+    assert len(passed) == 34, sorted(passed)
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_pickups_mission(tmp_path: Path) -> None:
+    world = DcsWorld(make_pickups_mission(tmp_path), tmp_path)
+    world.advance(100)
+    world.execute('Unit.getByName("List soldier-1"):destroy()')
+    world.advance(700)
+    passed = results(world)
+    assert len(passed) == len(PICKUPS)
+    assert [n for n, ok in passed.items() if ok] == [f"List: {PICKUPS['List']}"]
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
