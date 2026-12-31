@@ -52,11 +52,13 @@ end
 
 --- Remembers that something was photographed. The film is lost with the aircraft.
 function recon:expose(unit_name, side, id)
-    local film = self.film[unit_name]
-    if not film then
-        film = { side = side, pictures = {}, count = 0 }
+    local film, unit = self.film[unit_name], Unit.getByName(unit_name)
+    if not film or film.object ~= unit.id_ then
+        -- The same name can belong to a new aircraft.
+        film = { side = side, pictures = {}, count = 0, object = unit.id_ }
         self.film[unit_name] = film
     end
+    film.by_player = unit:getPlayerName() ~= nil
     if not film.pictures[id] then
         film.count = film.count + 1
     end
@@ -106,11 +108,15 @@ end
 
 --- The film of an aircraft is safe. Its side gets to see the pictures.
 function recon:develop(unit_name)
-    local film = self.film[unit_name]
+    local film, unit = self.film[unit_name], Unit.getByName(unit_name)
     if not film then
         return
     end
     self.film[unit_name] = nil
+    if unit and unit.id_ ~= film.object then
+        -- Taken by an earlier aircraft of that name, which never came home.
+        return
+    end
     local new = 0
     for id, count in pairs(film.pictures) do
         RECKONING.results:add_photo(film.side, id, count)
@@ -181,7 +187,7 @@ local function expose_picture(tars, session, targets)
         end)
     end
     for id in pairs(seen) do
-        recon:expose(session.objectName, session.coa, id).by_player = true
+        recon:expose(session.objectName, session.coa, id)
     end
 end
 
@@ -221,6 +227,14 @@ function recon:create_tars(module)
             module:run(expose_picture, tars, self, targets)
             return targets
         end
+        function session:_CalcInterval(of, params)
+            local interval = TARS_SESSION._CalcInterval(self, of, params)
+            if planned(of:GetGroup():GetName()) then
+                -- Theirs cover a circle, not only what is ahead. Leave no gaps.
+                return math.min(interval, LOOK_INTERVAL)
+            end
+            return interval
+        end
         return session
     end
     return tars
@@ -240,6 +254,9 @@ function recon:equip(tars, dcs_unit, player)
         tars.parameters[type_name] = params
     end
     tars.reconTypes[type_name] = true
+    -- In pictures, of which planned flights take more than TARS expects.
+    tars.parameters[type_name].duration =
+        math.max(tars.parameters[type_name].duration, PLANE_CAMERA.duration)
     tars:AddBaseMenu(unit, player)
     local menu = tars.groundMenus[player]
     if not menu then
@@ -262,18 +279,41 @@ function recon:equip(tars, dcs_unit, player)
     end
 end
 
---- Brings in the film of a player who landed.
-function recon:check_landing(tars, unit_name, session)
-    local unit = Unit.getByName(unit_name)
-    if not unit or not has_stopped(unit) or not (session.capturing or self.film[unit_name]) then
-        return
+--- Brings in the films of players who landed, and drops those of players who left.
+--
+-- Doesn't wait for events: DCS also sends them if only another member of the crew leaves,
+-- and TARS then forgets the aircraft.
+function recon:check_players(tars)
+    local home, lost = {}, {}
+    for name, film in pairs(self.film) do
+        if film.by_player then
+            local unit = Unit.getByName(name)
+            if not unit or unit.id_ ~= film.object or not unit:getPlayerName() then
+                -- Whoever leaves in flight leaves the film behind.
+                lost[#lost + 1] = name
+            elseif has_stopped(unit) then
+                local moose_unit = tars and UNIT:FindByName(name)
+                if not tars or moose_unit and tars:IsNearAlliedBase(moose_unit) then
+                    home[#home + 1] = name
+                end
+            end
+        end
     end
-    if session.capturing and session.wasCapturing then
-        -- Landed with the film running. TARS waits for the pilot to stop it.
-        tars:StopCapture(session)
+    for _, name in ipairs(lost) do
+        self:lose(name)
     end
-    if self.film[unit_name] and tars:IsNearAlliedBase(session.unit) then
-        self:develop(unit_name)
+    for _, name in ipairs(home) do
+        self:develop(name)
+    end
+end
+
+--- Stops the film of a player who landed with it running. TARS waits for the pilot.
+function recon:stop_after_landing(tars)
+    for name, session in pairs(tars.instances) do
+        local unit = Unit.getByName(name)
+        if session.capturing and session.wasCapturing and unit and has_stopped(unit) then
+            tars:StopCapture(session)
+        end
     end
 end
 
@@ -324,10 +364,10 @@ RECKONING.module({
                     end
                 end
             end
-            for name, session in pairs(tars and tars.instances or {}) do
-                recon:check_landing(tars, name, session)
+            if tars then
+                recon:stop_after_landing(tars)
             end
-            recon:check_players()
+            recon:check_players(tars)
         end)
 
         local function lost(event)
@@ -358,26 +398,12 @@ RECKONING.module({
     end,
 })
 
---- Whoever leaves in flight leaves the film behind. DCS also reports it if only another
--- member of the crew leaves, so look for the pilot instead of waiting for the event.
-function recon:check_players()
-    local without = {}
-    for name, film in pairs(self.film) do
-        local unit = Unit.getByName(name)
-        if film.by_player and not (unit and unit:getPlayerName()) then
-            without[#without + 1] = name
-        end
-    end
-    for _, name in ipairs(without) do
-        self:lose(name)
-    end
-end
-
---- Films that are still on their way home, except those that players carry.
+--- Films that are still on their way home, except those that players have to land with.
+-- An aircraft that is gone without having been lost was taken off the map at home.
 function recon:on_the_way()
     local films = {}
     for name, film in pairs(self.film) do
-        if Unit.getByName(name) and not film.by_player then
+        if not film.by_player or (not self.tars and Unit.getByName(name)) then
             films[#films + 1] = film
         end
     end

@@ -288,6 +288,68 @@ def test_only_the_pilot_takes_the_film_along(
     assert reports(world, folder) == {}
 
 
+CREW_LEAVES = """
+    mock.event({ id = world.event.S_EVENT_PLAYER_LEAVE_UNIT,
+                 initiator = mock.units["Jet 1"] })
+"""
+
+
+def test_crew_member_leaves_after_the_landing(folder: Path) -> None:
+    world = start(folder, PLAYER)
+    world.advance(6)
+    fly_over(world)
+    press(world, "Start filming")
+    world.advance(20)
+    world.execute('land_at_home("Jet 1")')
+    world.execute(CREW_LEAVES)
+    world.advance(6)
+    assert reports(world, folder)["sam"] == PHOTO
+
+
+@pytest.mark.parametrize("cameras", ["", "Automatic"])
+def test_a_new_aircraft_has_no_film(folder: Path, cameras: str) -> None:
+    option = f'dcsRetribution.plugins.reckoning.cameras = "{cameras}"'
+    world = start(folder, PLAYER + (option if cameras else ""))
+    world.advance(6)
+    fly_over(world)
+    if not cameras:
+        press(world, "Start filming")
+    world.advance(20)
+    assert world.eval('RECKONING.recon.film["Jet 1"]') is not None
+    world.execute(CREW_LEAVES)
+    # The same slot again, before anybody looked.
+    world.execute("""
+        local old = mock.units["Jet 1"]
+        old.id_ = old.id_ + 5000
+        land_at_home("Jet 1")
+        """)
+    world.advance(6)
+    assert reports(world, folder) == {}
+
+
+def test_flight_that_is_taken_off_the_map_at_home(folder: Path) -> None:
+    world = start(folder)
+    world.execute('move("Jet 1", 47000, 0)')
+    world.advance(6)
+    world.execute('Group.getByName("Jet"):destroy()')
+    world.advance(20)
+    assert reports(world, folder)["sam"] == PHOTO
+
+
+@pytest.mark.parametrize("begin", [0, 2, 4])
+def test_no_gaps_between_pictures(folder: Path, begin: int) -> None:
+    before = PLAYER + 'mock.units["Jet 1"].type_name = "F-16C_50"'
+    world = start(folder, before)
+    world.advance(6)
+    world.execute('move("Jet 1", 30000, -7000, { alt = 6100, speed = 230 })')
+    world.advance(begin)
+    press(world, "Start filming")
+    for _ in range(170):
+        world.execute('move("Jet 1", mock.units["Jet 1"].x + 230, -7000)')
+        world.advance(1)
+    assert world.eval('RECKONING.recon.film["Jet 1"].pictures["sam"]') == 3
+
+
 def test_low_helicopter_films_what_it_passes(folder: Path) -> None:
     before = """
         local flight = dcsRetribution.Reckoning.flights["Scout"]
