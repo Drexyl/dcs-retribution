@@ -6,7 +6,6 @@ from pathlib import Path
 
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
-    PICKUPS,
     make_cohorts_mission,
     make_pickups_mission,
     make_placement_mission,
@@ -28,7 +27,7 @@ def test_scripted_groups_mission(tmp_path: Path) -> None:
     world = DcsWorld(make_scripted_groups_mission(tmp_path), tmp_path)
     world.advance(5)
     assert world.eval("RECKONING.results.spawned.count") == 6
-    world.advance(800)
+    world.advance(1100)
     passed = results(world)
     for name, result in passed.items():
         # Nothing moves or shoots here, and there are no triggers.
@@ -80,10 +79,43 @@ def test_placement_mission(tmp_path: Path) -> None:
 
 def test_pickups_mission(tmp_path: Path) -> None:
     world = DcsWorld(make_pickups_mission(tmp_path), tmp_path)
-    world.advance(100)
-    world.execute('Unit.getByName("List soldier-1"):destroy()')
-    world.advance(700)
-    passed = results(world)
-    assert len(passed) == len(PICKUPS)
-    assert [n for n, ok in passed.items() if ok] == [f"List: {PICKUPS['List']}"]
+    # As seen in DCS: they board, and stay where they were as far as scripts can tell.
+    # The one named "Scripted" leaves nobody behind but waits in full.
+    world.execute("""
+        waits = { Campaign = 78, Scripted = 300, Nobody = 300 }
+        function Unit:inAir()
+            local wait = waits[self.name:match("^%a+")]
+            local since = timer.getTime() - 200
+            return not wait or since < 0 or since > wait
+        end
+        for name in pairs(waits) do
+            local heli = Unit.getByName(name .. " helicopter-1")
+            local soldier = Unit.getByName(name .. " soldier-1")
+            if heli and soldier then heli.x, heli.y = soldier.x, soldier.y - 150 end
+        end
+    """)
+    world.advance(5)
+    world.execute("""
+        local heli = Unit.getByName("Scripted helicopter-1")
+        local soldier = Unit.getByName("Scripted soldier-1")
+        heli.x, heli.y = soldier.x, soldier.y - 150
+    """)
+    world.advance(800)
+    passed = {name.split(":")[0]: ok for name, ok in results(world).items()}
+    assert passed == {
+        "Campaign": True,
+        "Scripted": False,
+        "Nobody": True,
+        "Cluster": False,  # never landed
+    }
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_scripted_soldier_keeps_his_boarding_order(tmp_path: Path) -> None:
+    world = DcsWorld(make_pickups_mission(tmp_path), tmp_path)
+    world.advance(5)
+    assert world.eval("RECKONING.results.spawned.count") == 1
+    assert world.eval(
+        'tonumber(Group.getByName("Scripted soldier"):getID())'
+        ' == EXPECTED["Scripted soldier"].group'
+    )

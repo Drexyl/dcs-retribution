@@ -5,6 +5,7 @@ TEST = { results = {}, open = 0 }
 local function note(text)
     env.info("RECKONING-TEST|" .. text)
 end
+TEST.note = note
 
 function TEST:start(name, minutes)
     self.name = name

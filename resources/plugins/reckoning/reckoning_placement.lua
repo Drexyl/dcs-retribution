@@ -4,11 +4,12 @@
 -- Used for groups that are created by script, before they are created, and if the
 -- setting asks for it once at mission start for the groups in the mission file.
 --
--- DCS offers no "is there a tree here". Disposition.getSimpleZones, which MOOSE wraps as
--- UTILS.GetSimpleZones, is the only function that knows about trees: it returns places
--- that have clear ground around them. So a unit counts as badly placed if no such place
--- is close to it. DCS doesn't document the function. tests/insim has a mission that
--- shows what it does.
+-- DCS offers no "is there a tree here". MOOSE says that Disposition.getSimpleZones, which
+-- it wraps as UTILS.GetSimpleZones, avoids trees and buildings: it returns places that
+-- have clear ground around them. So a unit counts as badly placed if no such place is
+-- close to it. DCS doesn't document the function, and in the one wood where it was tried
+-- (DCS 2.9.34, see tests/insim) it called every place clear. So don't count on it for
+-- trees. Water is checked separately and doesn't depend on it.
 --
 -- Trees don't matter to infantry, for whom they are cover, to whatever stands on a road
 -- or a runway, which never count as clear ground, and to the trucks that serve a

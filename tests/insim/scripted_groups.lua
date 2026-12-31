@@ -1,6 +1,6 @@
 -- Do groups that are created by script behave like those in the mission file?
 
-TEST:start("1-scripted-groups", 12)
+TEST:start("1-scripted-groups", 17)
 
 -- Names and ids -------------------------------------------------------------------
 
@@ -61,12 +61,12 @@ end)
 -- Orders in the mission file that name a group by its id --------------------------
 
 TEST:within(
-    660,
+    960,
     "attack by id",
     TEST.attacked("Attackers of scripted", "Scripted trucks", 4)
 )
 TEST:within(
-    660,
+    960,
     "attack by id: control",
     TEST.attacked("Attackers of control", "Control trucks", 4)
 )

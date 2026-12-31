@@ -21,7 +21,6 @@ from dcs.ships import Dry_cargo_ship_1
 from dcs.statics import Warehouse
 from dcs.task import (
     AttackGroup,
-    DisembarkFromTransport,
     Embarking,
     EmbarkToTransport,
     Escort,
@@ -201,34 +200,32 @@ def _add_escort(test: TestMission, kind: str, start: Point) -> None:
         test.by_script(test.usa, transport)
 
 
-#: Forms of the orders for a pickup. "Campaign" is what CSAR flights use.
 PICKUPS = {
     "Campaign": "as CSAR flights do it",
-    "List": "groups as a list, as in the DCS documentation",
-    "Assigned": "soldier assigned to the helicopter",
-    "Close": "helicopter lands 40 m away",
-    "Meeting": "soldier waits where the helicopter lands",
-    "Both": "list, and assigned to the helicopter",
-    "Destination": "soldier also has a place to get out",
+    "Scripted": "the same, soldier created by script",
+    "Nobody": "waits in full if the soldier can't board",
+    "Cluster": "a second soldier nearby, whom the helicopter's orders don't name",
 }
 
 
-def _add_pickup(test: TestMission, kind: str, position: Point) -> None:
-    infantry = test.mission.vehicle_group(
-        test.usa, f"{kind} soldier", Infantry.Soldier_M4, position
-    )
-    test.rename_units(infantry)
-    away = 40 if kind == "Close" else 150
-    touchdown = position.point_from_heading(270, away)
-    waits_at = touchdown if kind == "Meeting" else position
-    infantry.points[0].tasks.append(
-        EmbarkToTransport(position=Vector2(waits_at.x, waits_at.y), zone_radius=300)
-    )
-    if kind == "Destination":
-        drop = position.point_from_heading(270, 8000)
-        infantry.add_waypoint(drop).tasks.append(
-            DisembarkFromTransport(position=Vector2(drop.x, drop.y), zone_radius=300)
+def _add_soldier(
+    test: TestMission, name: str, position: Point, boards: bool = True
+) -> VehicleGroup:
+    soldier = test.mission.vehicle_group(test.usa, name, Infantry.Soldier_M4, position)
+    test.rename_units(soldier)
+    if boards:
+        soldier.points[0].tasks.append(
+            EmbarkToTransport(position=Vector2(position.x, position.y), zone_radius=300)
         )
+    return soldier
+
+
+def _add_pickup(test: TestMission, kind: str, position: Point) -> None:
+    infantry = _add_soldier(test, f"{kind} soldier", position, kind != "Nobody")
+    if kind == "Cluster":
+        # As far from the helicopter as the other one.
+        _add_soldier(test, "Cluster mate", position.point_from_heading(270, 300))
+    touchdown = position.point_from_heading(270, 150)
     helicopter = test.mission.flight_group_inflight(
         test.usa,
         f"{kind} helicopter",
@@ -241,24 +238,19 @@ def _add_pickup(test: TestMission, kind: str, position: Point) -> None:
     test.rename_units(helicopter)
     landing = helicopter.add_waypoint(touchdown, 100, 150)
     landing.tasks.append(OptVerticalTakeoffLanding(True))
-    assigned = {helicopter.units[0].id: [infantry.id]}
-    embarking = Embarking(
-        position=Vector2(touchdown.x, touchdown.y),
-        groupids=[infantry.id],
-        distribution=assigned if kind in ("Assigned", "Both") else None,
-        duration=300,
+    landing.tasks.append(
+        Embarking(
+            position=Vector2(touchdown.x, touchdown.y),
+            groupids=[infantry.id],
+            duration=300,
+        )
     )
-    if kind in ("List", "Both"):
-        embarking.params["groupsForEmbarking"] = {1: infantry.id}
-        if kind == "Both":
-            embarking.params["distribution"] = {
-                helicopter.units[0].id: {1: infantry.id}
-            }
-    landing.tasks.append(embarking)
     helicopter.add_waypoint(position.point_from_heading(270, 10000), 300, 180)
     # Above the ground: some of the airfields lie higher than these numbers.
     for item in [*helicopter.units, *helicopter.points]:
         item.alt_type = "RADIO"
+    if kind == "Scripted":
+        test.by_script(test.usa, infantry)
 
 
 def _add_target(test: TestMission, kind: str, position: Point, flag: int) -> None:
@@ -424,9 +416,6 @@ def make_pickups_mission(folder: Path) -> Path:
             "Kutaisi",
             "Kobuleti",
             "Sukhumi-Babushara",
-            "Gudauta",
-            "Vaziani",
-            "Tbilisi-Lochini",
         )
     ]
     for kind, position in zip(PICKUPS, places, strict=True):

@@ -14,7 +14,7 @@
             ]
         },
         {
-            "nameInUI": "Move ground units out of trees, buildings and water",
+            "nameInUI": "Move ground units out of water and off obstacles",
             "mnemonic": "placement",
             "defaultValue": "Groups created by script",
             "choices": [
