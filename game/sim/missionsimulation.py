@@ -4,7 +4,7 @@ import json
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Optional, TYPE_CHECKING
+from typing import Any, Optional, TYPE_CHECKING
 
 from game.debriefing import Debriefing
 from game.missiongenerator import MissionGenerator
@@ -81,19 +81,17 @@ class MissionSimulation:
             self.unit_map = MissionGenerator(self.game, self.time).generate_miz(output)
         self.miz_generated_at = time.time()
 
-    def debrief_current_state(
-        self, state_path: Path, force_end: bool = False
-    ) -> Debriefing:
+    def debrief_current_state(self, state_path: Path) -> Debriefing:
+        with state_path.open("r", encoding="utf-8") as state_file:
+            return self.debrief(json.load(state_file))
+
+    def debrief(self, data: dict[str, Any]) -> Debriefing:
         if self.unit_map is None:
             raise RuntimeError(
                 "Simulation has no unit map. Results processing began before a mission "
                 "was generated."
             )
 
-        with state_path.open("r", encoding="utf-8") as state_file:
-            data = json.load(state_file)
-        if force_end:
-            data["mission_ended"] = True
         debriefing = Debriefing(data, self.game, self.unit_map)
         debriefing.merge_simulation_results(self.aircraft_simulation.results)
         return debriefing

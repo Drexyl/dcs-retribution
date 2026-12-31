@@ -30,6 +30,7 @@ from game.models.game_stats import GameStats
 from game.plugins import LuaPluginManager
 from game.squadrons.csarservice import CapturedPilot
 from game.utils import Distance
+from pydcs_extensions import BanditClouds
 from . import naming, persistency
 from .ato import Flight
 from .ato.flighttype import FlightType
@@ -148,6 +149,8 @@ class Game:
             self.time_of_day_offset_for_start_time = list(TimeOfDay).index(
                 self.theater.daytime_map.best_guess_time_of_day_at(start_time)
             )
+        # Another campaign may have left these the way it wanted them.
+        BanditClouds.use(settings.use_bandit_clouds)
         self.conditions = self.generate_conditions(forced_time=start_time)
 
         self.sanitize_sides(player_faction, enemy_faction)
@@ -300,6 +303,7 @@ class Game:
         # conflict with those generated before exit.
         naming.namegen = self.name_generator
         LuaPluginManager.load_settings(self.settings)
+        BanditClouds.use(self.settings.use_bandit_clouds)
         ObjectiveDistanceCache.set_theater(self.theater)
         self._rebuild_downed_pilot_index()
         self.compute_unculled_zones(GameUpdateEvents())
@@ -597,7 +601,7 @@ class Game:
             # Blue is always the player coalition, and a replan rebuilds the
             # whole ATO, so the player's planning is never reset by a transfer
             # or reserve change.
-            if opponent.is_blue:
+            if opponent.is_blue or not self.coalition_for(opponent).plans_automatically:
                 continue
             if not any(
                 isinstance(package.target, MotorpoolGroundObject)

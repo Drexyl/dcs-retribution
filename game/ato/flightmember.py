@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any, Optional
 
 from game.ato.loadouts import Loadout
@@ -67,6 +68,10 @@ def apply_default_player_laser_code(
     if not member.is_player:
         return
     if settings.default_player_laser_code is DefaultPlayerLaserCode.ALLOCATE_OWN:
-        code = registry.alloc_laser_code()
+        try:
+            code = registry.alloc_laser_code()
+        except RuntimeError:
+            logging.warning("Every laser code is in use, so %s uses 1688", member.pilot)
+            return
         member.assign_tgp_laser_code(code)
         member.weapon_laser_code = code

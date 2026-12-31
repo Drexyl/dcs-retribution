@@ -42,6 +42,8 @@ class WeatherJs(BaseModel):
 class ReadyJs(BaseModel):
     side: Player
     ready: bool
+    #: Whether the AI plans and buys for this side.
+    plans_automatically: bool
 
     class Config:
         title = "SideReady"
@@ -69,6 +71,8 @@ class OverviewJs(BaseModel):
     ready: list[ReadyJs]
     #: Planning is closed because the mission is being flown.
     in_mission: bool
+    #: Why nothing can be changed now, or null.
+    locked: str | None
     fog_of_war: bool
     #: Whose intelligence is shown, or null if nothing is hidden.
     intel_side: Player | None
@@ -80,7 +84,11 @@ class OverviewJs(BaseModel):
 
     @staticmethod
     def for_viewer(
-        game: Game, viewer: Viewer, now: datetime, in_mission: bool
+        game: Game,
+        viewer: Viewer,
+        now: datetime,
+        in_mission: bool,
+        locked: str | None,
     ) -> OverviewJs:
         side = Player.BLUE if viewer.side is None else viewer.side
         coalition = game.coalition_for(side)
@@ -112,11 +120,16 @@ class OverviewJs(BaseModel):
             front_line=balance.ground,
             economy=balance.economy,
             ready=[
-                ReadyJs(side=c.player, ready=c.is_ready)
+                ReadyJs(
+                    side=c.player,
+                    ready=c.is_ready,
+                    plans_automatically=c.plans_automatically,
+                )
                 for c in (game.blue, game.red)
                 if viewer.on_side(c.player)
             ],
             in_mission=in_mission,
+            locked=locked,
             fog_of_war=fog_is_on(game),
             intel_side=viewer.intel_side,
             message_count=len(MessageJs.visible(game, viewer)),

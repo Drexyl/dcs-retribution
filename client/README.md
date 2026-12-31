@@ -3,8 +3,8 @@
 This is the React app that DCS:Reckoning shows in its main window and in browsers.
 The screen is in `src/components/shell`, its colours are in `src/styles/tokens.css`,
 and the map's layers are listed in `src/components/liberationmap/layers.tsx`. Dialogs
-that haven't been ported yet are opened in Qt, through the `/qt/` routes. With
-`--classic-ui` the Qt window shows only the map from here.
+are in `src/components/screens`. Only folder and file pickers are opened in Qt, through
+the `/qt/` routes.
 
 The app embeds Chromium 102, so don't use newer CSS such as `:has()` or container
 queries.

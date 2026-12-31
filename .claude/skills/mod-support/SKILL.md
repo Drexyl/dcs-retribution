@@ -42,7 +42,7 @@ the human-facing versions of this workflow.
 - Find out which mod and version. Use the human's request, or the folder name under
   `Saved Games/DCS/Mods/{aircraft,tech}` (e.g. `CH Military Asset Pack China 1.1.6`).
 - Find out whether Retribution already supports it: `grep -ril "<mod name>" pydcs_extensions`
-  and the mod label list in `qt_ui/windows/newgame/WizardPages/QGeneratorSettings.py`.
+  and the `MODS` list in `game/campaignhost/newgame.py`.
   **Update** = an extension exists; **new mod** = it doesn't.
 - Working tree clean, on an up-to-date `dev`. Branch: `mod-<mod>-<version>`.
 - Paths: pydcs at `../pydcs`, Python `venv/Scripts/python.exe`, export `~/pydcs_exports`.
@@ -107,17 +107,16 @@ venv/Scripts/python.exe .claude/skills/mod-support/scripts/mod_report.py \
 **New mod:** add one boolean in all of these places. Use the same field name everywhere,
 in the same position as its neighbours. Snippets are in reference.md.
 1. `game/theater/start_generator.py`: the `ModSettings` dataclass field.
-2. `qt_ui/windows/newgame/QNewGameWizard.py`: `ModSettings(... <field>=self.field("<field>"))`.
-3. `qt_ui/windows/newgame/WizardPages/QGeneratorSettings.py`, three spots:
-   - the `QCheckBox()` with `registerField`
-   - the `mod_pairs` label with the version, e.g. `"<Mod name> (v1.2.3)"`, in alphabetical order
-   - the `update_settings` restore line `s.get("<field>", False)`
-4. `game/factions/faction.py` `apply_mod_settings`: an `if not mod_settings.<field>:` block
+2. `game/campaignhost/newgame.py`: a line in `MODS` with the label and the version, e.g.
+   `"<field>": "<Mod name> (v1.2.3)"`, in alphabetical order of the labels. The new game
+   screen, and what a campaign recommends, follow from it.
+   `tests/server/test_new_game.py` fails if a `ModSettings` field is missing here.
+3. `game/factions/faction.py` `apply_mod_settings`: an `if not mod_settings.<field>:` block
    with one `remove_aircraft` / `remove_vehicle` / `remove_ship` per unit ID, plus
    `remove_preset("<preset>")` for presets built from mod units.
 
 **Update:**
-- Bump the version in the `mod_pairs` label. The report prints the current label.
+- Bump the version in the `MODS` label. The report prints the current label.
 - Add `remove_*` lines for ADDED units, and act on "Stale entries for removed units".
 
 ## Phase 5: Data
@@ -146,7 +145,7 @@ in the same position as its neighbours. Snippets are in reference.md.
 - **Aircraft extras (flag for the human):**
   - icon `resources/ui/units/aircrafts/icons/<id>_24.jpg` (91x24 JPEG)
   - banner `.../banners/<id>.jpg` (720x360 JPEG). A variant of an existing aircraft can
-    reuse an image through an alias in `qt_ui/uiconstants.py`; propose that.
+    reuse a banner through `aircraft_banner_for` in `game/dcs/unitimages.py`; propose that.
   - default payloads for every supported task
   - squadrons (`resources/squadrons/<variant>/`)
   - fuel consumption data (P2)

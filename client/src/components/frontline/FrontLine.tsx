@@ -1,7 +1,8 @@
 import {
   FrontLine as FrontLineModel,
-  useOpenNewFrontLinePackageDialogMutation,
 } from "../../api/liberationApi";
+import { planPackage } from "../../api/planPackage";
+import { useAppDispatch } from "../../app/hooks";
 import { Polyline } from "react-leaflet";
 
 interface FrontLineProps {
@@ -9,7 +10,7 @@ interface FrontLineProps {
 }
 
 function FrontLine(props: FrontLineProps) {
-  const [openNewPackageDialog] = useOpenNewFrontLinePackageDialogMutation();
+  const dispatch = useAppDispatch();
   return (
     <Polyline
       positions={props.front.extents}
@@ -17,7 +18,7 @@ function FrontLine(props: FrontLineProps) {
       color={"#fe7d0a"}
       eventHandlers={{
         contextmenu: () => {
-          openNewPackageDialog({ frontLineId: props.front.id });
+          dispatch(planPackage("front-line", props.front.id));
         },
       }}
     />

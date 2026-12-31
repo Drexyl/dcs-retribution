@@ -4,7 +4,7 @@ import type {
   Ato,
   AtoFlight,
   AtoPackage,
-  DesktopState,
+  HostState,
   Message,
   Overview,
   Player,
@@ -19,8 +19,8 @@ interface CampaignState {
   loaded: boolean;
   atos: Ato[];
   messages: Message[];
-  // Only in the app's own window.
-  desktop: DesktopState | null;
+  // What the app is doing. Null until it is known.
+  host: HostState | null;
   connected: boolean;
 }
 
@@ -29,7 +29,7 @@ const initialState: CampaignState = {
   loaded: false,
   atos: [],
   messages: [],
-  desktop: null,
+  host: null,
   connected: false,
 };
 
@@ -47,8 +47,8 @@ const campaignSlice = createSlice({
     messagesLoaded(state, action: PayloadAction<Message[]>) {
       state.messages = action.payload;
     },
-    desktopStateLoaded(state, action: PayloadAction<DesktopState>) {
-      state.desktop = action.payload;
+    hostLoaded(state, action: PayloadAction<HostState>) {
+      state.host = action.payload;
     },
     connectionChanged(state, action: PayloadAction<boolean>) {
       state.connected = action.payload;
@@ -68,7 +68,7 @@ export const {
   overviewLoaded,
   atosLoaded,
   messagesLoaded,
-  desktopStateLoaded,
+  hostLoaded,
   connectionChanged,
 } = campaignSlice.actions;
 
@@ -76,7 +76,7 @@ export const selectOverview = (state: RootState) => state.campaign.overview;
 export const selectCampaignChecked = (state: RootState) =>
   state.campaign.loaded;
 export const selectMessages = (state: RootState) => state.campaign.messages;
-export const selectDesktopState = (state: RootState) => state.campaign.desktop;
+export const selectHost = (state: RootState) => state.campaign.host;
 export const selectConnected = (state: RootState) => state.campaign.connected;
 
 const NO_PACKAGES: AtoPackage[] = [];

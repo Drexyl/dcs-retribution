@@ -1,13 +1,13 @@
-import type { AppDispatch, RootState } from "../app/store";
+import type { AppDispatch } from "../app/store";
 import backend from "./backend";
 import {
   atosLoaded,
-  desktopStateLoaded,
+  hostLoaded,
   messagesLoaded,
   overviewLoaded,
 } from "./campaignSlice";
 import type { GameUpdateEvents } from "./eventstream";
-import { selectControlsDesktop, sessionEnded } from "./sessionSlice";
+import { sessionEnded } from "./sessionSlice";
 
 export const PANEL_RETRY_MS = 5000;
 
@@ -110,6 +110,12 @@ export class PanelFeed {
 
   private async loadStatus() {
     const refreshes = this.refreshes;
+    const host = await this.get("/host/state");
+    if (host === undefined) {
+      return;
+    }
+    this.dispatch(hostLoaded(host));
+
     const overview = await this.get("/overview");
     if (overview === undefined) {
       return;
@@ -125,17 +131,6 @@ export class PanelFeed {
       this.dispatch(messagesLoaded(messages));
       if (refreshes === this.refreshes) {
         this.messagesSeen = seen;
-      }
-    }
-
-    const inAppWindow = this.dispatch(
-      (_: AppDispatch, getState: () => RootState) =>
-        selectControlsDesktop(getState()),
-    );
-    if (inAppWindow) {
-      const desktop = await this.get("/qt/state");
-      if (desktop !== undefined) {
-        this.dispatch(desktopStateLoaded(desktop));
       }
     }
   }

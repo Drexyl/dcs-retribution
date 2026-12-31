@@ -72,10 +72,6 @@ class GameLoop:
             self.start()
         self.sim.generate_miz(output)
 
-    def pause_and_debrief(self, state_path: Path, force_end: bool) -> Debriefing:
-        self.pause()
-        return self.sim.debrief_current_state(state_path, force_end)
-
     def complete_with_results(self, debriefing: Debriefing) -> None:
         self.pause()
         self.sim.process_results(debriefing, self.events)

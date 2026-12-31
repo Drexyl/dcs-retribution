@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
+from collections.abc import Iterator
+from contextlib import contextmanager
 from copy import copy
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -48,6 +50,27 @@ FIXED_WAYPOINTS = frozenset(
 def refresh_tot(package: Package, now: datetime) -> None:
     if package.auto_asap:
         package.set_tot_asap(now)
+
+
+@contextmanager
+def announced_packages(
+    coalition: Coalition, events: GameUpdateEvents
+) -> Iterator[None]:
+    """Announces packages and flights that are added or removed meanwhile."""
+    packages_before = {p.id: p for p in coalition.ato.packages}
+    flights_before = {f.id: f for p in packages_before.values() for f in p.flights}
+    yield
+    packages_after = {p.id: p for p in coalition.ato.packages}
+    flights_after = {f.id: f for p in packages_after.values() for f in p.flights}
+    for flight_id, flight in flights_before.items():
+        if flight_id not in flights_after:
+            events.delete_flight(flight)
+    for flight_id, flight in flights_after.items():
+        if flight_id not in flights_before:
+            events.new_flight(flight)
+    for package_id in packages_before.keys() ^ packages_after.keys():
+        package = packages_after.get(package_id) or packages_before[package_id]
+        events.update_package(package, coalition.player)
 
 
 class PackageCommand(Command):
@@ -282,7 +305,7 @@ class AtoCommand(PackageCommand):
         return self.coalition.player
 
     @property
-    def target_id(self) -> UUID:
+    def target_id(self) -> UUID | None:
         return self.package.id
 
     def _apply(self, context: CommandContext) -> None:

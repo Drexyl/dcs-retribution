@@ -23,18 +23,12 @@ from game.dcs.aircrafttype import AircraftType
 from game.factions import FACTIONS
 from game.persistency import base_path
 from game.profiling import logged_duration
-from game.server import EventStream, Server
+from game.server import Server
 from game.settings import Settings
-from game.sim import GameUpdateEvents
 from game.theater.start_generator import GameGenerator, GeneratorSettings, ModSettings
 from pydcs_extensions import load_mods
-from qt_ui import (
-    liberation_install,
-    liberation_theme,
-    uiconstants,
-)
+from qt_ui import liberation_install, liberation_theme
 from qt_ui.uiflags import UiFlags
-from qt_ui.windows.GameUpdateSignal import GameUpdateSignal
 from qt_ui.windows.QLiberationWindow import QLiberationWindow
 from qt_ui.windows.preferences.QLiberationFirstStartWindow import (
     QLiberationFirstStartWindow,
@@ -60,11 +54,6 @@ def inject_custom_payloads(user_path: Path) -> None:
     # We configure these as fallbacks so that the user's payloads override ours.
     PayloadDirectories.set_fallback(payloads)
     PayloadDirectories.set_preferred(user_path / "MissionEditor" / "UnitPayloads")
-
-
-def on_game_load(game: Optional[Game]) -> None:
-    EventStream.drain()
-    EventStream.put_nowait(GameUpdateEvents().game_loaded(game))
 
 
 def run_ui(game: Optional[Game], ui_flags: UiFlags) -> None:
@@ -102,12 +91,6 @@ def run_ui(game: Optional[Game], ui_flags: UiFlags) -> None:
     splash = QSplashScreen(pixmap)
     splash.show()
 
-    # Once splash screen is up : load resources & setup stuff
-    uiconstants.load_icons()
-    uiconstants.load_event_icons()
-    uiconstants.load_aircraft_icons()
-    uiconstants.load_vehicle_icons()
-
     # Show warning if no DCS Installation directory was set
     if liberation_install.get_dcs_install_directory() == "":
         logging.warning(
@@ -124,7 +107,7 @@ def run_ui(game: Optional[Game], ui_flags: UiFlags) -> None:
                 "This will prevent DCS:Reckoning from working properly, as the MissionScripting "
                 "file will not be modified."
                 "<br/><br/>To solve this problem, you can set the Installation directory "
-                "within the preferences menu. You can also manually edit or replace the "
+                "in the app's preferences. You can also manually edit or replace the "
                 "following file:"
                 "<br/><br/><strong>&lt;dcs_installation_directory&gt;/Scripts/MissionScripting.lua</strong>"
                 "<br/><br/>The easiest way to do it is to replace the original file with the file in dcs-retribution "
@@ -148,13 +131,9 @@ def run_ui(game: Optional[Game], ui_flags: UiFlags) -> None:
         )
         error_dialog.exec()
 
-    # Apply CSS (need works)
-    GameUpdateSignal()
-    GameUpdateSignal.get_instance().game_loaded.connect(on_game_load)
-
     # Start window
     window = QLiberationWindow(game, ui_flags)
-    window.showMaximized()
+    window.show()
     splash.finish(window)
     qt_execution_code = app.exec()
 
@@ -187,19 +166,13 @@ def parse_args() -> argparse.Namespace:
     speed_controls_group.add_argument(
         "--show-sim-speed-controls",
         action="store_true",
-        help="Shows the sim speed controls in the top panel.",
+        help="Shows the sim speed controls on the Proceed card.",
     )
     speed_controls_group.add_argument(
         "--no-show-sim-speed-controls",
         dest="show_sim_speed_controls",
         action="store_false",
-        help="Hides the sim speed controls in the top panel (default).",
-    )
-
-    parser.add_argument(
-        "--classic-ui",
-        action="store_true",
-        help="Shows the old main window instead of the new one.",
+        help="Hides the sim speed controls on the Proceed card (default).",
     )
 
     parser.add_argument("--new-map", help="Deprecated. Does nothing.")
@@ -503,7 +476,7 @@ def main():
 
     liberation_install.init()
     with Server(liberation_install.server_port()).run_in_thread():
-        run_ui(game, UiFlags(args.dev, args.show_sim_speed_controls, args.classic_ui))
+        run_ui(game, UiFlags(args.dev, args.show_sim_speed_controls))
 
 
 if __name__ == "__main__":

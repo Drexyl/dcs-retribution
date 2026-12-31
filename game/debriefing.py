@@ -242,8 +242,8 @@ class Debriefing:
         self.game = game
         self.unit_map = unit_map
 
-        self.player_country = game.blue.faction.country.name
-        self.enemy_country = game.red.faction.country.name
+        self.player_country: str = game.blue.faction.country.name
+        self.enemy_country: str = game.red.faction.country.name
 
         self.air_losses: AirLosses = self.dead_aircraft()
         self.ground_losses = self.dead_ground_units()

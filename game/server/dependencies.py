@@ -1,39 +1,42 @@
 from __future__ import annotations
 
-from typing import Callable, TYPE_CHECKING
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
 
-from game.theater import ControlPoint, MissionTarget, Player, TheaterGroundObject
-from .desktop import DesktopAction, DesktopState
-
 if TYPE_CHECKING:
     from game import Game
-    from game.ato import Flight, Package
     from game.commands.dispatcher import CommandDispatcher
-    from game.sim.simspeedsetting import SimSpeedSetting
-    from qt_ui.models import GameModel
+    from game.campaignhost import CampaignHost
 
 
 class GameContext:
-    _game_model: GameModel
+    _host: CampaignHost
     _dispatcher: CommandDispatcher | None = None
 
     @classmethod
-    def set_model(cls, game_model: GameModel) -> None:
-        cls._game_model = game_model
+    def set_host(cls, host: CampaignHost) -> None:
+        cls._host = host
+
+    @classmethod
+    def host(cls) -> CampaignHost:
+        return cls._host
 
     @classmethod
     def get(cls) -> Game | None:
-        return cls._game_model.game
+        return cls._host.game
 
     @classmethod
     def require(cls) -> Game:
-        if cls._game_model.game is None:
+        # Read once, since the campaign may be closed meanwhile.
+        game = cls._host.game
+        if game is None:
             raise HTTPException(
                 status.HTTP_404_NOT_FOUND, detail="No campaign is loaded."
             )
-        return cls._game_model.game
+        return game
 
     @classmethod
     def set_dispatcher(cls, dispatcher: CommandDispatcher) -> None:
@@ -52,30 +55,16 @@ class GameContext:
         return cls._dispatcher
 
 
+@dataclass(frozen=True)
 class QtCallbacks:
-    def __init__(
-        self,
-        create_new_package: Callable[[MissionTarget], None],
-        show_tgo_info: Callable[[TheaterGroundObject], None],
-        show_control_point_info: Callable[[ControlPoint], None],
-        select_flight: Callable[[Flight], None],
-        edit_package: Callable[[Package, Player], None],
-        edit_flight: Callable[[Flight], None],
-        show_ato: Callable[[Player], None],
-        run_action: Callable[[DesktopAction, int | None], None],
-        set_sim_speed: Callable[[SimSpeedSetting], None],
-        state: Callable[[], DesktopState],
-    ) -> None:
-        self.create_new_package = create_new_package
-        self.show_tgo_info = show_tgo_info
-        self.show_control_point_info = show_control_point_info
-        self.select_flight = select_flight
-        self.edit_package = edit_package
-        self.edit_flight = edit_flight
-        self.show_ato = show_ato
-        self.run_action = run_action
-        self.set_sim_speed = set_sim_speed
-        self.state = state
+    """What only the app's own window can do. Call these on the main thread."""
+
+    #: Takes a title and the folder to start in.
+    pick_folder: Callable[[str, str], str | None]
+    #: These return False if the user changed their mind.
+    open_elsewhere: Callable[[], bool]
+    save_elsewhere: Callable[[], bool]
+    close: Callable[[], None]
 
 
 class QtContext:

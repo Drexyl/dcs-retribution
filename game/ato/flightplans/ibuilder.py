@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any, Generic, TYPE_CHECKING, TypeVar
 
+from game.intel.knowledge import known_name
 from game.navmesh import NavMeshError
 from .flightplan import FlightPlan, Layout
 from .planningerror import PlanningError
@@ -41,7 +42,8 @@ class IBuilder(ABC, Generic[FlightPlanT, LayoutT]):
             color = "blue" if self.flight.squadron.player.is_blue else "red"
             raise PlanningError(
                 f"Could not plan {color} {self.flight.flight_type.value} from "
-                f"{self.flight.departure} to {self.package.target}"
+                f"{self.flight.departure} to "
+                f"{known_name(self.flight.coalition, self.package.target)}"
             ) from ex
 
     def _generate_package_waypoints_if_needed(self, dump_debug_info: bool) -> None:

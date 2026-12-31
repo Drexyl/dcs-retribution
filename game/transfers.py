@@ -49,6 +49,8 @@ from typing import (
     TypeVar,
 )
 
+from uuid import UUID, uuid4
+
 from dcs.mapping import Point
 
 from game.ato.closestairfields import ObjectiveDistanceCache
@@ -134,7 +136,8 @@ class Transport:
         raise NotImplementedError
 
 
-@dataclass
+# Two orders for the same units are still two orders, so they are never equal.
+@dataclass(eq=False)
 class TransferOrder:
     """The base type of all transfer orders.
 
@@ -162,6 +165,13 @@ class TransferOrder:
     transport: Optional[Transport] = field(default=None)
 
     request_airflift: bool = field(default=False)
+
+    id: UUID = field(init=False, default_factory=uuid4)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        # Older saves don't have it.
+        state.setdefault("id", uuid4())
+        self.__dict__.update(state)
 
     def __str__(self) -> str:
         """Returns the text that should be displayed for the transfer."""

@@ -13,6 +13,8 @@ analysis = Analysis(
         ('resources/nevada.p', 'dcs/terrain/'),
         ('client/build', 'client/build'),
     ],
+    # Only named in custom copies of resources/logging.yaml.
+    hiddenimports=['qt_ui.logging_handler'],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

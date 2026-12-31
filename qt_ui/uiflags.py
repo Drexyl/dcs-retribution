@@ -13,9 +13,5 @@ class UiFlags:
     # the built front-end app.
     dev_ui_webserver: bool
 
-    # True if the play/pause/speed controls should be visible in the top panel.
+    # True if the play/pause/speed controls should be visible to the admin.
     show_sim_speed_controls: bool
-
-    # True if the Qt panels should surround the map, as before the web interface
-    # replaced them.
-    classic_ui: bool = False

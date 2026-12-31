@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any, NamedTuple
 from uuid import uuid4
 
@@ -22,7 +23,7 @@ from game.theater.presetlocation import PresetLocation
 from game.theater.theatergroundobject import MotorpoolGroundObject
 from game.utils import Heading
 from game.viewer import VIEWERS, Viewer
-from .conftest import Browsers
+from .conftest import Browsers, FakeOwner
 
 ADMIN = {AccountId.ADMIN}
 COMMANDERS = ADMIN | {AccountId.BLUE_COMMANDER, AccountId.RED_COMMANDER}
@@ -71,36 +72,141 @@ EXPECTED = {
     "get_overview": EVERYONE,
     "list_messages": EVERYONE,
     "list_atos": EVERYONE,
+    "get_base": EVERYONE,
+    "get_site": EVERYONE,
+    "get_air_wing": EVERYONE,
+    "get_squadron": EVERYONE,
+    "get_faction": EVERYONE,
+    "list_transfers": EVERYONE,
+    "get_side_report": EVERYONE,
+    "get_package_editor": EVERYONE,
+    "get_new_flight_options": EVERYONE,
+    "get_auto_package_options": EVERYONE,
+    "get_flight_editor": EVERYONE,
+    "get_flight_options": EVERYONE,
+    "get_weapon_settings": EVERYONE,
+    "list_known_places": EVERYONE,
     "get_aircraft_thumbnail": EVERYONE,
+    "get_unit_info": EVERYONE,
+    "get_unit_banner": EVERYONE,
+    "get_building_picture": EVERYONE,
     "set_waypoint_position": PLANNERS,
     "clone_package": PLANNERS,
     "cancel_package": PLANNERS,
     "clone_flight": PLANNERS,
     "cancel_flight": PLANNERS,
+    "create_package": PLANNERS,
+    "edit_package": PLANNERS,
+    "add_flight": PLANNERS,
+    "auto_create_package": PLANNERS,
+    "edit_flight": PLANNERS,
+    "change_flight_squadron": PLANNERS,
+    "change_flight_task": PLANNERS,
+    "edit_flight_member": PLANNERS,
+    "edit_weapon_settings": PLANNERS,
+    "edit_waypoint": PLANNERS,
+    "delete_waypoint": PLANNERS,
+    "insert_nav_point": PLANNERS,
+    "set_cruise_altitude": PLANNERS,
+    "add_return_to_base": PLANNERS,
+    "add_known_place": PLANNERS,
     "set_side_ready": COMMANDERS,
-    "set_intel_picture": {AccountId.ADMIN},
+    "set_intel_picture": ADMIN,
+    "cheat_runway": ADMIN,
+    "cheat_capture": ADMIN,
+    "cheat_front_line": ADMIN,
+    "get_air_wing_setup": ADMIN,
+    "configure_air_wing": ADMIN,
+    "list_air_wing_files": ADMIN,
+    "save_air_wing": ADMIN,
+    "load_air_wing": ADMIN,
+    "edit_faction": ADMIN,
+    "save_loadout": ADMIN,
+    "back_up_loadouts": ADMIN,
     "control_point_destination_in_range": COMMANDERS,
     "set_control_point_destination": COMMANDERS,
+    "trade_aircraft": COMMANDERS,
+    "trade_ground_units": COMMANDERS,
+    "repair_runway": COMMANDERS,
+    "edit_base_comms": COMMANDERS,
+    "set_stance": COMMANDERS,
+    "order_transfer": COMMANDERS,
+    "buy_site": COMMANDERS,
+    "disband_site": COMMANDERS,
+    "repair_unit": COMMANDERS,
+    "arrange_site": COMMANDERS,
+    "edit_squadron": COMMANDERS,
+    "edit_pilot": COMMANDERS,
+    "move_squadron": COMMANDERS,
+    "cancel_transfer": COMMANDERS,
+    "get_site_offers": COMMANDERS,
     "clear_control_point_destination": COMMANDERS,
     "tgo_destination_in_range": COMMANDERS,
     "set_tgo_destination": COMMANDERS,
     "clear_tgo_destination": COMMANDERS,
-    "open_new_front_line_package_dialog": DESKTOP,
-    "open_new_tgo_package_dialog": DESKTOP,
-    "open_tgo_info_dialog": DESKTOP,
-    "open_new_control_point_package_dialog": DESKTOP,
-    "open_new_downed_pilot_package_dialog": DESKTOP,
-    "select_flight": DESKTOP,
-    "open_control_point_info_dialog": DESKTOP,
-    "get_desktop_state": DESKTOP,
-    "run_desktop_action": DESKTOP,
-    "open_edit_package_dialog": DESKTOP,
-    "open_edit_flight_dialog": DESKTOP,
-    "show_ato": DESKTOP,
-    "set_sim_speed": DESKTOP,
+    "get_host_state": EVERYONE,
+    "get_debriefing": EVERYONE,
+    "get_statistics": EVERYONE,
+    "get_about": EVERYONE,
+    "list_saves": ADMIN,
+    "open_save": ADMIN,
+    "save_campaign": ADMIN,
+    "pass_turn": ADMIN,
+    "take_off": ADMIN,
+    "submit_results": ADMIN,
+    "accept_results": ADMIN,
+    "abort_mission": ADMIN,
+    "set_sim_speed": ADMIN,
+    "generate_pretense": ADMIN,
+    "get_conditions": ADMIN,
+    "set_conditions": ADMIN,
+    "set_automatic_planning": COMMANDERS,
+    "get_notes": ADMIN,
+    "set_notes": ADMIN,
+    "get_logs": ADMIN,
+    "clear_logs": ADMIN,
+    "import_layouts": ADMIN,
+    "get_settings": ADMIN,
+    "change_setting": ADMIN,
+    "list_settings_files": ADMIN,
+    "save_settings": ADMIN,
+    "load_settings": ADMIN,
+    "load_default_settings": ADMIN,
+    "list_money_cheats": ADMIN,
+    "cheat_money": ADMIN,
+    "get_new_game": ADMIN,
+    "start_new_game": ADMIN,
+    "discard_new_game": ADMIN,
+    "list_campaigns": ADMIN,
+    "get_campaign_picture": ADMIN,
+    "edit_new_game": ADMIN,
+    "choose_new_faction": ADMIN,
+    "edit_new_faction": ADMIN,
+    "save_new_faction": ADMIN,
+    "get_new_settings": ADMIN,
+    "change_new_setting": ADMIN,
+    "load_new_settings": ADMIN,
+    "save_new_settings": ADMIN,
+    "reset_new_settings": ADMIN,
+    "generate_new_game": ADMIN,
+    "reopen_new_game": ADMIN,
+    "get_new_air_wing": ADMIN,
+    "load_new_air_wing": ADMIN,
+    "save_new_air_wing": ADMIN,
+    "begin_new_game": ADMIN,
+    "get_preferences": DESKTOP,
+    "set_preferences": DESKTOP,
+    "pick_folder": DESKTOP,
+    "open_elsewhere": DESKTOP,
+    "save_elsewhere": DESKTOP,
+    "exit_app": DESKTOP,
 }
 #: Reachable while signed out, or (for signing out) with any session.
 SESSION_ROUTES = {"get_session", "login", "redeem_desktop_token", "logout"}
+
+
+#: Path parameters that aren't IDs.
+NUMBERS = {"waypoint_idx", "waypoint", "member", "pylon", "unit_id", "pilot"}
 
 
 def api_routes() -> dict[str, APIRoute]:
@@ -111,9 +217,7 @@ def call(client: Any, route: APIRoute) -> Any:
     """Calls a route with an ID that doesn't exist and no usable body or revision."""
     path = route.path
     for name in map(str, route.param_convertors):
-        path = path.replace(
-            f"{{{name}}}", "0" if name == "waypoint_idx" else str(uuid4())
-        )
+        path = path.replace(f"{{{name}}}", "0" if name in NUMBERS else str(uuid4()))
     # An unusable value, so that the test never contacts Let's Encrypt.
     query = "?staging=unusable" if route.operation_id == "get_acme_terms" else ""
     [method] = route.methods
@@ -129,7 +233,13 @@ def test_every_route_has_a_rule() -> None:
     assert set(api_routes()) == set(EXPECTED) | SESSION_ROUTES
 
 
-def test_every_route_against_every_account(browsers: Browsers) -> None:
+def test_every_route_against_every_account(
+    browsers: Browsers, owner: FakeOwner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # These need no request body, so they would really run.
+    monkeypatch.setattr(owner, "start_draft", lambda: None)
+    monkeypatch.setattr(owner, "import_layouts", lambda: None)
+    monkeypatch.setattr(owner, "generate_pretense", lambda: Path("x.miz"))
     clients = {a: browsers.signed_in(a) for a in AccountId}
     anonymous = browsers.anonymous()
     desktop = browsers.signed_in(AccountId.ADMIN, desktop=True)
@@ -205,6 +315,17 @@ def test_nothing_leaks_from_the_other_side(
             suffix = {
                 "list_flights": "?with_waypoints=true",
                 "get_navmesh": f"?for_player={mine.value}",
+                **{
+                    screen: f"?side={mine.value}"
+                    for screen in (
+                        "get_air_wing",
+                        "get_faction",
+                        "get_side_report",
+                        "list_transfers",
+                    )
+                },
+                "get_unit_info": "?kind=ground-unit&name=M1A2%20Abrams",
+                "get_unit_banner": "?kind=ground-unit&name=M1A2%20Abrams",
             }.get(name, "")
             response = client.get(f"/api{route.path}{suffix}")
             assert response.status_code == 200, name

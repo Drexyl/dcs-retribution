@@ -11,9 +11,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from game import Game
+from game import Game, naming
 from game.ato.flightplans.capbuilder import CapBuilder
+from game.ato.flightplans.waypointbuilder import WaypointBuilder
 from game.ato.flightwaypointtype import FlightWaypointType
+from game.ato.knownplaces import known_places
 from game.ato.package import Package
 from game.coalition import Coalition
 from game.commander.objectivefinder import ObjectiveFinder
@@ -398,6 +400,49 @@ def test_a_located_ship_does_not_name_its_fleet(foggy: Game) -> None:
     observe(foggy.blue, ship, ALL.IDENTIFIED)
     known = knowledge_of(foggy.blue, ship)
     assert known is not None and known.base_name == fleet.name
+
+
+def test_planning_against_a_located_fleet_does_not_name_it(
+    foggy: Game, browsers: Browsers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fleet = next(cp for cp in foggy.theater.enemy_points() if cp.is_fleet)
+    ship = site_of(fleet)
+    assert ship is not None
+    observe(foggy.blue, ship, ALL.LOCATED)
+    client = browsers.signed_in(AccountId.BLUE_COMMANDER)
+    created = client.post(
+        "/api/planning/packages",
+        json={"side": "Blue", "kind": "control-point", "target_id": str(fleet.id)},
+        headers={"If-Match": str(foggy.turn)},
+    )
+    assert created.status_code == 200, created.text
+    package = next(
+        p for p in foggy.blue.ato.packages if str(p.id) == created.json()["package_id"]
+    )
+    try:
+        objective = foggy.blue.ato.packages[0].flights[0]
+        ingress = WaypointBuilder(objective).ingress(
+            FlightWaypointType.INGRESS_ANTI_SHIP, fleet.position, fleet
+        )
+        assert ingress.pretty_name == "INGRESS on Unidentified ships"
+        with monkeypatch.context() as patch:
+            patch.setattr(objective.package, "target", fleet)
+            group = naming.namegen.next_aircraft_name(MagicMock(id=2), objective)
+        assert group.startswith("Unidentified ships ")
+        sent = [
+            client.get(f"/api/{path}").text
+            for path in ("ato/", f"planning/packages/{package.id}", "air-wing")
+        ]
+        assert "Unidentified ships" in sent[0] and "Unidentified ships" in sent[1]
+        names = [p.name for p in known_places(foggy, Player.BLUE, Player.BLUE)]
+        assert "Unidentified ships" in names
+        # Counted first, because pytest is slow to explain a search in long text.
+        assert not sum(fleet.name in text for text in (*sent, *names))
+
+        observe(foggy.blue, ship, ALL.IDENTIFIED)
+        assert fleet.name in client.get(f"/api/planning/packages/{package.id}").text
+    finally:
+        foggy.blue.ato.remove_package(package)
 
 
 def test_culling_zones_need_the_complete_picture(foggy: Game) -> None:

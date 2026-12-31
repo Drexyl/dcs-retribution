@@ -1,4 +1,8 @@
-// The same places as URLS in qt_ui/uiconstants.py and the old toolbar.
+export const PLANNING_HELP =
+  "https://github.com/dcs-retribution/dcs-retribution/wiki/Mission-planning";
+export const SERVER_HELP =
+  "https://github.com/dcs-retribution/dcs-retribution/wiki/Dedicated-Server-Guide";
+
 export const LINKS = {
   Discord: "https://discord.gg/b4x34Bg4We",
   Manual: "https://github.com/dcs-retribution/dcs-retribution/wiki",

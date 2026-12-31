@@ -243,6 +243,19 @@ def can_target(coalition: Coalition, target: MissionTarget) -> bool:
     return known is not None and known.is_exact
 
 
+def known_name(coalition: Coalition, target: MissionTarget) -> str:
+    """What the side calls a target. An enemy fleet is only named once recognized."""
+    tgo = site_of(target)
+    if tgo is None or sees_everything(
+        coalition.game, coalition.player, tgo.control_point.captured
+    ):
+        return target.name
+    known = knowledge_of(coalition, tgo)
+    if known is None:
+        return "Unidentified target"
+    return target.name if known.is_identified else known.name
+
+
 def seems_dead(coalition: Coalition, tgo: TheaterGroundObject) -> bool:
     """True if, as far as the side knows, there is nothing left to attack."""
     if sees_everything(coalition.game, coalition.player, tgo.control_point.captured):

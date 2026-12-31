@@ -1,7 +1,7 @@
 import {
   selectCampaignChecked,
   selectConnected,
-  selectDesktopState,
+  selectHost,
   selectOverview,
 } from "../../api/campaignSlice";
 import { useAppSelector } from "../../app/hooks";
@@ -10,7 +10,7 @@ export default function StatusBar() {
   const connected = useAppSelector(selectConnected);
   const checked = useAppSelector(selectCampaignChecked);
   const overview = useAppSelector(selectOverview);
-  const speed = useAppSelector(selectDesktopState)?.sim_speed ?? 0;
+  const speed = useAppSelector(selectHost)?.sim_speed ?? 0;
 
   let state: [string, string];
   if (!connected) {
@@ -21,6 +21,8 @@ export default function StatusBar() {
     state = ["idle", "No campaign is open"];
   } else if (overview.in_mission) {
     state = ["warn", "The mission is being flown. Planning is closed."];
+  } else if (overview.locked) {
+    state = ["warn", overview.locked];
   } else if (speed > 0) {
     state = ["ok", `Simulating at ${speed}x`];
   } else {

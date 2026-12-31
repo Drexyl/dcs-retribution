@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from game import Game
     from game.ato import Flight, Package
     from game.navmesh import NavMesh
+    from game.squadrons import Squadron
     from game.sim.combat import FrozenCombat
     from game.theater import ControlPoint, FrontLine, TheaterGroundObject, Player
     from game.threatzones import ThreatZones
@@ -33,6 +34,8 @@ class GameUpdateEvents:
     deleted_flights: dict[UUID, Player] = field(default_factory=dict)
     #: Packages whose contents or timing changed. Makes earlier copies out of date.
     updated_packages: set[UUID] = field(default_factory=set)
+    #: Only for revisions. status_changed is what tells clients.
+    updated_squadrons: set[UUID] = field(default_factory=set)
     #: The sides whose package and flight lists changed.
     ato_changed: set[Player] = field(default_factory=set)
     #: The sides whose status cards or messages changed.
@@ -134,6 +137,10 @@ class GameUpdateEvents:
     def update_status(self, *sides: Player) -> GameUpdateEvents:
         self.status_changed.update(sides)
         return self
+
+    def update_squadron(self, squadron: Squadron) -> GameUpdateEvents:
+        self.updated_squadrons.add(squadron.id)
+        return self.update_status(squadron.player)
 
     def select_flight(self, flight: Flight) -> GameUpdateEvents:
         self.selected_flight = flight.id

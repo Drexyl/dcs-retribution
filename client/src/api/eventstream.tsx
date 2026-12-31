@@ -25,6 +25,7 @@ import {
   Tgo,
   ThreatZones,
   UnculledZone,
+  refreshScreens,
 } from "./liberationApi";
 import { navMeshUpdated } from "./navMeshSlice";
 import { updateTgo } from "./tgosSlice";
@@ -146,5 +147,15 @@ export const handleStreamedEvents = (
 
   if (events.game_unloaded) {
     dispatch(gameUnloaded());
+  }
+
+  if (
+    events.ato_changed ||
+    events.status_changed ||
+    events.updated_tgos.length > 0 ||
+    events.updated_control_points.length > 0 ||
+    events.updated_front_lines.length > 0
+  ) {
+    dispatch(refreshScreens());
   }
 };

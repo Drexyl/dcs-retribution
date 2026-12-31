@@ -90,7 +90,7 @@ class DefaultSquadronAssigner:
     ) -> Optional[SquadronDef]:
         # Attempt to find a squadron with the name in the request.
         squadron_def = self.find_squadron_by_name(
-            preferred_aircraft, task, control_point
+            preferred_aircraft, task, control_point, aircraft_type
         )
         if squadron_def is not None:
             return squadron_def
@@ -145,8 +145,13 @@ class DefaultSquadronAssigner:
         return None
 
     def find_squadron_by_name(
-        self, name: str, task: FlightType, control_point: ControlPoint
+        self,
+        name: str,
+        task: FlightType,
+        control_point: ControlPoint,
+        aircraft_type: Optional[str] = None,
     ) -> Optional[SquadronDef]:
+        found = None
         for squadrons in self.air_wing.squadron_defs.values():
             for squadron in squadrons:
                 if (
@@ -156,8 +161,15 @@ class DefaultSquadronAssigner:
                         squadron, task, control_point, ignore_base_preference=True
                     )
                 ):
-                    return squadron
-        return None
+                    # Squadrons that changed aircraft have a preset for each of them.
+                    if aircraft_type in (
+                        None,
+                        squadron.aircraft.variant_id,
+                        squadron.aircraft.display_name,
+                    ):
+                        return squadron
+                    found = found or squadron
+        return found
 
     def find_squadron_for_task(
         self, task: FlightType, control_point: ControlPoint

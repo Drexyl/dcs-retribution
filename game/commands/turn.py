@@ -39,3 +39,25 @@ class SetSideReady(Command):
             raise StaleRevisionError("A new turn has started since you last looked.")
         self.coalition.ready_turn = context.game.turn if self.ready else None
         context.events.update_status(self.side)
+
+
+class SetAutomaticPlanning(Command):
+    """Chooses whether the AI plans and buys for a side, from the next turn on."""
+
+    permission = Permission.COMMAND_SIDE
+
+    def __init__(self, coalition: Coalition, automatic: bool) -> None:
+        self.coalition = coalition
+        self.automatic = automatic
+
+    @property
+    def side(self) -> Player:
+        return self.coalition.player
+
+    def describe(self) -> str:
+        state = "on" if self.automatic else "off"
+        return f"turn automatic planning for {self.side.value} {state}"
+
+    def _apply(self, context: CommandContext) -> None:
+        self.coalition.plans_automatically = self.automatic
+        context.events.update_status(self.side)

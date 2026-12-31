@@ -3,14 +3,14 @@ from __future__ import annotations
 import logging
 import webbrowser
 
-from PySide6.QtCore import QUrl, QUrlQuery
+from PySide6.QtCore import QUrl
 from PySide6.QtWebEngineCore import QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QWidget
 
 from game.server.auth import AuthContext
 from game.server.settings import ServerSettings
 from qt_ui.liberation_install import server_port
-from qt_ui.models import GameModel
 
 
 class LoggingWebPage(QWebEnginePage):
@@ -45,11 +45,8 @@ class ExternalLinkPage(QWebEnginePage):
 
 
 class QLiberationMap(QWebEngineView):
-    def __init__(
-        self, game_model: GameModel, dev: bool, parent, classic: bool = False
-    ) -> None:
+    def __init__(self, dev: bool, parent: QWidget) -> None:
         super().__init__(parent)
-        self.game_model = game_model
         self.setMinimumSize(800, 600)
 
         self.page = LoggingWebPage(self)
@@ -67,10 +64,6 @@ class QLiberationMap(QWebEngineView):
             url.setHost(server_settings.server_bind_address)
             url.setPort(server_settings.server_port)
             url.setPath("/")
-        if classic:
-            query = QUrlQuery()
-            query.addQueryItem("classic", "1")
-            url.setQuery(query)
         url.setFragment(f"desktop={token}")
         self.page.load(url)
         self.setPage(self.page)

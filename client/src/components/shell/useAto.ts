@@ -1,4 +1,4 @@
-import { packageSelected } from "../../api/uiSlice";
+import { packageSelected, screenOpened } from "../../api/uiSlice";
 import {
   selectOverview,
   selectPackages,
@@ -13,10 +13,8 @@ import {
   useCancelPackageMutation,
   useCloneFlightMutation,
   useClonePackageMutation,
-  useOpenEditFlightDialogMutation,
-  useOpenEditPackageDialogMutation,
 } from "../../api/liberationApi";
-import { selectCan, selectControlsDesktop } from "../../api/sessionSlice";
+import { selectCan } from "../../api/sessionSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import type { AppDispatch, RootState } from "../../app/store";
 
@@ -26,15 +24,12 @@ export default function useAto() {
   const packages = useAppSelector(
     selectPackages(useAppSelector(selectShownSide)),
   );
-  const inMission = useAppSelector(selectOverview)?.in_mission ?? false;
+  const locked = useAppSelector(selectOverview)?.locked != null;
   const mayPlan = useAppSelector(selectCan("plan_missions"));
-  const canEdit = useAppSelector(selectControlsDesktop);
   const [clonePackage, cloningPackage] = useClonePackageMutation();
   const [cancelPackage, cancellingPackage] = useCancelPackageMutation();
   const [cloneFlight, cloningFlight] = useCloneFlightMutation();
   const [cancelFlight, cancellingFlight] = useCancelFlightMutation();
-  const [editPackage] = useOpenEditPackageDialogMutation();
-  const [editFlight] = useOpenEditFlightDialogMutation();
 
   const select = (packageId: string | null, flightId?: string | null) => {
     dispatch(packageSelected(packageId));
@@ -48,10 +43,9 @@ export default function useAto() {
   return {
     packages,
     canPlan: mayPlan,
-    canEdit,
     // A second click before the first was answered would act on old information.
     busy:
-      inMission ||
+      locked ||
       cloningPackage.isLoading ||
       cancellingPackage.isLoading ||
       cloningFlight.isLoading ||
@@ -60,10 +54,10 @@ export default function useAto() {
     selectFlight: (owner: AtoPackage, flight: AtoFlight) =>
       select(owner.id, flight.id),
     editPackage: (p: AtoPackage) => {
-      editPackage({ packageId: p.id });
+      dispatch(screenOpened({ kind: "package", id: p.id }));
     },
     editFlight: (f: AtoFlight) => {
-      editFlight({ flightId: f.id });
+      dispatch(screenOpened({ kind: "flight", id: f.id }));
     },
     clonePackage: async (p: AtoPackage) => {
       const result = await clonePackage({

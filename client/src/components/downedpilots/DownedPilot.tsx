@@ -1,7 +1,8 @@
 import {
   DownedPilot as DownedPilotModel,
-  useOpenNewDownedPilotPackageDialogMutation,
 } from "../../api/liberationApi";
+import { planPackage } from "../../api/planPackage";
+import { useAppDispatch } from "../../app/hooks";
 import { Icon, Point } from "leaflet";
 import { Marker, Tooltip } from "react-leaflet";
 
@@ -39,7 +40,7 @@ interface DownedPilotProps {
 }
 
 export default function DownedPilot(props: DownedPilotProps) {
-  const [openNewPackageDialog] = useOpenNewDownedPilotPackageDialogMutation();
+  const dispatch = useAppDispatch();
   const pilot = props.downedPilot;
   const turns = pilot.turns_remaining;
   return (
@@ -50,7 +51,7 @@ export default function DownedPilot(props: DownedPilotProps) {
       zIndexOffset={2000}
       eventHandlers={{
         contextmenu: () => {
-          openNewPackageDialog({ pilotId: pilot.id });
+          dispatch(planPackage("downed-pilot", pilot.id));
         },
       }}
     >

@@ -1,7 +1,7 @@
 import {
   atosLoaded,
   connectionChanged,
-  desktopStateLoaded,
+  hostLoaded,
   overviewLoaded,
 } from "../../api/campaignSlice";
 import { selectFlight } from "../../api/flightsSlice";
@@ -9,11 +9,13 @@ import {
   Ato,
   AtoFlight,
   AtoPackage,
+  HostState,
   Overview,
   Permission,
   Session,
 } from "../../api/liberationApi";
 import { sessionStarted } from "../../api/sessionSlice";
+import { screenClosed } from "../../api/uiSlice";
 import { AppStore, setupStore } from "../../app/store";
 import { LAYERS } from "../liberationmap/layers";
 import Shell from "./Shell";
@@ -56,6 +58,7 @@ const flight = (id: string, changes: Partial<AtoFlight> = {}): AtoFlight => ({
   revision: `r-${id}`,
   description: `[CAS] 2 x ${id}`,
   departure: "Incirlik",
+  startup_time: null,
   arrival: null,
   status: "Starting Up At 14:00:00",
   cancelable: true,
@@ -103,13 +106,31 @@ const OVERVIEW: Overview = {
   air_superiority: "evenly matched",
   front_line: "outnumbered",
   economy: "evenly matched",
-  ready: [{ side: "Blue", ready: false }],
+  ready: [{ side: "Blue", ready: false, plans_automatically: true }],
   in_mission: false,
+  locked: null,
   message_count: 0,
   fog_of_war: false,
   intel_side: null,
 };
 
+const HOST: HostState = {
+  app_name: "DCS:Reckoning",
+  version: "1",
+  turn: 2,
+  phase: "planning",
+  results: null,
+  has_debriefing: false,
+  ending: null,
+  file_name: "Test.retribution",
+  new_game: "none",
+  notice: null,
+  show_sim_speed: false,
+  sim_speed: 0,
+  sim_speeds: [0, 1, 5],
+};
+
+let answers: Record<string, unknown>;
 let requests: {
   path: string;
   method: string;
@@ -123,6 +144,7 @@ function start(
   overview: Overview | null = OVERVIEW,
 ) {
   requests = [];
+  answers = {};
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
     const text = await request.clone().text();
@@ -135,7 +157,7 @@ function start(
     });
     const body = pathname.endsWith("/clone")
       ? { package_id: "two", flight_id: "c" }
-      : null;
+      : (answers[pathname.replace("/api", "")] ?? null);
     return new Response(JSON.stringify(body), {
       headers: { "Content-Type": "application/json" },
     });
@@ -143,6 +165,7 @@ function start(
   const store = setupStore();
   store.dispatch(sessionStarted(who));
   store.dispatch(connectionChanged(true));
+  store.dispatch(hostLoaded(HOST));
   store.dispatch(overviewLoaded(overview));
   store.dispatch(atosLoaded(atos));
   render(
@@ -178,20 +201,22 @@ test("an officer only looks", () => {
     screen.queryByRole("button", { name: /Clone|Cancel|Edit/ }),
   ).toBeNull();
   expect(screen.queryByText(/OPFOR/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  click(screen.getByRole("button", { name: "Settings" }));
+  expect(
+    within(screen.getAllByRole("main").pop()!).getAllByRole("button"),
+  ).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "About" })).toBeVisible();
   expect(
     screen.queryByRole("button", { name: /TAKE OFF|PASS TURN/ }),
   ).toBeNull();
   expect(screen.getByText("Blue: still planning")).toBeInTheDocument();
 });
 
-test("a general clones and cancels, but edits only in the app", async () => {
+test("a general clones and cancels", async () => {
   const store = start(session(["plan_missions"]), [BLUE]);
   expect(screen.getByRole("button", { name: "Clone package" })).toBeDisabled();
   click(screen.getByText("Package one"));
   expect(selected(store)).toBe("a");
-  expect(screen.queryByRole("button", { name: /Edit/ })).toBeNull();
-
   click(screen.getByRole("button", { name: "Clone package" }));
   await waitFor(() => expect(selected(store)).toBe("c"));
   expect(requests).toEqual([
@@ -226,21 +251,13 @@ test("selecting a flight on the map selects its package", () => {
   );
 });
 
-test("the admin plans for either side", async () => {
+test("the admin plans for either side", () => {
   const store = start(ADMIN, [BLUE, RED]);
   const toggle = screen.getByLabelText("Show/Plan OPFOR's ATO");
-  await waitFor(() => expect(requests).toHaveLength(1));
-  expect(requests[0]).toMatchObject({
-    path: "/qt/ato",
-    body: { side: "Blue" },
-  });
-
   click(screen.getByText("Package one"));
   click(toggle);
   expect(selected(store)).toBeNull();
   expect(screen.getByText("Package three")).toBeInTheDocument();
-  await waitFor(() => expect(requests).toHaveLength(2));
-  expect(requests[1].body).toEqual({ side: "Red" });
 
   // Picking a blue flight on the map goes back.
   act(() => {
@@ -250,12 +267,12 @@ test("the admin plans for either side", async () => {
   expect(screen.getByText("Package one")).toBeInTheDocument();
 });
 
-test("the app's window ends turns, naming the turn it means", async () => {
+test("the admin ends turns, naming the turn they mean", async () => {
   const store = start(ADMIN, [BLUE, RED]);
   click(screen.getByRole("button", { name: "PASS TURN" }));
   await waitFor(() =>
-    expect(requests.map((r) => r.path)).toContain(
-      "/qt/actions/pass_turn?turn=2",
+    expect(requests).toContainEqual(
+      expect.objectContaining({ path: "/host/pass-turn", body: { turn: 2 } }),
     ),
   );
   act(() => {
@@ -267,13 +284,9 @@ test("the app's window ends turns, naming the turn it means", async () => {
 
 test("the simulation speed is only shown when asked for", () => {
   const store = start(ADMIN, [BLUE, RED]);
-  const speeds = { sim_speed: 0, sim_speeds: [0, 1, 5] };
-  act(() => {
-    store.dispatch(desktopStateLoaded({ show_sim_speed: false, ...speeds }));
-  });
   expect(screen.queryByRole("group", { name: "Simulation speed" })).toBeNull();
   act(() => {
-    store.dispatch(desktopStateLoaded({ show_sim_speed: true, ...speeds }));
+    store.dispatch(hostLoaded({ ...HOST, show_sim_speed: true }));
   });
   expect(screen.getByRole("button", { name: "Paused" })).toHaveAttribute(
     "aria-pressed",
@@ -294,7 +307,11 @@ test("a commander marks their side ready for this turn", async () => {
 });
 
 test("planning is closed while the mission is flown", () => {
-  start(ADMIN, [BLUE, RED], { ...OVERVIEW, in_mission: true });
+  start(ADMIN, [BLUE, RED], {
+    ...OVERVIEW,
+    in_mission: true,
+    locked: "The mission is being flown.",
+  });
   click(screen.getByText("Package one"));
   expect(screen.getByRole("button", { name: "Cancel package" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "PASS TURN" })).toBeDisabled();
@@ -308,7 +325,9 @@ test("without a campaign the app offers to start one", async () => {
   ).toBeVisible();
   click(screen.getByRole("button", { name: "New game" }));
   await waitFor(() =>
-    expect(requests.map((r) => r.path)).toContain("/qt/actions/new_game"),
+    expect(requests).toContainEqual(
+      expect.objectContaining({ path: "/new-game", method: "POST" }),
+    ),
   );
 });
 
@@ -375,42 +394,112 @@ test("Delete cancels the focused package, one after another", async () => {
 });
 
 test("every old toolbar and menu action has a place", async () => {
-  start(ADMIN, [BLUE, RED]);
-  const actions: Record<string, Record<string, string>> = {
+  const store = start(ADMIN, [BLUE, RED]);
+  const screens: Record<string, Record<string, string>> = {
     Settings: {
-      "New game": "new_game",
       Open: "open",
-      Save: "save",
-      "Save as": "save_as",
+      "Save as": "save-as",
       Preferences: "preferences",
-      "Import layouts": "import_layouts",
       "Campaign settings": "settings",
-      Statistics: "stats",
       Notes: "notes",
       Logs: "logs",
       About: "about",
-      Exit: "exit",
-      "Generate Pretense campaign": "generate_pretense",
     },
-    Assets: {
-      "Air wing": "air_wing",
-      Transfers: "transfers",
-      Finances: "finances",
-      "Change time and weather": "conditions",
-    },
-    Intel: { "Intel details": "intel" },
+    Intel: { Statistics: "statistics", "Last debriefing": "debriefing" },
+    Mission: { "Change time and weather": "conditions" },
   };
-  for (const [page, buttons] of Object.entries(actions)) {
+  for (const [page, buttons] of Object.entries(screens)) {
     click(screen.getByRole("button", { name: page }));
-    for (const [name, action] of Object.entries(buttons)) {
-      requests = [];
+    for (const [name, kind] of Object.entries(buttons)) {
       click(screen.getAllByRole("button", { name }).pop()!);
+      expect(store.getState().ui.screens).toEqual([{ kind }]);
       // eslint-disable-next-line no-loop-func
-      await waitFor(() =>
-        expect(requests.map((r) => r.path)).toContain(`/qt/actions/${action}`),
-      );
+      act(() => {
+        store.dispatch(screenClosed());
+      });
     }
   }
+
+  click(screen.getByRole("button", { name: "Settings" }));
+  const requested: Record<string, string> = {
+    "New game": "/new-game",
+    "Import layouts": "/host/layouts/import",
+    Exit: "/qt/exit",
+  };
+  for (const [name, path] of Object.entries(requested)) {
+    click(screen.getByRole("button", { name }));
+    // eslint-disable-next-line no-loop-func
+    await waitFor(() => expect(requests.map((r) => r.path)).toContain(path));
+  }
+  click(screen.getAllByRole("button", { name: "Save" }).pop()!);
+  await waitFor(() =>
+    expect(requests).toContainEqual(
+      expect.objectContaining({ path: "/host/save", body: {} }),
+    ),
+  );
+  click(screen.getByRole("button", { name: "Generate Pretense campaign" }));
+  click(screen.getByRole("button", { name: "Generate" }));
+  await waitFor(() =>
+    expect(requests.map((r) => r.path)).toContain("/host/pretense"),
+  );
+
+  for (const [name, tab] of [
+    ["AIR WING", "Squadrons"],
+    ["TRANSFERS", "Transfers"],
+    [/5808/, "Finances"],
+  ] as const) {
+    click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("button", { name: tab })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
+});
+
+test("the menu's shortcuts work, but not while typing or in a browser", () => {
+  const store = start(ADMIN, [BLUE]);
+  fireEvent.keyDown(document.body, { key: "a", ctrlKey: true });
+  expect(store.getState().ui.screens).toEqual([{ kind: "save-as" }]);
+  fireEvent.keyDown(document.body, { key: "o", ctrlKey: true });
+  expect(store.getState().ui.screens).toEqual([{ kind: "save-as" }]);
+  act(() => {
+    store.dispatch(screenClosed());
+  });
+  const box = document.createElement("input");
+  document.body.append(box);
+  fireEvent.keyDown(box, { key: "a", ctrlKey: true });
+  box.remove();
+  act(() => {
+    store.dispatch(sessionStarted({ ...ADMIN, desktop: false }));
+  });
+  fireEvent.keyDown(document.body, { key: "o", ctrlKey: true });
+  expect(store.getState().ui.screens).toEqual([]);
+});
+
+test("a commander can turn the AI's planning off", async () => {
+  start(session(["plan_missions", "command_side"]), [BLUE]);
+  click(screen.getByRole("button", { name: "Assets" }));
+  click(screen.getByLabelText(/AI plans Blue/));
+  await waitFor(() =>
+    expect(requests).toContainEqual({
+      path: "/host/automatic-planning/Blue",
+      method: "PUT",
+      body: { automatic: false },
+      match: "2",
+    }),
+  );
+});
+
+test("the end of a campaign is told from each side's view", () => {
+  const store = start(session([], { side: "Red" }), [], null);
+  act(() => {
+    store.dispatch(hostLoaded({ ...HOST, turn: null, ending: "win" }));
+  });
+  expect(screen.getByText("Defeat")).toBeVisible();
+  act(() => {
+    store.dispatch(hostLoaded({ ...HOST, turn: null, ending: "loss" }));
+  });
+  expect(screen.getByText("Victory!")).toBeVisible();
 });
 
 test("the map layers are listed and can be switched", () => {

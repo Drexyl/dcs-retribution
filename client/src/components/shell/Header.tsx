@@ -1,12 +1,10 @@
-import { selectOverview } from "../../api/campaignSlice";
-import { selectCan, selectControlsDesktop } from "../../api/sessionSlice";
 import { Page, pageOpened, selectUi } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { requestReload } from "../../hooks/reload";
 import SessionBar from "../session/SessionBar";
 import { DiscordIcon, Icon, IconName, Logo } from "./icons";
 import { LINKS } from "./links";
-import useDesktop from "./useDesktop";
+import useHost from "./useHost";
 
 const PAGES: Record<Page, { title: string; icon: IconName }> = {
   mission: { title: "Mission", icon: "mission" },
@@ -19,20 +17,13 @@ const PAGES: Record<Page, { title: string; icon: IconName }> = {
 export default function Header() {
   const dispatch = useAppDispatch();
   const { page } = useAppSelector(selectUi);
-  const inAppWindow = useAppSelector(selectControlsDesktop);
-  const isAdmin = useAppSelector(selectCan("administer"));
-  const hasCampaign = useAppSelector(selectOverview) !== null;
-  const desktop = useDesktop();
-
-  // Pages with nothing on them for this viewer aren't offered.
-  const offered = (id: Page) =>
-    (id !== "assets" || inAppWindow) && (id !== "settings" || isAdmin);
+  const host = useHost();
 
   return (
     <header className="shell-header">
       <Logo />
       <nav aria-label="Main">
-        {(Object.keys(PAGES) as Page[]).filter(offered).map((id) => (
+        {(Object.keys(PAGES) as Page[]).map((id) => (
           <button
             key={id}
             aria-current={page === id ? "page" : undefined}
@@ -45,20 +36,20 @@ export default function Header() {
       </nav>
       <SessionBar inHeader />
       <div className="quick-actions">
-        {desktop && (
+        {host && (
           <>
             <button
               title="Open a campaign"
               aria-label="Open a campaign"
-              onClick={() => desktop.run("open")}
+              onClick={host.open}
             >
               <Icon name="folder" />
             </button>
             <button
               title="Save"
               aria-label="Save"
-              disabled={!hasCampaign}
-              onClick={() => desktop.run("save")}
+              disabled={!host.hasCampaign || host.busy}
+              onClick={host.save}
             >
               <Icon name="save" />
             </button>

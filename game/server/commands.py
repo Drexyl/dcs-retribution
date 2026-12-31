@@ -17,6 +17,7 @@ from game.commands.errors import (
     NotFoundError,
     StaleRevisionError,
 )
+from game.viewer import Permission, Viewer
 from .auth.context import AuthContext
 from .auth.dependencies import client_address, current_session
 from .auth.sessions import Session
@@ -24,8 +25,10 @@ from .dependencies import GameContext
 
 if TYPE_CHECKING:
     from game import Game
+    from game.campaignhost import CampaignHost
 
 C = TypeVar("C", bound=Command)
+T = TypeVar("T")
 
 STATUS_CODES: dict[type[CommandError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
@@ -56,9 +59,7 @@ class CommandRunner:
         """Returns the command, which may hold what it created."""
         # Taken once, so "view as" changing meanwhile can't mix two identities.
         viewer = self.session.viewer
-        account = self.session.account.value
-        if self.session.viewing_as is not None:
-            account = f"{account} as {viewer.account.value}"
+        account = self._account_name(viewer)
         audit = AuthContext.get().audit
         try:
             command, description = GameContext.dispatcher().execute(
@@ -69,6 +70,53 @@ class CommandRunner:
             raise
         audit.record("command", account, self.address, True, description)
         return command
+
+    def _account_name(self, viewer: Viewer) -> str:
+        account = self.session.account.value
+        if self.session.viewing_as is not None:
+            return f"{account} as {viewer.account.value}"
+        return account
+
+    def run_app(self, description: str, action: Callable[[CampaignHost], T]) -> T:
+        """Runs something that isn't a change to the open campaign's plan.
+
+        Only the admin may, and the host itself refuses what can't be done now.
+        """
+        viewer = self.session.viewer
+        account = self._account_name(viewer)
+        audit = AuthContext.get().audit
+        try:
+            if not viewer.has(Permission.ADMINISTER):
+                raise NotAllowedError("Your account isn't allowed to do that.")
+            host = GameContext.host()
+            result = GameContext.dispatcher().call(lambda: action(host))
+        except CommandError as ex:
+            audit.record("command", account, self.address, False, str(ex))
+            raise
+        audit.record("command", account, self.address, True, description)
+        return result
+
+    def run_this_turn(self, build: Callable[[Game], C]) -> C:
+        """For commands without an object whose revision could guard them.
+
+        The If-Match header holds the number of the turn the user was looking at.
+        """
+
+        def build_if_current(game: Game) -> C:
+            if self.revision != str(game.turn):
+                raise StaleRevisionError(
+                    "A new turn has started since you last looked."
+                )
+            return build(game)
+
+        return self.run(build_if_current)
+
+
+async def app_runner(
+    request: Request, session: Session = Depends(current_session)
+) -> CommandRunner:
+    """For run_app, which has no object whose revision matters."""
+    return CommandRunner(session, client_address(request), "")
 
 
 async def command_runner(

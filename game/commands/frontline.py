@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from game.viewer import Permission
 from game.theater import CombatStance, ControlPoint, Player
 from .command import Command, CommandContext
@@ -22,6 +24,10 @@ class SetFrontLineStance(Command):
     def side(self) -> Player:
         return self.control_point.captured
 
+    @property
+    def target_id(self) -> UUID:
+        return self.control_point.id
+
     def describe(self) -> str:
         return f"{self.control_point} {self.stance.name} against {self.enemy}"
 
@@ -31,3 +37,4 @@ class SetFrontLineStance(Command):
                 f"{self.control_point} has no front line with {self.enemy}."
             )
         self.control_point.stances[self.enemy.id] = self.stance
+        context.events.update_control_point_orders(self.control_point)

@@ -697,17 +697,11 @@ def main() -> int:
             break
     label_lines = []
     if setting:
-        qgs = (R / "qt_ui/windows/newgame/WizardPages/QGeneratorSettings.py").read_text(
-            encoding="utf-8"
-        )
-        qgs = qgs[qgs.find("mod_pairs = [") :]
-        m = re.search(
-            r"\(\s*\"([^\"]+)\",\s*self\." + re.escape(setting) + r"\s*,?\s*\)", qgs
-        )
+        newgame = (R / "game/campaignhost/newgame.py").read_text(encoding="utf-8")
+        newgame = newgame[newgame.find("\nMODS = {") :]
+        m = re.search(r"\"" + re.escape(setting) + r"\":\s*\(?\s*\"([^\"]+)\"", newgame)
         label_lines.append(f"ModSettings field: {setting}")
-        label_lines.append(
-            f"QGeneratorSettings label: {m.group(1) if m else 'not found'}"
-        )
+        label_lines.append(f"Label in MODS: {m.group(1) if m else 'not found'}")
     else:
         label_lines.append(
             "No ModSettings field found: new mod -> wire it up (see reference.md 'New mod wiring')."

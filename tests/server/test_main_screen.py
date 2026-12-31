@@ -5,8 +5,7 @@ from __future__ import annotations
 import pickle
 from collections.abc import Iterator
 from io import BytesIO
-from typing import Any, cast
-from unittest.mock import MagicMock
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -21,11 +20,8 @@ from game.coalition import Coalition
 from game.commands.revisions import REVISIONS
 from game.infos.information import Information
 from game.server.auth import AccountId
-from game.server.dependencies import GameContext, QtContext
-from game.server.desktop import DesktopAction, DesktopState
 from game.server.eventstream.models import GameUpdateEventsJs
 from game.sim import GameUpdateEvents
-from game.sim.simspeedsetting import SimSpeedSetting
 from game.theater import Player
 from game.viewer import VIEWERS
 from .conftest import Browsers, FakeOwner
@@ -347,7 +343,7 @@ def test_planning_closes_while_the_mission_is_flown(
         503,
         owner.lock_reason,
     )
-    assert client.get("/api/overview").json()["in_mission"]
+    assert client.get("/api/overview").json()["locked"] == owner.lock_reason
     assert package in campaign.blue.ato.packages
 
 
@@ -405,48 +401,6 @@ def test_thumbnails(browsers: Browsers, campaign: Game) -> None:
     for name in ("nothing", "..%2f..%2ficon", "..%5c..%5cicon"):
         path = f"/api/units/aircraft/{name}/thumbnail"
         assert client.get(path).status_code == 404
-
-
-def test_the_window_can_be_controlled_from_its_page(
-    browsers: Browsers, campaign: Game, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    qt = QtContext.get()
-    monkeypatch.setattr(qt, "state", lambda: DesktopState(True, 5))
-    client = browsers.signed_in(AccountId.ADMIN, desktop=True)
-    assert client.get("/api/qt/state").json()["sim_speed"] == 5
-
-    run = cast(MagicMock, qt.run_action)
-    assert client.post("/api/qt/actions/save").status_code == 200
-    run.assert_called_once_with(DesktopAction.SAVE, None)
-    # A second click must not end a second turn.
-    assert client.post("/api/qt/actions/pass_turn").status_code == 400
-    assert client.post("/api/qt/actions/pass_turn?turn=3").status_code == 200
-    run.assert_called_with(DesktopAction.PASS_TURN, 3)
-
-    package = campaign.red.ato.packages[0]
-    client.post(f"/api/qt/edit/package/{package.id}")
-    cast(MagicMock, qt.edit_package).assert_called_once_with(package, Player.RED)
-    client.put("/api/qt/ato", json={"side": "Red"})
-    cast(MagicMock, qt.show_ato).assert_called_once_with(Player.RED)
-    assert client.put("/api/qt/ato", json={"side": "Neutral"}).status_code == 400
-
-    # The clock can't run before the campaign begins.
-    assert campaign.turn == 0
-    assert client.put("/api/qt/sim-speed", json={"speed": 5}).status_code == 400
-    monkeypatch.setattr(campaign, "turn", 1)
-    assert client.put("/api/qt/sim-speed", json={"speed": 3}).status_code == 400
-    assert client.put("/api/qt/sim-speed", json={"speed": 5}).status_code == 200
-    cast(MagicMock, qt.set_sim_speed).assert_called_once_with(SimSpeedSetting.X5)
-
-
-def test_actions_need_a_campaign(
-    browsers: Browsers, owner: FakeOwner, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(owner, "game", None)
-    client = browsers.signed_in(AccountId.ADMIN, desktop=True)
-    assert client.post("/api/qt/actions/new_game").status_code == 200
-    assert client.post("/api/qt/actions/save").status_code == 404
-    assert GameContext.get() is None
 
 
 def test_older_saves_load(campaign: Game) -> None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -7,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from game.commands.revisions import REVISIONS
+from game.intel.knowledge import known_name
 from game.server.units.routes import thumbnail_name
 from game.theater import Player
 from game.viewer import Viewer
@@ -14,6 +16,17 @@ from game.viewer import Viewer
 if TYPE_CHECKING:
     from game import Game
     from game.ato import Flight, Package
+    from game.coalition import Coalition
+
+
+def startup_time(flight: Flight) -> datetime | None:
+    try:
+        return flight.flight_plan.startup_time()
+    except Exception:
+        # Such as an escort whose package was ordered home. Nothing else on the
+        # screen depends on this, so it mustn't stop the rest from being shown.
+        logging.debug("Could not estimate the startup time of %s", flight)
+        return None
 
 
 class AtoFlightJs(BaseModel):
@@ -21,6 +34,8 @@ class AtoFlightJs(BaseModel):
     revision: str
     description: str
     departure: str
+    #: None if it can't be worked out at the moment.
+    startup_time: datetime | None
     #: Only when it lands somewhere else.
     arrival: str | None
     status: str
@@ -46,6 +61,7 @@ class AtoFlightJs(BaseModel):
             revision=revision,
             description=str(flight),
             departure=flight.departure.name,
+            startup_time=startup_time(flight),
             arrival=arrival,
             status=flight.state.description.title(),
             cancelable=flight.state.cancelable,
@@ -67,9 +83,10 @@ class AtoPackageJs(BaseModel):
         title = "AtoPackage"
 
     @staticmethod
-    def for_package(package: Package) -> AtoPackageJs:
+    def for_package(coalition: Coalition, package: Package) -> AtoPackageJs:
         revision = REVISIONS.of(package.id)
-        description = f"{package.package_description} {package.target.name}"
+        description = f"{package.package_description} "
+        description += known_name(coalition, package.target)
         if package.custom_name:
             description += f" ({package.custom_name})"
         return AtoPackageJs(
@@ -94,7 +111,8 @@ class AtoJs(BaseModel):
             AtoJs(
                 side=coalition.player,
                 packages=[
-                    AtoPackageJs.for_package(p) for p in list(coalition.ato.packages)
+                    AtoPackageJs.for_package(coalition, p)
+                    for p in list(coalition.ato.packages)
                 ],
             )
             for coalition in (game.blue, game.red)

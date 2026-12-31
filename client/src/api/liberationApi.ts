@@ -5,7 +5,12 @@ import { _liberationApi } from "./_liberationApi";
 
 export enum Tags {
   FLIGHT_PLAN = "FlightPlan",
+  // What the windows and pages show. Anything can change it, so all of what is open
+  // is fetched again whenever the server says that something changed.
+  SCREEN = "Screen",
 }
+
+const screen = { providesTags: [Tags.SCREEN] };
 
 const LIST_ID = "LIST";
 
@@ -49,6 +54,27 @@ export const liberationApi = _liberationApi.enhanceEndpoints({
     listFlights: {
       providesTags: (result) => providesList(result, Tags.FLIGHT_PLAN),
     },
+    // /planning/
+    getPackageEditor: screen,
+    getNewFlightOptions: screen,
+    getAutoPackageOptions: screen,
+    getFlightEditor: screen,
+    getFlightOptions: screen,
+    getWeaponSettings: screen,
+    listKnownPlaces: screen,
+    // /bases/ and /sites/
+    getBase: screen,
+    getSite: screen,
+    getSiteOffers: screen,
+    // /air-wing/, /factions/, /transfers/ and /reports/
+    getAirWing: screen,
+    getSquadron: screen,
+    getFaction: screen,
+    listTransfers: screen,
+    getSideReport: screen,
+    // /host/
+    getStatistics: screen,
+    getDebriefing: screen,
     // /waypoints/
     listAllWaypointsForFlight: {
       providesTags: (result, error, arg) => [
@@ -62,5 +88,8 @@ export const liberationApi = _liberationApi.enhanceEndpoints({
     },
   },
 });
+
+export const refreshScreens = () =>
+  liberationApi.util.invalidateTags([Tags.SCREEN]);
 
 export * from "./_liberationApi";

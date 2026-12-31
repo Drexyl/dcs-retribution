@@ -2,8 +2,6 @@ import { Tgo as TgoModel } from "../../api/liberationApi";
 import backend from "../../api/backend";
 import {
   useClearTgoDestinationMutation,
-  useOpenNewTgoPackageDialogMutation,
-  useOpenTgoInfoDialogMutation,
   useSetTgoDestinationMutation,
 } from "../../api/liberationApi";
 import {
@@ -11,6 +9,8 @@ import {
   selectHoveredEmitter,
   setHoveredEmitter,
 } from "../../api/mapSlice";
+import { planPackage } from "../../api/planPackage";
+import { screenOpened } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { useLatest } from "../../hooks/useLatest";
 import { MovementPath, MovementPathHandle } from "../controlpoints/MovementPath";
@@ -115,8 +115,6 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
   const [putDestination, { isLoading }] = useSetTgoDestinationMutation();
   const [cancelTravel] = useClearTgoDestinationMutation();
 
-  const [openInfoDialog] = useOpenTgoInfoDialogMutation();
-  const [openNewPackageDialog] = useOpenNewTgoPackageDialogMutation();
   const dispatch = useAppDispatch();
   // Raised above other icons while this emitter (or its ring) is hovered,
   // matching the static TGO marker's behavior (#750).
@@ -163,7 +161,7 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
         eventHandlers={{
           click: () => {
             if (!hasDestination) {
-              openInfoDialog({ tgoId: props.tgo.id });
+              dispatch(screenOpened({ kind: "tgo", id: props.tgo.id }));
             }
           },
           contextmenu: () => {
@@ -173,7 +171,7 @@ function PrimaryMarker(props: PrimaryMarkerProps) {
                 "if-match": props.tgo.revision,
               });
             } else {
-              openNewPackageDialog({ tgoId: props.tgo.id });
+              dispatch(planPackage("tgo", props.tgo.id));
             }
           },
           mouseover: () =>
@@ -249,8 +247,6 @@ function SecondaryMarker(props: SecondaryMarkerProps) {
   const dispatch = useAppDispatch();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const icon = useMemo(() => iconForTgo(props.tgo), [props.tgo.sidc]);
-  const [openInfoDialog] = useOpenTgoInfoDialogMutation();
-  const [openNewPackageDialog] = useOpenNewTgoPackageDialogMutation();
   const raised = useAppSelector(
     (state) =>
       selectHighlightEmitters(state) &&
@@ -268,10 +264,10 @@ function SecondaryMarker(props: SecondaryMarkerProps) {
       zIndexOffset={raised ? 10000 : 0}
       eventHandlers={{
         click: () => {
-          openInfoDialog({ tgoId: props.tgo.id });
+          dispatch(screenOpened({ kind: "tgo", id: props.tgo.id }));
         },
         contextmenu: () => {
-          openNewPackageDialog({ tgoId: props.tgo.id });
+          dispatch(planPackage("tgo", props.tgo.id));
         },
         mouseover: () =>
           dispatch(setHoveredEmitter({ id: props.tgo.id, source: "emitter" })),

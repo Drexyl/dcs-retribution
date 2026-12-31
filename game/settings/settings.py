@@ -1888,13 +1888,15 @@ class Settings:
         elif isinstance(value, str):
             expr = value
         if expr is not None:
-            try:
-                restored = eval(expr)
-            except Exception:
-                return None
-            if isinstance(restored, enum_cls):
-                return restored
+            return Settings._enum_member(expr, enum_cls)
         return None
+
+    @staticmethod
+    def _enum_member(expr: str, enum_cls: type[Enum]) -> Optional[Enum]:
+        class_name, _, member = expr.partition(".")
+        if class_name != enum_cls.__name__:
+            return None
+        return enum_cls.__members__.get(member)
 
     @staticmethod
     def _migrate_legacy_fast_forward(state: dict[str, Any]) -> None:
@@ -2007,7 +2009,13 @@ class Settings:
     @staticmethod
     def obj_hook(obj: Any) -> Any:
         if (value := obj.get("Enum")) is not None:
-            return eval(value)
+            # Settings files are shared, so this must never run what is in them.
+            for enum_cls in {type(v) for v in Settings().__dict__.values()}:
+                if issubclass(enum_cls, Enum):
+                    member = Settings._enum_member(str(value), enum_cls)
+                    if member is not None:
+                        return member
+            return obj
         elif (value := obj.get("timedelta")) is not None:
             return timedelta(minutes=value)
         else:

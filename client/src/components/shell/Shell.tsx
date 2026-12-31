@@ -1,25 +1,30 @@
+// First, so that what is inside the shell can change its look.
+import "./shell.css";
 import {
   selectCampaignChecked,
+  selectHost,
   selectOverview,
   selectPackages,
   selectSelection,
 } from "../../api/campaignSlice";
 import { selectSelectedFlightId } from "../../api/flightsSlice";
-import { useShowAtoMutation } from "../../api/liberationApi";
-import { selectCan, selectControlsDesktop } from "../../api/sessionSlice";
+import { selectCan, selectIsRedSide } from "../../api/sessionSlice";
 import { opforShown, packageSelected, selectUi } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import LiberationMap from "../liberationmap";
+import { useFollowMission } from "../screens/Mission";
+import NewGame from "../screens/NewGame";
+import Screens from "../screens/Screens";
 import { FlightsPanel, OpforToggle, PackagesPanel } from "./AtoPanels";
 import Header from "./Header";
+import HostNotice from "./HostNotice";
 import InfoPanel from "./InfoPanel";
 import { LayersPanel, ToolStrip } from "./MapPanels";
 import CurrentPage from "./Pages";
 import Panel from "./Panel";
 import StatusBar from "./StatusBar";
 import StatusRow from "./StatusRow";
-import "./shell.css";
-import useDesktop from "./useDesktop";
+import useHost, { useOpenScreen, useShortcuts } from "./useHost";
 import { useEffect } from "react";
 
 /** Lists the packages of the side whose flight was selected on the map. */
@@ -48,32 +53,37 @@ function useFollowSelection() {
   }, [dispatch, owner, selectedPackage]);
 }
 
-/** The app's dialogs plan for the side whose packages are listed. */
-function useTellQtWhichSide() {
-  const inAppWindow = useAppSelector(selectControlsDesktop);
-  const { showOpfor } = useAppSelector(selectUi);
-  const [showAto] = useShowAtoMutation();
-  useEffect(() => {
-    if (inAppWindow) {
-      showAto({ showAtoRequest: { side: showOpfor ? "Red" : "Blue" } });
-    }
-  }, [showAto, inAppWindow, showOpfor]);
-}
-
 function NoCampaign() {
-  const desktop = useDesktop();
+  const host = useHost();
+  const open = useOpenScreen();
+  const state = useAppSelector(selectHost);
+  const isRed = useAppSelector(selectIsRedSide);
+  const ending = state?.ending ?? null;
+  // It is told from Blue's side.
+  const won = (ending === "win") !== isRed;
   return (
     <main className="page no-campaign">
-      <h1>No campaign is open</h1>
-      {desktop ? (
+      {ending !== null && (
+        <>
+          <h1>{won ? "Victory!" : "Defeat"}</h1>
+          <p>
+            {won ? "You have won the campaign." : "You have lost the campaign."}
+          </p>
+          <div className="actions">
+            <button onClick={() => open("debriefing")}>Last debriefing</button>
+          </div>
+        </>
+      )}
+      {ending === null && <h1>No campaign is open</h1>}
+      {host ? (
         <div className="actions">
-          <button className="go" onClick={() => desktop.run("new_game")}>
+          <button className="go" disabled={host.busy} onClick={host.newGame}>
             New game
           </button>
-          <button onClick={() => desktop.run("open")}>Open a campaign</button>
+          <button onClick={host.open}>Open a campaign</button>
         </div>
       ) : (
-        <p>It will appear here as soon as the host opens one.</p>
+        <p>The next one will appear here as soon as the host opens it.</p>
       )}
     </main>
   );
@@ -81,7 +91,8 @@ function NoCampaign() {
 
 export default function Shell() {
   useFollowSelection();
-  useTellQtWhichSide();
+  useFollowMission();
+  useShortcuts();
   const isAdmin = useAppSelector(selectCan("administer"));
   const { page, layersOpen } = useAppSelector(selectUi);
   const checked = useAppSelector(selectCampaignChecked);
@@ -92,6 +103,7 @@ export default function Shell() {
   return (
     <div className="shell">
       <Header />
+      <HostNotice />
       <StatusRow />
       <div className="shell-body">
         <div
@@ -118,6 +130,8 @@ export default function Shell() {
         {page === "mission" && noCampaign ? <NoCampaign /> : <CurrentPage />}
       </div>
       <StatusBar />
+      <Screens />
+      <NewGame />
     </div>
   );
 }

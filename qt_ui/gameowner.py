@@ -1,29 +1,21 @@
-"""Lets the web server change the game safely, on Qt's main thread."""
+"""Runs the campaign on Qt's main thread."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
-from datetime import datetime
 
 from PySide6.QtCore import QObject, Qt, Signal
 
-from game import Game
-from game.commands.command import Command
-from game.commands.planning import AtoCommand, PackageCommand
-from game.server import EventStream
-from game.sim import GameUpdateEvents
-from qt_ui.models import GameModel
+from game.campaignhost import CampaignHost, Installation
 
 
-class QtGameOwner(QObject):
-    """Implements game.commands.dispatcher.GameOwner. Create it on the main thread."""
+class _Poster(QObject):
+    """Create it on the main thread, which is where the work will run."""
 
     _posted = Signal(object)
 
-    def __init__(self, game_model: GameModel, parent: QObject | None = None) -> None:
-        super().__init__(parent)
-        self._game_model = game_model
+    def __init__(self) -> None:
+        super().__init__()
         # Queued, so work always waits for the main thread's event loop.
         self._posted.connect(self._run, Qt.ConnectionType.QueuedConnection)
 
@@ -33,32 +25,19 @@ class QtGameOwner(QObject):
     def post(self, work: Callable[[], None]) -> None:
         self._posted.emit(work)
 
-    def current_game(self) -> Game | None:
-        return self._game_model.game
 
-    def current_time(self) -> datetime:
-        return self._game_model.sim_controller.current_time_in_sim
+class QtCampaignHost(CampaignHost):
+    def __init__(
+        self,
+        installation: Installation,
+        on_campaign_changed: Callable[[], None] = lambda: None,
+    ) -> None:
+        super().__init__(installation)
+        self._poster = _Poster()
+        self._on_campaign_changed = on_campaign_changed
 
-    def locked(self) -> str | None:
-        if self._game_model.mission_in_progress:
-            return "The mission is being flown, so the plan can't be changed now."
-        return None
+    def post(self, work: Callable[[], None]) -> None:
+        self._poster.post(work)
 
-    def paused(self) -> AbstractContextManager[None]:
-        return self._game_model.sim_controller.paused_sim()
-
-    def publish(self, events: GameUpdateEvents) -> None:
-        EventStream.put_nowait(events)
-
-    def command_applied(self, command: Command) -> None:
-        if not isinstance(command, PackageCommand) or command.side is None:
-            return
-        if isinstance(command, AtoCommand):
-            self._game_model.ato_model_for(command.side).resync()
-            self._game_model.init_comms_registry()
-            return
-        package_model = self._game_model.ato_model_for(
-            command.side
-        ).find_matching_package_model(command.package)
-        if package_model is not None:
-            package_model.refresh()
+    def campaign_changed(self) -> None:
+        self._on_campaign_changed()

@@ -1,14 +1,21 @@
 import { selectOverview, selectSelection } from "../../api/campaignSlice";
-import { DesktopAction } from "../../api/liberationApi";
-import { selectCan } from "../../api/sessionSlice";
+import {
+  useExitAppMutation,
+  useGeneratePretenseMutation,
+  useImportLayoutsMutation,
+} from "../../api/liberationApi";
+import { selectCan, selectControlsDesktop } from "../../api/sessionSlice";
 import { pageOpened, selectUi } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import AdminPanel from "../admin/AdminPanel";
+import AssetsPage from "../screens/AssetsPage";
+import Dialog, { Confirm } from "../screens/Dialog";
+import { StrengthReport } from "../screens/Reports";
 import { FlightCard, OpforToggle } from "./AtoPanels";
-import { campaignTime, income, money } from "./format";
+import { campaignTime } from "./format";
 import { LINKS } from "./links";
 import useAto, { isAbort } from "./useAto";
-import useDesktop from "./useDesktop";
+import useHost, { useOpenScreen } from "./useHost";
 import { ReactNode, useState } from "react";
 
 function PackagesPage() {
@@ -36,9 +43,7 @@ function PackagesPage() {
                     className="flight"
                     aria-pressed={f.id === selection.flight?.id}
                     onClick={() => ato.selectFlight(p, f)}
-                    onDoubleClick={() =>
-                      ato.canEdit && !ato.busy && ato.editFlight(f)
-                    }
+                    onDoubleClick={() => !ato.busy && ato.editFlight(f)}
                   >
                     <FlightCard flight={f} />
                   </button>
@@ -54,11 +59,9 @@ function PackagesPage() {
               >
                 Show on map
               </button>
-              {ato.canEdit && (
-                <button disabled={ato.busy} onClick={() => ato.editPackage(p)}>
-                  Edit
-                </button>
-              )}
+              <button onClick={() => ato.editPackage(p)}>
+                {ato.canPlan ? "Edit" : "View"}
+              </button>
               {ato.canPlan && (
                 <>
                   <button
@@ -85,138 +88,161 @@ function PackagesPage() {
   );
 }
 
-function Actions(props: {
-  title: string;
-  needsCampaign?: boolean;
-  actions: Partial<Record<DesktopAction, string>>;
-}) {
-  const desktop = useDesktop();
-  const hasCampaign = useAppSelector(selectOverview) !== null;
-  if (desktop === null) {
-    return null;
-  }
+function Actions(props: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2>{props.title}</h2>
-      <div className="actions">
-        {(Object.entries(props.actions) as [DesktopAction, string][]).map(
-          ([action, label]) => (
-            <button
-              key={action}
-              disabled={props.needsCampaign && !hasCampaign}
-              onClick={() => desktop.run(action)}
-            >
-              {label}
-            </button>
-          ),
-        )}
-      </div>
+      <div className="actions">{props.children}</div>
     </section>
   );
 }
 
 function IntelPage() {
   const overview = useAppSelector(selectOverview);
+  const open = useOpenScreen();
   return (
     <>
       <h1>Intel</h1>
       {overview && (
-        <dl className="facts">
-          <dt>Air superiority</dt>
-          <dd>{overview.air_superiority}</dd>
-          <dt>Front line</dt>
-          <dd>{overview.front_line}</dd>
-          <dt>Economic strength</dt>
-          <dd>{overview.economy}</dd>
-        </dl>
+        <>
+          <dl className="facts">
+            <dt>Air superiority</dt>
+            <dd>{overview.air_superiority}</dd>
+            <dt>Front line</dt>
+            <dd>{overview.front_line}</dd>
+            <dt>Economic strength</dt>
+            <dd>{overview.economy}</dd>
+          </dl>
+          <Actions title="Reports">
+            <button onClick={() => open("debriefing")}>Last debriefing</button>
+            <button onClick={() => open("statistics")}>Statistics</button>
+          </Actions>
+          <StrengthReport />
+        </>
       )}
-      <Actions
-        title="Reports"
-        needsCampaign
-        actions={{ intel: "Intel details", stats: "Statistics" }}
-      />
     </>
   );
 }
 
-function AssetsPage() {
-  const overview = useAppSelector(selectOverview);
+function PretenseButton() {
+  const [asking, setAsking] = useState(false);
+  const [file, setFile] = useState<string | null>(null);
+  const [generate, { isLoading }] = useGeneratePretenseMutation();
   return (
     <>
-      <h1>Assets</h1>
-      {overview && (
-        <dl className="facts">
-          <dt>Budget</dt>
-          <dd>{money(overview.budget)}</dd>
-          <dt>Income each turn</dt>
-          <dd>{income(overview.income)}</dd>
-        </dl>
+      <button disabled={isLoading} onClick={() => setAsking(true)}>
+        {isLoading ? "Generating..." : "Generate Pretense campaign"}
+      </button>
+      {asking && (
+        <Confirm
+          title="Generate a Pretense campaign"
+          action="Generate"
+          onCancel={() => setAsking(false)}
+          onConfirm={async () => {
+            const result = await generate();
+            if ("data" in result) {
+              setFile(result.data);
+            }
+          }}
+        >
+          <p>
+            This makes one mission in which the campaign goes on by itself while
+            you play. The campaign that is open here isn&apos;t changed.
+          </p>
+        </Confirm>
       )}
-      <Actions
-        title="Manage"
-        needsCampaign
-        actions={{
-          air_wing: "Air wing",
-          transfers: "Transfers",
-          finances: "Finances",
-        }}
-      />
+      {file !== null && (
+        <Dialog
+          title="The Pretense campaign is ready"
+          label="The Pretense campaign is ready"
+          onClose={() => setFile(null)}
+        >
+          <p>
+            Start the mission <code>{file}</code> from your DCS missions folder.
+          </p>
+        </Dialog>
+      )}
     </>
+  );
+}
+
+function ImportLayoutsButton() {
+  const [importLayouts, { isLoading, isSuccess }] = useImportLayoutsMutation();
+  return (
+    <button
+      disabled={isLoading}
+      title="Reads the unit layouts from resources/layouts again"
+      onClick={() => importLayouts()}
+    >
+      {isLoading
+        ? "Importing..."
+        : isSuccess
+          ? "Layouts imported"
+          : "Import layouts"}
+    </button>
   );
 }
 
 function SettingsPage() {
   const isAdmin = useAppSelector(selectCan("administer"));
+  const inAppWindow = useAppSelector(selectControlsDesktop);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [exit] = useExitAppMutation();
+  const open = useOpenScreen();
+  const host = useHost();
   return (
     <>
       <h1>Settings</h1>
-      <Actions
-        title="Campaign"
-        actions={{ new_game: "New game", open: "Open" }}
-      />
-      <Actions
-        title="This campaign"
-        needsCampaign
-        actions={{
-          save: "Save",
-          save_as: "Save as",
-          settings: "Campaign settings",
-          notes: "Notes",
-          stats: "Statistics",
-          generate_pretense: "Generate Pretense campaign",
-        }}
-      />
-      <Actions
-        title="App"
-        actions={{
-          preferences: "Preferences",
-          import_layouts: "Import layouts",
-          logs: "Logs",
-          about: "About",
-          exit: "Exit",
-        }}
-      />
-      {isAdmin && (
-        <section>
-          <h2>People</h2>
-          <div className="actions">
-            <button onClick={() => setAdminOpen(true)}>
-              Accounts &amp; access
+      {host && (
+        <>
+          <Actions title="Campaign">
+            <button disabled={host.busy} onClick={host.newGame}>
+              New game
             </button>
-          </div>
-        </section>
+            <button onClick={host.open}>Open</button>
+          </Actions>
+          {host.hasCampaign && (
+            <Actions title="This campaign">
+              <button disabled={host.busy} onClick={host.save}>
+                Save
+              </button>
+              <button onClick={host.saveAs}>Save as</button>
+              <button onClick={() => open("settings")}>
+                Campaign settings
+              </button>
+              <button onClick={() => open("notes")}>Notes</button>
+              <PretenseButton />
+            </Actions>
+          )}
+        </>
       )}
-      <section>
-        <h2>Links</h2>
-        <div className="actions">
-          {Object.entries(LINKS).map(([label, url]) => (
-            <a key={label} href={url} target="_blank" rel="noreferrer">
-              {label}
-            </a>
-          ))}
-        </div>
-      </section>
+      <Actions title="App">
+        {inAppWindow && (
+          <button onClick={() => open("preferences")}>Preferences</button>
+        )}
+        {isAdmin && (
+          <>
+            <ImportLayoutsButton />
+            <button onClick={() => open("logs")}>Logs</button>
+          </>
+        )}
+        <button onClick={() => open("about")}>About</button>
+        {inAppWindow && <button onClick={() => exit()}>Exit</button>}
+      </Actions>
+      {isAdmin && (
+        <Actions title="People">
+          <button onClick={() => setAdminOpen(true)}>
+            Accounts &amp; access
+          </button>
+        </Actions>
+      )}
+      <Actions title="Links">
+        {Object.entries(LINKS).map(([label, url]) => (
+          <a key={label} href={url} target="_blank" rel="noreferrer">
+            {label}
+          </a>
+        ))}
+      </Actions>
       {adminOpen && isAdmin && (
         <AdminPanel onClose={() => setAdminOpen(false)} />
       )}

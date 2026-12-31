@@ -20,8 +20,6 @@ jest.mock("react-leaflet", () => ({
 
 jest.mock("../../api/liberationApi", () => ({
   useClearTgoDestinationMutation: () => [jest.fn()],
-  useOpenNewTgoPackageDialogMutation: () => [jest.fn()],
-  useOpenTgoInfoDialogMutation: () => [jest.fn()],
   useSetTgoDestinationMutation: () => [jest.fn(), { isLoading: false }],
 }));
 

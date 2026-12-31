@@ -137,7 +137,7 @@ venv/Scripts/python.exe -m pip install ../pydcs        # test against the local 
    the Retribution PR description (step 6). Don't
    write unit yaml, icons or faction entries unless the human asks. That's separate
    new-unit work. Exception: a new variant of an existing aircraft (e.g. `F-14BU`) may
-   only need an icon alias in `qt_ui/uiconstants.py`. Propose it and don't do it silently.
+   only need a banner alias in `aircraft_banner_for` (`game/dcs/unitimages.py`). Propose it and don't do it silently.
 3. **Changelog:** add under the top version's `## Features/Improvements`:
    `* **[Engine]** Support for DCS <version>` plus, if any, `including <new flyable modules>`.
    If a previous `[Engine] Support for DCS` line exists for the same unreleased version,

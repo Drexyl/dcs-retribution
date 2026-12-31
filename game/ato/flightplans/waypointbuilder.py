@@ -19,7 +19,7 @@ from dcs.mapping import Point, Vector2
 from game.ato.flightwaypoint import AltitudeReference, FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.weapons import WeaponType
-from game.intel.knowledge import known_targets
+from game.intel.knowledge import known_name, known_targets
 from game.theater import (
     ControlPoint,
     MissionTarget,
@@ -245,6 +245,9 @@ class WaypointBuilder:
             pretty_name="Split",
         )
 
+    def _name_of(self, target: MissionTarget) -> str:
+        return known_name(self.flight.coalition, target)
+
     def ingress(
         self,
         ingress_type: FlightWaypointType,
@@ -282,8 +285,8 @@ class WaypointBuilder:
             ),
             alt,
             alt_type,
-            description=f"INGRESS on {objective.name}",
-            pretty_name=f"INGRESS on {objective.name}",
+            description=f"INGRESS on {self._name_of(objective)}",
+            pretty_name=f"INGRESS on {self._name_of(objective)}",
             targets=known_targets(self.flight.coalition, objective),
         )
 
@@ -311,8 +314,8 @@ class WaypointBuilder:
             position,
             self.get_combat_altitude,
             alt_type,
-            description=f"EGRESS from {target.name}",
-            pretty_name=f"EGRESS from {target.name}",
+            description=f"EGRESS from {self._name_of(target)}",
+            pretty_name=f"EGRESS from {self._name_of(target)}",
         )
 
     def bai_group(self, target: StrikeTarget) -> FlightWaypoint:
@@ -348,7 +351,7 @@ class WaypointBuilder:
         )
 
     def strike_area(self, target: MissionTarget) -> FlightWaypoint:
-        return self._target_area(f"STRIKE {target.name}", target)
+        return self._target_area(f"STRIKE {self._name_of(target)}", target)
 
     def sead_area(self, target: MissionTarget) -> FlightWaypoint:
         alt_type: AltitudeReference = "BARO"
@@ -356,14 +359,14 @@ class WaypointBuilder:
             alt_type = "RADIO"
 
         return self._target_area(
-            f"SEAD on {target.name}",
+            f"SEAD on {self._name_of(target)}",
             target,
             altitude=self.get_combat_altitude,
             alt_type=alt_type,
         )
 
     def dead_area(self, target: MissionTarget) -> FlightWaypoint:
-        return self._target_area(f"DEAD on {target.name}", target)
+        return self._target_area(f"DEAD on {self._name_of(target)}", target)
 
     def armed_recon_area(self, target: MissionTarget) -> FlightWaypoint:
         # Force AI aircraft to fly towards target area
@@ -373,7 +376,7 @@ class WaypointBuilder:
         if self.is_helo or alt.feet <= AGL_TRANSITION_ALT:
             alt_type = "RADIO"
         return self._target_area(
-            f"ARMED RECON {target.name}",
+            f"ARMED RECON {self._name_of(target)}",
             target,
             altitude=alt,
             alt_type=alt_type,
@@ -381,7 +384,9 @@ class WaypointBuilder:
         )
 
     def oca_strike_area(self, target: MissionTarget) -> FlightWaypoint:
-        return self._target_area(f"ATTACK {target.name}", target, flyover=True)
+        return self._target_area(
+            f"ATTACK {self._name_of(target)}", target, flyover=True
+        )
 
     def assault_area(self, target: MissionTarget) -> FlightWaypoint:
         """A destination waypoint used by air-assault ground troops.
@@ -391,7 +396,7 @@ class WaypointBuilder:
         """
         # TODO: Add a property that can hide this waypoint from the player's flight
         # plan.
-        return self._target_area(f"ASSAULT {target.name}", target)
+        return self._target_area(f"ASSAULT {self._name_of(target)}", target)
 
     def _target_area(
         self,

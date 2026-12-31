@@ -45,23 +45,21 @@ function ItemButtons(props: {
   onClone: () => void;
   onCancel: () => void;
 }) {
-  const { canEdit, canPlan, busy } = props.ato;
+  const { canPlan, busy } = props.ato;
   if (!canPlan) {
     return null;
   }
   const disabled = props.item === null || busy;
   return (
     <div className="item-buttons">
-      {canEdit && (
-        <button
-          disabled={disabled}
-          onClick={props.onEdit}
-          aria-label={`Edit ${props.what}`}
-        >
-          <Icon name="edit" />
-          Edit
-        </button>
-      )}
+      <button
+        disabled={disabled}
+        onClick={props.onEdit}
+        aria-label={`Edit ${props.what}`}
+      >
+        <Icon name="edit" />
+        Edit
+      </button>
       <button
         className="go"
         disabled={disabled}
@@ -136,7 +134,7 @@ export function PackagesPanel() {
 
   return (
     <Panel title="Packages" icon="package" className="grow">
-      {ato.canEdit && (
+      {ato.canPlan && (
         <p className="tip">
           <Icon name="info" />
           <span>
@@ -154,9 +152,7 @@ export function PackagesPanel() {
               aria-pressed={p.id === selected?.id}
               onClick={() => ato.selectPackage(p)}
               onKeyDown={(e) => onKeyDown(e, p)}
-              onDoubleClick={() =>
-                ato.canEdit && !ato.busy && ato.editPackage(p)
-              }
+              onDoubleClick={() => !ato.busy && ato.editPackage(p)}
             >
               <span>{p.description}</span>
               <span>TOT at {campaignTime(p.time_over_target)}</span>
@@ -228,7 +224,7 @@ export function FlightsPanel() {
 
   return (
     <Panel title="Flights" icon="aircraft" className="grow">
-      {ato.canEdit && (
+      {ato.canPlan && (
         <p className="tip">
           <Icon name="info" />
           <span>
@@ -244,9 +240,7 @@ export function FlightsPanel() {
               className="flight"
               aria-pressed={f.id === selected?.id}
               onClick={() => ato.selectFlight(owner, f)}
-              onDoubleClick={() =>
-                ato.canEdit && !ato.busy && ato.editFlight(f)
-              }
+              onDoubleClick={() => !ato.busy && ato.editFlight(f)}
             >
               <FlightCard flight={f} />
             </button>

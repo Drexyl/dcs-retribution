@@ -1,13 +1,11 @@
-import {
-  useOpenNewTgoPackageDialogMutation,
-  useOpenTgoInfoDialogMutation,
-} from "../../api/liberationApi";
 import { Tgo as TgoModel } from "../../api/liberationApi";
 import {
   selectHighlightEmitters,
   selectHoveredEmitter,
   setHoveredEmitter,
 } from "../../api/mapSlice";
+import { planPackage } from "../../api/planPackage";
+import { screenOpened } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import MobileTgo from "./MobileTgo";
 import { SuspectedArea, TgoTooltip, iconForTgo } from "./shared";
@@ -18,8 +16,6 @@ interface TgoProps {
 }
 
 function StaticTgo(props: TgoProps) {
-  const [openNewPackageDialog] = useOpenNewTgoPackageDialogMutation();
-  const [openInfoDialog] = useOpenTgoInfoDialogMutation();
   const dispatch = useAppDispatch();
   // Raised above other icons while this emitter (or its ring) is hovered.
   const raised = useAppSelector(
@@ -34,10 +30,10 @@ function StaticTgo(props: TgoProps) {
       zIndexOffset={raised ? 10000 : 0}
       eventHandlers={{
         click: () => {
-          openInfoDialog({ tgoId: props.tgo.id });
+          dispatch(screenOpened({ kind: "tgo", id: props.tgo.id }));
         },
         contextmenu: () => {
-          openNewPackageDialog({ tgoId: props.tgo.id });
+          dispatch(planPackage("tgo", props.tgo.id));
         },
         // Hovering the emitter highlights its ring (and vice versa).
         mouseover: () =>

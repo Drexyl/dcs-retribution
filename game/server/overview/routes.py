@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from starlette.responses import Response
 
 from game import Game
+from game.campaignhost import CampaignHost
 from game.commands.errors import InvalidCommandError
 from game.commands.turn import SetSideReady
 from game.server.auth import Viewer, current_viewer
@@ -23,6 +24,7 @@ MAX_MESSAGES = 300
 @router.get("/overview", operation_id="get_overview", response_model=OverviewJs | None)
 def overview(
     game: Game | None = Depends(GameContext.get),
+    host: CampaignHost = Depends(GameContext.host),
     viewer: Viewer = Depends(current_viewer),
 ) -> OverviewJs | None:
     if game is None:
@@ -32,7 +34,8 @@ def overview(
         game,
         viewer,
         dispatcher.current_time() or game.conditions.start_time,
-        dispatcher.locked() is not None,
+        host.mission.in_progress,
+        dispatcher.locked(),
     )
 
 

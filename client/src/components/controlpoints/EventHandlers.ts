@@ -1,19 +1,17 @@
-import {
-  ControlPoint,
-  useOpenControlPointInfoDialogMutation,
-  useOpenNewControlPointPackageDialogMutation,
-} from "../../api/liberationApi";
+import { ControlPoint } from "../../api/liberationApi";
+import { planPackage } from "../../api/planPackage";
+import { screenOpened } from "../../api/uiSlice";
+import { useAppDispatch } from "../../app/hooks";
 
 export const useLocationMarkerEventHandlers = (controlPoint: ControlPoint) => {
-  const [openInfoDialog] = useOpenControlPointInfoDialogMutation();
-  const [openNewPackageDialog] = useOpenNewControlPointPackageDialogMutation();
+  const dispatch = useAppDispatch();
   return {
     click: () => {
-      openInfoDialog({ cpId: controlPoint.id });
+      dispatch(screenOpened({ kind: "base", id: controlPoint.id }));
     },
 
     contextmenu: () => {
-      openNewPackageDialog({ cpId: controlPoint.id });
+      dispatch(planPackage("control-point", controlPoint.id));
     },
   };
 };

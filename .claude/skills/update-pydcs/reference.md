@@ -52,9 +52,9 @@ don't work around it.
 - Unit yaml files are named by DCS unit id:
   `resources/units/aircraft/<id>.yaml` (planes + helicopters),
   `resources/units/ground_units/<id>.yaml`, `resources/units/ships/<id>.yaml`.
-- Aircraft icons: `resources/ui/units/aircrafts/icons/<id>_24.jpg`, or an alias in
-  `qt_ui/uiconstants.py::load_aircraft_icons` for variants
-  (e.g. `AIRCRAFT_ICONS["F-14BU"] = AIRCRAFT_ICONS["F-14A-135-GR"]`).
+- Aircraft icons: `resources/ui/units/aircrafts/icons/<id>_24.jpg`, or for variants the
+  name of an existing banner in `game/dcs/unitimages.py::aircraft_banner_for`
+  (e.g. `F-14BU` uses the one of `F-14A-135-GR`).
 
 ## Past updates to learn from
 

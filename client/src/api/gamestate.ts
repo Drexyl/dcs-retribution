@@ -2,7 +2,7 @@ import { AppDispatch } from "../app/store";
 import { gameLoaded, gameUnloaded } from "./actions";
 import backend from "./backend";
 import { GameUpdateEvents, handleStreamedEvents } from "./eventstream";
-import { Game } from "./liberationApi";
+import { Game, refreshScreens } from "./liberationApi";
 import type { PanelFeed } from "./panelFeed";
 import { sessionEnded } from "./sessionSlice";
 
@@ -70,6 +70,7 @@ export class CampaignFeed {
       );
       this.recenter = false;
     }
+    this.dispatch(refreshScreens());
     const missed = this.waiting ?? [];
     this.waiting = null;
     missed.forEach((events) => handleStreamedEvents(this.dispatch, events));

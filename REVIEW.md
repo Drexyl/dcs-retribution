@@ -96,7 +96,7 @@ and catch most of these from domain knowledge.
   weapons instead of a pydcs export (#194, #663, #484), mod weapons referenced through
   `Weapons` instead of the mod's class (#277, #496, #120), unit yaml filename not matching
   the DCS id (#645), radios declared for an aircraft without a radio panel (#658, #360),
-  missing `@vehicle_mod` (#693), mod version not updated in `QGeneratorSettings.py` (#856),
+  missing `@vehicle_mod` (#693), mod version not updated in `MODS` in `game/campaignhost/newgame.py` (#856),
   two incompatible packs enabled at once (#851, #940).
 - **Payloads**: names use `Retribution <FlightType value>` (#435). CLSIDs must exist (#918,
   #826) and `unitType` must match the aircraft (#889).

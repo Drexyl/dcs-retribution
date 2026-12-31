@@ -67,7 +67,10 @@ class FlightMembers(IFlightRoster):
         if self.flight.squadron.aircraft.variant_id == "F-15I Ra'am":
             loadout.pylons[16] = Weapon.with_clsid("{IDF_MODS_PROJECT_F-15I_Raam_Dome}")
         for _ in range(new_size - self.max_size):
-            member = FlightMember(self.flight.squadron.claim_available_pilot(), loadout)
+            # Flights with one loadout for everyone share it again when it changes.
+            member = FlightMember(
+                self.flight.squadron.claim_available_pilot(), loadout.clone()
+            )
             member.use_custom_loadout = loadout.is_custom
             self.members.append(member)
 

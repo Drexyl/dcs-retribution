@@ -12,6 +12,7 @@ def _coalition(player: Player, automate_aircraft: bool) -> tuple[MagicMock, Magi
     control_point = MagicMock()
     coalition = MagicMock(spec=Coalition)
     coalition.player = player
+    coalition.plans_automatically = True
     coalition.game = SimpleNamespace(
         settings=SimpleNamespace(automate_aircraft_reinforcements=automate_aircraft),
         theater=SimpleNamespace(control_points_for=lambda _: [control_point]),
@@ -37,3 +38,11 @@ def test_blue_orders_refunded_with_automation() -> None:
     coalition, squadron = _coalition(Player.BLUE, automate_aircraft=True)
     Coalition.refund_outstanding_orders(coalition)
     squadron.refund_orders.assert_called_once()
+
+
+@pytest.mark.parametrize("automate_aircraft", [True, False])
+def test_red_orders_kept_when_people_run_red(automate_aircraft: bool) -> None:
+    coalition, squadron = _coalition(Player.RED, automate_aircraft)
+    coalition.plans_automatically = False
+    Coalition.refund_outstanding_orders(coalition)
+    squadron.refund_orders.assert_not_called()

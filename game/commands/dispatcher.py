@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from game.sim import GameUpdateEvents
 
 C = TypeVar("C", bound=Command)
+T = TypeVar("T")
 
 #: Long enough to sit out an ordinary pause, short of a browser giving up.
 DEFAULT_TIMEOUT_SECONDS = 20.0
@@ -84,16 +85,23 @@ class CommandDispatcher:
         """Runs a command on the owning thread, returning it and its description.
 
         `build` looks its targets up in the game it is given, since another game may
-        have been loaded while the command was waiting. Must not be called from the
-        owning thread, which would wait for itself.
+        have been loaded while the command was waiting.
         """
-        future: Future[tuple[C, str]] = Future()
+        return self.call(lambda: self._run(build, viewer, expected_revision))
+
+    def call(self, function: Callable[[], T]) -> T:
+        """Runs something else on the owning thread, such as opening a campaign.
+
+        Unlike `execute`, this doesn't check whether the campaign may be changed. Must
+        not be called from the owning thread, which would wait for itself.
+        """
+        future: Future[T] = Future()
 
         def work() -> None:
             if not future.set_running_or_notify_cancel():
                 return
             try:
-                future.set_result(self._run(build, viewer, expected_revision))
+                future.set_result(function())
             except Exception as ex:
                 future.set_exception(ex)
 

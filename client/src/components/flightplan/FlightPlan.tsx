@@ -1,12 +1,7 @@
 import { Flight } from "../../api/liberationApi";
-import {
-  useGetCommitBoundaryForFlightQuery,
-  useSelectFlightMutation,
-} from "../../api/liberationApi";
+import { useGetCommitBoundaryForFlightQuery } from "../../api/liberationApi";
 import { selectFlight as flightSelected } from "../../api/flightsSlice";
-import { selectControlsDesktop } from "../../api/sessionSlice";
-import { CLASSIC_UI } from "../../app/classic";
-import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { useAppDispatch } from "../../app/hooks";
 import WaypointMarker from "../waypointmarker";
 import { Polyline as LPolyline } from "leaflet";
 import { ReactElement, useEffect, useRef } from "react";
@@ -35,10 +30,7 @@ const pathColor = (props: FlightPlanProps) => {
 function FlightPlanPath(props: FlightPlanProps) {
   const color = pathColor(props);
   const waypoints = props.flight.waypoints;
-  const [selectFlight] = useSelectFlightMutation();
   const dispatch = useAppDispatch();
-  // The old layout's package lists belong to Qt.
-  const selectInQt = useAppSelector(selectControlsDesktop) && CLASSIC_UI;
 
   const polylineRef = useRef<LPolyline | null>(null);
 
@@ -72,39 +64,28 @@ function FlightPlanPath(props: FlightPlanProps) {
     .filter((waypoint) => waypoint.include_in_path)
     .map((waypoint) => waypoint.position);
 
-  // Hovering an interactive flight plan highlights the route in yellow, and clicking
-  // it selects the flight and its package. Selecting in the Qt sidebar only works for
-  // blue.
-  const interactive = props.flight.blue || !selectInQt;
-
+  // Hovering a flight plan highlights the route in yellow, and clicking it selects
+  // the flight and its package.
   return (
     <Polyline
       positions={points}
-      pathOptions={{ color: color, interactive: interactive }}
+      pathOptions={{ color: color }}
       ref={polylineRef}
-      eventHandlers={
-        interactive
-          ? {
-              mouseover: () => {
-                polylineRef.current?.setStyle({ color: SELECTED_PATH });
-                polylineRef.current?.bringToFront();
-              },
-              mouseout: () => {
-                if (!props.selected) {
-                  polylineRef.current?.setStyle({ color: color });
-                  polylineRef.current?.bringToBack();
-                }
-              },
-              click: () => {
-                if (selectInQt) {
-                  selectFlight({ flightId: props.flight.id });
-                } else {
-                  dispatch(flightSelected(props.flight.id));
-                }
-              },
-            }
-          : undefined
-      }
+      eventHandlers={{
+        mouseover: () => {
+          polylineRef.current?.setStyle({ color: SELECTED_PATH });
+          polylineRef.current?.bringToFront();
+        },
+        mouseout: () => {
+          if (!props.selected) {
+            polylineRef.current?.setStyle({ color: color });
+            polylineRef.current?.bringToBack();
+          }
+        },
+        click: () => {
+          dispatch(flightSelected(props.flight.id));
+        },
+      }}
     />
   );
 }

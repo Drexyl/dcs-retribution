@@ -52,6 +52,9 @@ class Coalition:
         self.downed_pilots: list[DownedPilot] = []
         #: The last turn this side's commander declared finished planning.
         self.ready_turn: int | None = None
+        #: False while people plan everything for this side, so nothing they decided is
+        #: undone or added to.
+        self.plans_automatically = True
         #: What this side knows about its enemy. Only used with fog of war.
         self.intel = IntelStore()
 
@@ -140,6 +143,7 @@ class Coalition:
         if "downed_pilots" not in state:
             state["downed_pilots"] = []
         state.setdefault("ready_turn", None)
+        state.setdefault("plans_automatically", True)
         if "intel" not in state:
             state["intel"] = IntelStore()
 
@@ -232,7 +236,7 @@ class Coalition:
         with logged_duration("Transport planning"):
             self.transfers.plan_transports(self.game.conditions.start_time, events)
 
-        if not is_turn_0:
+        if not is_turn_0 and self.plans_automatically:
             self.plan_missions(self.game.conditions.start_time)
         self.plan_procurement()
 
@@ -242,11 +246,12 @@ class Coalition:
         # be refunding the ground units, and if they have air automated but not ground
         # we should be refunding air units.
         # Only the player's (blue) orders are kept when automation is off. OPFOR's are
-        # always refunded so its procurement AI can re-plan them.
-        if (
-            self.player.is_blue
-            and not self.game.settings.automate_aircraft_reinforcements
-        ):
+        # refunded so its procurement AI can re-plan them, unless people run it.
+        if self.player.is_blue:
+            automated = self.game.settings.automate_aircraft_reinforcements
+        else:
+            automated = self.plans_automatically
+        if not automated:
             return
 
         for cp in self.game.theater.control_points_for(self.player):
@@ -277,9 +282,9 @@ class Coalition:
             manage_front_line = self.game.settings.automate_front_line_reinforcements
             manage_aircraft = self.game.settings.automate_aircraft_reinforcements
         else:
-            manage_runways = True
-            manage_front_line = True
-            manage_aircraft = True
+            manage_runways = self.plans_automatically
+            manage_front_line = self.plans_automatically
+            manage_aircraft = self.plans_automatically
 
         self.budget = ProcurementAi(
             self.game,

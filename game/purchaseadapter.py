@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 from abc import abstractmethod
-from typing import Any, Callable, Generic, Optional, TypeVar
+from typing import Any, TYPE_CHECKING, Callable, Generic, Optional, TypeVar
 
 from game import Game
 from game.coalition import Coalition
@@ -8,6 +10,9 @@ from game.dcs.groundunittype import GroundUnitType
 from game.dcs.unittype import UnitType
 from game.squadrons import Squadron
 from game.theater import ControlPoint, ParkingType
+
+if TYPE_CHECKING:
+    from game.sim import GameUpdateEvents
 
 ItemType = TypeVar("ItemType")
 
@@ -145,15 +150,23 @@ class GroundUnitPurchaseAdapter(PurchaseAdapter[GroundUnitType]):
         coalition: Coalition,
         game: Game,
         inventory_changed: Optional[Callable[[], None]] = None,
+        authorized: bool = False,
+        events: GameUpdateEvents | None = None,
     ) -> None:
+        """`authorized` is for a side's own commander, who needs no cheat.
+
+        Changes are added to `events` if given, and otherwise published at once.
+        """
         super().__init__(coalition)
         self.control_point = control_point
         self.game = game
         self.inventory_changed = inventory_changed
+        self.authorized = authorized
+        self.events = events
 
     def _authorized(self) -> bool:
         owner = self.control_point.captured
-        return owner.is_blue or (
+        return (self.authorized or owner.is_blue) or (
             owner.is_red and self.game.settings.enable_enemy_buy_sell
         )
 
@@ -182,6 +195,9 @@ class GroundUnitPurchaseAdapter(PurchaseAdapter[GroundUnitType]):
                 self._publish_motorpool_update()
 
     def _publish_motorpool_update(self) -> None:
+        if self.events is not None:
+            self.game.refresh_motorpools(self.control_point, events=self.events)
+            return
         from game.server import EventStream
         from game.sim import GameUpdateEvents
 
@@ -210,7 +226,7 @@ class GroundUnitPurchaseAdapter(PurchaseAdapter[GroundUnitType]):
         # Only OPFOR, through the buy/sell cheat, can sell reserve units.
         return (
             self.control_point.captured.is_red
-            and self._authorized()
+            and self.game.settings.enable_enemy_buy_sell
             and self.current_quantity_of(item) > 0
         )
 

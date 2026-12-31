@@ -1,19 +1,22 @@
 import {
-  selectDesktopState,
+  selectHost,
   selectOverview,
   selectPackages,
 } from "../../api/campaignSlice";
 import {
   Overview,
   SideReady,
+  usePassTurnMutation,
   useSetSideReadyMutation,
   useSetSimSpeedMutation,
 } from "../../api/liberationApi";
 import { selectCan } from "../../api/sessionSlice";
-import { useAppSelector } from "../../app/hooks";
+import { AssetsTab, assetsOpened, pageOpened } from "../../api/uiSlice";
+import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { TakeOffButton } from "../screens/Mission";
 import { campaignDate, campaignTime, income, money } from "./format";
 import { Icon, IconName } from "./icons";
-import useDesktop from "./useDesktop";
+import { useOpenScreen } from "./useHost";
 import { ReactNode } from "react";
 
 function Card(props: {
@@ -21,7 +24,6 @@ function Card(props: {
   icon: IconName;
   className: string;
   aside?: ReactNode;
-  // Opens the app's window with the details, where there is one.
   onDetails?: { label: string; open: () => void } | false | null;
   children: ReactNode;
 }) {
@@ -87,18 +89,18 @@ function ReadyControl(props: { turn: number; side: SideReady }) {
 }
 
 function SimSpeed(props: { disabled: boolean }) {
-  const desktop = useAppSelector(selectDesktopState);
+  const host = useAppSelector(selectHost);
   const [setSpeed] = useSetSimSpeedMutation();
-  if (!desktop?.show_sim_speed) {
+  if (!host?.show_sim_speed) {
     return null;
   }
   return (
     <div className="sim-speed" role="group" aria-label="Simulation speed">
-      {desktop.sim_speeds.map((speed) => (
+      {host.sim_speeds.map((speed) => (
         <button
           key={speed}
           disabled={props.disabled}
-          aria-pressed={speed === desktop.sim_speed}
+          aria-pressed={speed === host.sim_speed}
           onClick={() => setSpeed({ simSpeedRequest: { speed } })}
         >
           {speed === 0 ? "Paused" : `${speed}x`}
@@ -110,13 +112,15 @@ function SimSpeed(props: { disabled: boolean }) {
 
 function ProceedCard(props: { overview: Overview }) {
   const { overview } = props;
-  const desktop = useDesktop();
+  const isAdmin = useAppSelector(selectCan("administer"));
+  const open = useOpenScreen();
+  const [passTurn, passing] = usePassTurnMutation();
   const packages = useAppSelector(selectPackages(overview.side));
   const players = packages
     .flatMap((p) => p.flights)
     .reduce((sum, f) => sum + f.player_slots, 0);
   const starting = overview.turn === 0;
-  const blocked = desktop === null || desktop.busy || overview.in_mission;
+  const blocked = passing.isLoading || overview.locked !== null;
   return (
     <Card
       title="Proceed"
@@ -124,26 +128,27 @@ function ProceedCard(props: { overview: Overview }) {
       className="proceed"
       aside={<span className="players">Max Players: {players}</span>}
     >
-      <div className="proceed-row">
-        {desktop && (
-          <>
-            <button
-              disabled={blocked}
-              onClick={() => desktop.run("pass_turn", overview.turn)}
-            >
-              {starting ? "BEGIN CAMPAIGN" : "PASS TURN"}
-            </button>
-            <button
-              className="go"
-              disabled={blocked || starting}
-              onClick={() => desktop.run("take_off", overview.turn)}
-            >
+      {isAdmin && (
+        <div className="proceed-row">
+          <button
+            disabled={blocked}
+            onClick={() => passTurn({ turnRequest: { turn: overview.turn } })}
+          >
+            {starting ? "BEGIN CAMPAIGN" : "PASS TURN"}
+          </button>
+          {overview.in_mission ? (
+            <button className="go" onClick={() => open("mission")}>
               <Icon name="aircraft" />
-              TAKE OFF
+              MISSION
             </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <TakeOffButton
+              turn={overview.turn}
+              disabled={blocked || starting}
+            />
+          )}
+        </div>
+      )}
       <div className="proceed-row">
         {overview.ready.map((side) => (
           <ReadyControl key={side.side} turn={overview.turn} side={side} />
@@ -156,11 +161,14 @@ function ProceedCard(props: { overview: Overview }) {
 
 export default function StatusRow() {
   const overview = useAppSelector(selectOverview);
-  const desktop = useDesktop();
+  const dispatch = useAppDispatch();
+  const isAdmin = useAppSelector(selectCan("administer"));
+  const open = useOpenScreen();
   if (overview === null) {
     return null;
   }
   const { weather } = overview;
+  const openAssets = (tab: AssetsTab) => dispatch(assetsOpened(tab));
   const budget = `${money(overview.budget)} (${income(overview.income)})`;
   return (
     <div className="status-row">
@@ -182,15 +190,18 @@ export default function StatusRow() {
         icon={weatherIcon(weather.icon)}
         className="weather"
         onDetails={
-          desktop && {
+          isAdmin && {
             label: "Change time and weather",
-            open: () => desktop.run("conditions"),
+            open: () => open("conditions"),
           }
         }
       >
         <div>
           <p>{weather.rain}</p>
           <p>{weather.fog}</p>
+          {weather.cloud_base_m !== null && (
+            <p>Base {Math.round(weather.cloud_base_m / 0.3048)} ft</p>
+          )}
         </div>
         <table>
           <tbody>
@@ -205,28 +216,22 @@ export default function StatusRow() {
         </table>
       </Card>
       <Card title="Budget" icon="budget" className="budget">
-        {desktop ? (
-          <button
-            className="go"
-            title="Open the finances"
-            onClick={() => desktop.run("finances")}
-          >
-            {budget}
-          </button>
-        ) : (
-          <p>{budget}</p>
-        )}
+        <button
+          className="go"
+          title="Open the finances"
+          onClick={() => openAssets("finances")}
+        >
+          {budget}
+        </button>
       </Card>
       <Card
         title="Intel"
         icon="intel"
         className="intel"
-        onDetails={
-          desktop && {
-            label: "Open the intel details",
-            open: () => desktop.run("intel"),
-          }
-        }
+        onDetails={{
+          label: "Open the intel details",
+          open: () => dispatch(pageOpened("intel")),
+        }}
       >
         <dl>
           <dt>Air superiority:</dt>
@@ -237,14 +242,12 @@ export default function StatusRow() {
           <dd>{overview.economy}</dd>
         </dl>
       </Card>
-      {desktop && (
-        <Card title="Misc" icon="layers" className="misc">
-          <div>
-            <button onClick={() => desktop.run("air_wing")}>AIR WING</button>
-            <button onClick={() => desktop.run("transfers")}>TRANSFERS</button>
-          </div>
-        </Card>
-      )}
+      <Card title="Misc" icon="layers" className="misc">
+        <div>
+          <button onClick={() => openAssets("squadrons")}>AIR WING</button>
+          <button onClick={() => openAssets("transfers")}>TRANSFERS</button>
+        </div>
+      </Card>
       <ProceedCard overview={overview} />
     </div>
   );

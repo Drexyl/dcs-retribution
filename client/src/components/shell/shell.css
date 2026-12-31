@@ -1,5 +1,4 @@
-.shell,
-.classic {
+.shell {
   color: var(--text);
   background: var(--backdrop);
   font-size: 14px;
@@ -13,8 +12,7 @@
   gap: var(--gap);
 }
 
-.shell *,
-.classic * {
+.shell * {
   box-sizing: border-box;
 }
 
@@ -75,8 +73,7 @@
   border-color: var(--stop-line);
 }
 
-.shell :focus-visible,
-.classic :focus-visible {
+.shell :focus-visible {
   outline: 2px solid #6fb7f2;
   outline-offset: 1px;
 }
@@ -375,16 +372,14 @@
   padding: 9px 14px;
 }
 
-.shell .check,
-.classic .check {
+.shell .check {
   display: flex;
   align-items: center;
   gap: 9px;
   cursor: pointer;
 }
 
-.shell .check input,
-.classic .check input {
+.shell .check input {
   margin: 0;
   width: 14px;
   height: 14px;
@@ -509,8 +504,7 @@
   flex-direction: column;
 }
 
-.shell .tool-strip button,
-.classic .tool-strip button {
+.shell .tool-strip button {
   width: 40px;
   height: 40px;
   padding: 0;
@@ -519,8 +513,7 @@
   border-color: var(--line);
 }
 
-.shell .tool-strip button[aria-pressed="true"],
-.classic .tool-strip button[aria-pressed="true"] {
+.shell .tool-strip button[aria-pressed="true"] {
   background: var(--accent-strong);
   border-color: #4c97dc;
 }
@@ -669,22 +662,6 @@
   white-space: nowrap;
 }
 
-/* The old layout, inside the Qt panels */
-
-.classic {
-  position: relative;
-  height: 100vh;
-}
-
-.classic .panel.layers {
-  position: absolute;
-  z-index: 1001;
-  top: 8px;
-  right: 8px;
-  max-height: calc(100vh - 16px);
-  width: 236px;
-}
-
 /* Laptops */
 
 @media (min-width: 1101px) {
@@ -804,4 +781,17 @@
     order: 1;
     flex-basis: 100%;
   }
+}
+
+.host-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 12px;
+  padding: 8px 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  white-space: pre-line;
 }

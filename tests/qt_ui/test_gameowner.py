@@ -2,18 +2,19 @@ from __future__ import annotations
 
 import os
 import threading
-from types import SimpleNamespace
-from typing import Any, cast
 
 from PySide6.QtWidgets import QApplication
 
-from qt_ui.gameowner import QtGameOwner
+from game.campaignhost import Installation
+from qt_ui import liberation_install
+from qt_ui.gameowner import QtCampaignHost
 
 
 def test_posted_work_runs_on_the_main_thread() -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     application = QApplication.instance() or QApplication([])
-    owner = QtGameOwner(cast(Any, SimpleNamespace(game=None)))
+    installation: Installation = liberation_install
+    owner = QtCampaignHost(installation)
     ran: list[int] = []
     poster = threading.Thread(
         target=owner.post, args=(lambda: ran.append(threading.get_ident()),)

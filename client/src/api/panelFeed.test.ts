@@ -2,7 +2,6 @@ import { setupStore } from "../app/store";
 import backend from "./backend";
 import type { GameUpdateEvents } from "./eventstream";
 import { PANEL_RETRY_MS, PanelFeed } from "./panelFeed";
-import { sessionStarted } from "./sessionSlice";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const changed = (what: Partial<GameUpdateEvents>) => what as GameUpdateEvents;
@@ -20,23 +19,23 @@ afterEach(() => jest.restoreAllMocks());
 
 test("only what changed is fetched, and messages only when there are new ones", async () => {
   const overview = { campaign: "Test", message_count: 1 };
-  const answers = { "/overview": overview, "/messages": [], "/ato/": [] };
+  const answers = { "/host/state": {}, "/overview": overview, "/messages": [], "/ato/": [] };
   const asked = serve(answers);
   const feed = new PanelFeed(setupStore().dispatch);
   feed.refresh();
   await settle();
-  expect(asked.sort()).toEqual(["/ato/", "/messages", "/overview"]);
+  expect(asked.sort()).toEqual(["/ato/", "/host/state", "/messages", "/overview"]);
 
   asked.length = 0;
   feed.receive(changed({ status_changed: true, ato_changed: false }));
   await settle();
-  expect(asked).toEqual(["/overview"]);
+  expect(asked).toEqual(["/host/state", "/overview"]);
 
   asked.length = 0;
   answers["/overview"] = { ...overview, message_count: 2 };
   feed.receive(changed({ status_changed: true, ato_changed: true }));
   await settle();
-  expect(asked.sort()).toEqual(["/ato/", "/messages", "/overview"]);
+  expect(asked.sort()).toEqual(["/ato/", "/host/state", "/messages", "/overview"]);
 });
 
 test("a change during a load causes one more load", async () => {
@@ -64,7 +63,7 @@ test("a change during a load causes one more load", async () => {
 });
 
 test("nothing arrives after signing out", async () => {
-  serve({ "/overview": { message_count: 0 }, "/messages": [], "/ato/": [{}] });
+  serve({ "/host/state": {}, "/overview": { message_count: 0 }, "/messages": [], "/ato/": [{}] });
   const store = setupStore();
   const feed = new PanelFeed(store.dispatch);
   feed.refresh();
@@ -74,22 +73,19 @@ test("nothing arrives after signing out", async () => {
   expect(store.getState().campaign.atos).toEqual([]);
 });
 
-test("the app's own window also asks about the simulation", async () => {
+test("what the app is doing is fetched too, even without a campaign", async () => {
   const state = { show_sim_speed: true, sim_speed: 0, sim_speeds: [0] };
   serve({
     "/overview": null,
     "/messages": [],
     "/ato/": [],
-    "/qt/state": state,
+    "/host/state": state,
   });
   const store = setupStore();
-  store.dispatch(
-    sessionStarted({ desktop: true, permissions: ["administer"] } as any),
-  );
   new PanelFeed(store.dispatch).refresh();
   await settle();
   await settle();
-  expect(store.getState().campaign.desktop).toEqual(state);
+  expect(store.getState().campaign.host).toEqual(state);
 });
 
 test("a failed load is tried again", async () => {

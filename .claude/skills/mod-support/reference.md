@@ -60,24 +60,9 @@ class ModSettings:
     mymod: bool = False
 ```
 
-`qt_ui/windows/newgame/QNewGameWizard.py`, inside `ModSettings(...)`:
+`game/campaignhost/newgame.py`, `MODS`:
 ```python
-            mymod=self.field("mymod"),
-```
-
-`qt_ui/windows/newgame/WizardPages/QGeneratorSettings.py`:
-```python
-        self.mymod = QtWidgets.QCheckBox()
-        self.registerField("mymod", self.mymod)
-        ...
-        mod_pairs = [
-            ...
-            ("My Mod (v1.2.3)", self.mymod),        # alphabetical; version in label
-        ]
-        ...
-    def update_settings(self, campaign: Campaign) -> None:
-        ...
-        self.mymod.setChecked(s.get("mymod", False))
+    "mymod": "My Mod (v1.2.3)",        # alphabetical; version in label
 ```
 
 `game/factions/faction.py`, `apply_mod_settings`:
@@ -147,7 +132,7 @@ Example, CurrentHill only: the mod names its units with a `[CH]` *prefix*
 |---|---|---|
 | Aircraft icon | `resources/ui/units/aircrafts/icons/<id>_24.jpg` | 91x24 JPEG |
 | Aircraft banner | `resources/ui/units/aircrafts/banners/<id>.jpg` | 720x360 JPEG |
-| Icon alias for variants | `qt_ui/uiconstants.py` `load_aircraft_icons`: `AIRCRAFT_ICONS["<new id>"] = AIRCRAFT_ICONS["<existing id>"]` | code |
+| Picture for variants | `game/dcs/unitimages.py` `aircraft_banner_for`: map the new id to the name of an existing banner | code |
 | Ship pictures (some) | `resources/ui/units/ships/<name>.png` | PNG |
 
 ## Migration recipes (L3)

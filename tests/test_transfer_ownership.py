@@ -6,6 +6,7 @@ import logging
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 from game.migrator import Migrator
@@ -122,6 +123,24 @@ def test_split_transfer_preserves_owner() -> None:
     child = pending.split_transfer(transfer, 1)
 
     assert child.player is Player.RED
+
+
+def test_cancelling_one_of_two_equal_transfers_keeps_the_other() -> None:
+    pending = _make_pending(Player.BLUE)
+    origin, destination = _cp("Alpha"), _cp("Bravo")
+    unit = cast("Any", object())
+    first, second = (
+        TransferOrder(origin, destination, {unit: 4}, player=Player.BLUE)
+        for _ in range(2)
+    )
+    pending.pending_transfers = [first, second]
+
+    pending.cancel_transfer(second, MagicMock())
+
+    assert len(pending.pending_transfers) == 1
+    assert pending.pending_transfers[0] is first
+    assert first.units == {unit: 4}
+    assert origin.base.armor == {unit: 4}
 
 
 def test_ground_unit_orders_create_transfer_passes_coalition_player() -> None:

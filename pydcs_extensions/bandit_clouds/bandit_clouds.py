@@ -304,6 +304,13 @@ class BanditClouds(Enum):
     )
 
     @staticmethod
+    def use(wanted: bool) -> None:
+        if wanted:
+            BanditClouds.activate()
+        else:
+            BanditClouds.deactivate()
+
+    @staticmethod
     def activate() -> None:
         inject_cloud_presets(BANDIT_CLOUDS)
 

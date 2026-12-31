@@ -1,4 +1,3 @@
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock
@@ -144,16 +143,3 @@ def test_motorpool_losses_by_type_counts_per_side() -> None:
 
     assert debriefing.motorpool_losses_by_type(Player.BLUE) == {t90: 2, bmp: 1}
     assert debriefing.motorpool_losses_by_type(Player.RED) == {bmp: 1}
-
-
-def test_mission_summary_uses_directional_base_capture_counts() -> None:
-    summary_path = (
-        Path(__file__).resolve().parents[1]
-        / "qt_ui/windows/QWaitingForMissionResultWindow.py"
-    )
-    summary_source = summary_path.read_text(encoding="utf-8")
-
-    assert (
-        '("Bases captured", blue.bases_captured, red.bases_captured)' in summary_source
-    )
-    assert '("Bases lost", blue.bases_lost, red.bases_lost)' not in summary_source

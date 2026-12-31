@@ -468,6 +468,25 @@ class NameGenerator:
         cls.existing_alphas = []
 
     @classmethod
+    def state(cls) -> dict[str, Any]:
+        """What has been used so far, for going back to it with restore."""
+        return {
+            "number": cls.number,
+            "infantry_number": cls.infantry_number,
+            "aircraft_number": cls.aircraft_number,
+            "convoy_number": cls.convoy_number,
+            "cargo_ship_number": cls.cargo_ship_number,
+            "jtac_number": cls.jtac_number,
+            "animals": list(cls.animals),
+            "existing_alphas": list(cls.existing_alphas),
+        }
+
+    @classmethod
+    def restore(cls, state: dict[str, Any]) -> None:
+        for name, value in state.items():
+            setattr(cls, name, value)
+
+    @classmethod
     def reset_numbers(cls) -> None:
         # Called after every mission generation so per-mission group names are
         # deterministic. Convoys and cargo ships are NOT per-mission: they are campaign
@@ -486,7 +505,10 @@ class NameGenerator:
         if flight.custom_name:
             name_str = flight.custom_name
         else:
-            name_str = "{} {}".format(flight.package.target.name, flight.flight_type)
+            from game.intel.knowledge import known_name
+
+            target = known_name(flight.coalition, flight.package.target)
+            name_str = f"{target} {flight.flight_type}"
         return "{}|{}|{}|{}|".format(
             name_str, country.id, cls.aircraft_number, flight.unit_type.variant_id
         )
