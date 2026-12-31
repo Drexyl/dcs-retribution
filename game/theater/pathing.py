@@ -49,6 +49,19 @@ class Pathfinder:
         """
         return self._leaves_coast((coast.x, coast.y), (end.x, end.y))
 
+    def is_harbour_approach(self, port: Point, other: Point) -> bool:
+        """Whether a way leaves a port that is inland on the map, about directly.
+
+        The map is wrong about such a port, so the author of the campaign knows better
+        how to get there.
+        """
+        inland = float(shp.distance(self.area, shp.Point(port.x, port.y)))
+        return (
+            inland > 0
+            and self.is_open_from_coast(port, other)
+            and self.outside([port, other]) < 1.5 * inland + 1000
+        )
+
     def outside(self, route: Sequence[Point]) -> float:
         """How many metres of a route are not inside."""
         return sum(
@@ -276,7 +289,12 @@ def around_land(
         original = points[first : last + 1]
         # If it is open, the campaign may have a reason to go close to a coast.
         a, b = points[first], points[last]
-        if last - first > 1 or not paths.is_open(a, b):
+        is_fine = last - first == 1 and (
+            paths.is_open(a, b)
+            or (first == 0 and paths.is_harbour_approach(a, b))
+            or (last == len(points) - 1 and paths.is_harbour_approach(b, a))
+        )
+        if not is_fine:
             better = paths.find(a, b, margin) or paths.find(a, b)
             if better and paths.outside(better) < paths.outside(original):
                 original = better

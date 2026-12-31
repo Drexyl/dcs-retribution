@@ -56,6 +56,14 @@ def test_goes_around_an_island_with_room() -> None:
     assert line(route).distance(island) >= 999
 
 
+def test_the_way_into_a_harbour_is_left_alone() -> None:
+    # On the map, the port is 5 km inland.
+    coast = box(-50_000, -5000, 50_000, 60_000)
+    points = [at(0, 0), at(4000, -9000), at(40_000, -9000)]
+    assert around_land(sea_with(coast), points) == points
+    assert around_land(sea_with(coast), points[::-1]) == points[::-1]
+
+
 def test_no_way_leaves_the_route_alone() -> None:
     wall = box(20_000, -200_000, 30_000, 200_000)
     points = [at(0, 0), at(50_000, 0)]

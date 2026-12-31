@@ -162,6 +162,51 @@ def test_ship_goes_around_shallow_water(tmp_path: Path) -> None:
     assert world.errors == []
 
 
+PORT = """
+    mock.surface = function(x, y)
+        local island = x > 15000 and x < 25000 and math.abs(y) < 5000
+        return (island or x > %d) and 1 or 3
+    end
+"""
+
+
+def test_port_on_land_does_not_stop_the_check(tmp_path: Path) -> None:
+    world = begin(tmp_path, SHIP + PORT % 39500)
+    world.advance(100)
+    points = route(world, "Freighter")
+    assert len(points) > 3
+    assert points[-1][:2] == (40000, 0)
+    assert world.errors == []
+
+
+def test_ship_that_stops_at_the_quay_has_arrived(tmp_path: Path) -> None:
+    world = begin(tmp_path, SHIP + PORT % 38000)
+    world.advance(100)
+    # Past the island, and as far as it can get.
+    world.execute('place("Freighter-1", 38000, 0) mover().next = #mover().points')
+    world.advance(1000)
+    assert world.eval("RECKONING.movement.reports") == 0
+    assert world.eval("#RECKONING.movement.movers") == 0
+
+
+def test_convoy_that_leaves_a_wreck_behind_is_moving(tmp_path: Path) -> None:
+    world = begin(tmp_path, CONVOY)
+    for minute in range(12):
+        world.execute(f'place("Truck-2", {minute * 600}, 20)')
+        world.advance(60)
+    assert route(world, "Convoy") == []
+    world.execute('place("Truck-2", 8900, 0)')
+    world.advance(120)
+    assert world.eval("#RECKONING.movement.movers") == 0
+
+
+def test_player_may_stop_a_convoy(tmp_path: Path) -> None:
+    world = begin(tmp_path, CONVOY)
+    world.execute('mock.units["Truck-2"].player_name = "Somebody"')
+    world.advance(1000)
+    assert route(world, "Convoy") == []
+
+
 def test_ship_with_no_way_keeps_its_route(tmp_path: Path) -> None:
     wall = "mock.surface = function(x) return x > 15000 and x < 25000 and 1 or 3 end"
     world = begin(tmp_path, SHIP + wall)

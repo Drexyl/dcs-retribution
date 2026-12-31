@@ -67,17 +67,35 @@ local function distance_to_line(point, a, b)
     return distance(point, between(a, b, share))
 end
 
-local function first_unit(name)
+local function living_units(name)
     local group = Group.getByName(name)
-    if not group or not group:isExist() then
-        return nil
-    end
-    for _, unit in ipairs(group:getUnits() or {}) do
-        if unit:isExist() and unit:getLife() >= 1 then
-            return unit
+    local units = {}
+    if group and group:isExist() then
+        for _, unit in ipairs(group:getUnits() or {}) do
+            if unit:isExist() and unit:getLife() >= 1 then
+                units[#units + 1] = unit
+            end
         end
     end
-    return nil
+    return units
+end
+
+local function place_of(unit)
+    local position = unit:getPoint()
+    return { x = position.x, y = position.z }
+end
+
+--- Where the unit is that has got furthest. An immobilised one may be left behind.
+local function foremost(units, goal)
+    local best, closest = nil, math.huge
+    for _, unit in ipairs(units) do
+        local place = place_of(unit)
+        local away = goal and distance(place, goal) or 0
+        if away < closest then
+            best, closest = place, away
+        end
+    end
+    return best
 end
 
 -- Terrain ----------------------------------------------------------------------------
@@ -189,14 +207,11 @@ end
 
 --- Gives a group a new route.
 -- @param way the places to go to before the rest of the old route, may be empty
-function movement:send(mover, way, first_action)
-    local unit = first_unit(mover.name)
+function movement:send(mover, here, way, first_action)
     local group = GROUP:FindByName(mover.name)
-    if not unit or not group then
+    if not group then
         return false
     end
-    local position = unit:getPoint()
-    local here = { x = position.x, y = position.z }
     local speed = mover.speed * 3.6
     local points = {}
     local function add(place, action)
@@ -219,6 +234,26 @@ function movement:send(mover, way, first_action)
     return true
 end
 
+--- The place where a ship reaches deep water. DCS may take the port itself for land.
+local function outside_port(port, other)
+    local length = distance(port, other)
+    for away = 0, math.min(HARBOUR, length), SOUNDING do
+        local place = length > 0 and between(port, other, away / length) or port
+        if is_deep(place) then
+            return away > 0 and place or port
+        end
+    end
+    return port
+end
+
+local function port_check(mover)
+    local finish = mover.points[#mover.points]
+    return function(place)
+        return land.getSurfaceType(place) ~= land.SurfaceType.LAND
+            and math.min(distance(place, mover.start), distance(place, finish)) < HARBOUR
+    end
+end
+
 --- Checks the next leg of a ship's route, one at a time.
 -- @return true if there was something to check.
 function movement:sound_ahead(mover)
@@ -228,22 +263,25 @@ function movement:sound_ahead(mover)
     end
     local a, b = mover.points[i - 1] or mover.start, mover.points[i]
     mover.sounded = i
-    local finish = mover.points[#mover.points]
-    local function is_port(place)
-        return land.getSurfaceType(place) ~= land.SurfaceType.LAND
-            and math.min(distance(place, mover.start), distance(place, finish)) < HARBOUR
-    end
+    local is_port = port_check(mover)
     -- A fleet sails the same legs again and again.
     local leg = string.format("%.0f %.0f %.0f %.0f", a.x, a.y, b.x, b.y)
     local way = mover.legs[leg]
     if way == nil then
         way = {}
-        if not is_deep_all_the_way(a, b, is_port) then
-            way = self:find_way(a, b, { WATER }, function(p, q)
+        local from = i == 1 and outside_port(a, b) or a
+        local to = i == #mover.points and outside_port(b, a) or b
+        if not is_deep_all_the_way(from, to, is_port) then
+            way = self:find_way(from, to, { WATER }, function(p, q)
                 return is_deep_all_the_way(p, q, is_port)
             end)
             if way then
-                way[#way] = nil
+                if from ~= a then
+                    table.insert(way, 1, from)
+                end
+                if to == b then
+                    way[#way] = nil
+                end
                 RECKONING.log:info("%s goes around land or shallow water", mover.name)
             else
                 way = {}
@@ -292,12 +330,18 @@ local remedies = {}
 function remedies.go_around(mover, here)
     local goal = mover.points[mover.next]
     if mover.is_ship then
-        local way = movement:find_way(here, goal, { WATER }, is_deep_all_the_way)
+        local is_port = port_check(mover)
+        local to = mover.next == #mover.points and outside_port(goal, here) or goal
+        local way = movement:find_way(here, to, { WATER }, function(p, q)
+            return is_deep_all_the_way(p, q, is_port)
+        end)
         if not way then
             return false
         end
-        way[#way] = nil
-        return movement:send(mover, way)
+        if to == goal then
+            way[#way] = nil
+        end
+        return movement:send(mover, here, way)
     end
     local target = road_ahead(here, goal)
     if not target then
@@ -313,19 +357,19 @@ function remedies.go_around(mover, here)
         is_drivable,
         mover.blocked
     )
-    return way ~= nil and movement:send(mover, way, "Off Road")
+    return way ~= nil and movement:send(mover, here, way, "Off Road")
 end
 
 function remedies.take_the_road(mover, here)
     if mover.is_ship then
         -- There are none at sea, but a fresh order gets some ships going.
-        return movement:send(mover, {})
+        return movement:send(mover, here, {})
     end
     local road = nearest_road(here)
     if not road or distance(road, here) < 10 then
-        return movement:send(mover, {})
+        return movement:send(mover, here, {})
     end
-    return movement:send(mover, { road }, "Off Road")
+    return movement:send(mover, here, { road }, "Off Road")
 end
 
 local ORDER = { "go_around", "take_the_road" }
@@ -385,18 +429,24 @@ local function has_passed(mover, here)
 end
 
 function movement:look_at(mover, now)
-    local unit = first_unit(mover.name)
-    if not unit then
+    local units = living_units(mover.name)
+    if #units == 0 then
         return "gone"
     end
-    if not unit:isActive() then
+    if not units[1]:isActive() then
         return "waiting"
+    end
+    for _, unit in ipairs(units) do
+        if unit:getPlayerName() then
+            -- Somebody drives it with Combined Arms.
+            mover.since = now
+            return "moving"
+        end
     end
     if not self:may_move(mover.name) then
         return "taken"
     end
-    local position = unit:getPoint()
-    local here = { x = position.x, y = position.z }
+    local here = foremost(units, mover.points[mover.next])
     mover.start = mover.start or here
     while mover.points[mover.next] and has_passed(mover, here) do
         mover.next = mover.next + 1
@@ -415,12 +465,19 @@ function movement:look_at(mover, now)
         end
     end
     if mover.changed then
-        mover.changed = false
-        self:send(mover, {})
+        mover.changed = not self:send(mover, here, {})
     end
 
-    if not mover.last or distance(here, mover.last) >= MOVED then
-        mover.last, mover.since = here, math.max(now, mover.since or 0)
+    local has_moved = false
+    for _, unit in ipairs(units) do
+        local last = mover.last[unit:getName()]
+        has_moved = has_moved or not last or distance(place_of(unit), last) >= MOVED
+    end
+    if has_moved then
+        for _, unit in ipairs(units) do
+            mover.last[unit:getName()] = place_of(unit)
+        end
+        mover.since = math.max(now, mover.since or 0)
         if mover.stuck_at and distance(here, mover.stuck_at) > HELPED then
             RECKONING.log:info("%s is on its way again", mover.name)
             mover.stuck_at, mover.tried, mover.reported = nil, 0, false
@@ -432,11 +489,8 @@ function movement:look_at(mover, now)
         return "moving"
     end
 
-    if
-        not mover.is_ship
-        and mover.next == #mover.points
-        and distance(here, mover.points[mover.next]) < NEARLY
-    then
+    local near = mover.is_ship and HARBOUR or NEARLY
+    if mover.next == #mover.points and distance(here, mover.points[mover.next]) < near then
         return "arrived"
     end
 
@@ -479,6 +533,7 @@ function movement:load(data)
                 next = 1,
                 sounded = 0,
                 legs = {},
+                last = {},
                 tried = 0,
                 rerouted = 0,
                 blocked = {},
