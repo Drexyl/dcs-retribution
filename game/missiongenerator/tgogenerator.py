@@ -59,6 +59,7 @@ from dcs.unittype import ShipType, VehicleType
 from dcs.vehicles import vehicle_map, Unarmed, Fortification as VehicleFortification
 
 from game.intel.knowledge import is_hidden_from_enemy
+from game.missiongenerator.airdefence import AirDefenceEngine
 from game.missiongenerator.groundforcepainter import (
     NavalForcePainter,
     GroundForcePainter,
@@ -309,11 +310,11 @@ class GroundObjectGenerator:
                         # Special handling for scenery objects
                         self.add_trigger_zone_for_scenery(unit)
                         if (
-                            self.game.settings.plugin_option("skynetiads")
+                            AirDefenceEngine.from_settings(self.game.settings)
                             and isinstance(group, IadsGroundGroup)
                             and group.iads_role.participate
                         ):
-                            # Generate a unit which can be controlled by skynet
+                            # Generate a unit which the air defence scripts can watch
                             self.generate_iads_command_unit(unit)
                     else:
                         # Create a static group for each static unit

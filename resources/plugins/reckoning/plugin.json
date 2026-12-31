@@ -54,6 +54,20 @@
             ]
         },
         {
+            "nameInUI": "Air defence network run by",
+            "mnemonic": "airDefence",
+            "defaultValue": "Skynet IADS plugin, if it is on",
+            "choices": [
+                "Skynet IADS plugin, if it is on",
+                "MOOSE (MANTIS, SEAD and SHORAD)"
+            ]
+        },
+        {
+            "nameInUI": "Missile sites move after firing or being shot at (MOOSE network only)",
+            "mnemonic": "sitesMove",
+            "defaultValue": false
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -125,6 +139,10 @@
         {
             "file": "reckoning_spotting.lua",
             "mnemonic": "reckoning_spotting"
+        },
+        {
+            "file": "reckoning_airdefence.lua",
+            "mnemonic": "reckoning_airdefence"
         }
     ],
     "configurationWorkOrders": [

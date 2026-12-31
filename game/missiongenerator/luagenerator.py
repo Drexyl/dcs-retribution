@@ -20,6 +20,7 @@ from game.missiongenerator.aircraft.waypoints.csarpickup import (
     HOVER_ALTITUDE,
     HOVER_DURATION_SECONDS,
 )
+from game.missiongenerator.airdefence import AirDefenceEngine
 from game.missiongenerator.csargenerator import EMBARK_ZONE_RADIUS
 from game.missiongenerator.csarbeacon import (
     alloc_survivor_beacon_frequency,
@@ -544,7 +545,14 @@ class LuaGenerator:
         self.mission.map_resource.add_resource_file(filename)
 
     def inject_plugins(self) -> None:
+        engine = AirDefenceEngine.from_settings(self.game.settings)
         for plugin in LuaPluginManager.plugins():
+            if (
+                plugin.identifier == "skynetiads"
+                and engine is not AirDefenceEngine.SKYNET
+            ):
+                # Two scripts would fight over the same radars.
+                continue
             if plugin.enabled:
                 plugin.inject_scripts(self)
                 plugin.inject_configuration(self)

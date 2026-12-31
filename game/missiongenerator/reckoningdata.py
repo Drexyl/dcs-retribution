@@ -26,6 +26,12 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
                 (m/s), points. See reckoning_movement.lua
     front_groups list: names of the front line groups that move. See
                 reckoning_frontline.lua
+    air_defence engine ("skynet", "moose" or nothing), and by side:
+                sites, radars: lists of group, range and sees (how far it shoots and
+                looks, m), power and comms (names of what supplies it),
+                early_warning (whether a site looks for aircraft), ship
+                command: list of name, power, comms
+    awacs       list: group, side, callsign, frequency
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
@@ -43,6 +49,7 @@ from game.ground_forces.ai_ground_planner import reserve_armor_for
 from game.intel.collector import DRONES
 from game.intel.knowledge import enemy_knowledge, fog_is_on, general_kind
 from game.intel.photos import camera_range
+from game.missiongenerator.airdefence import AirDefenceData, AirDefenceEngine
 from game.missiongenerator.luatables import lua_table
 from game.radio.radios import RadioFrequency, RadioRegistry
 from game.reservepools import aircraft_pool_id, vehicle_pool_id
@@ -68,6 +75,7 @@ class ReckoningData:
         self.game = game
         self.mission_data = mission_data
         self.radio_registry = radio_registry
+        self.air_defence = AirDefenceData(game)
 
     def as_lua(self) -> str:
         return lua_table(self.collect(), "dcsRetribution.Reckoning")
@@ -88,6 +96,8 @@ class ReckoningData:
             "sites": self._sites(),
             "movers": self._movers(),
             "front_groups": self.mission_data.moving_front_line_groups,
+            "air_defence": self._air_defence(),
+            "awacs": self._awacs(),
             "owners": self._owners(),
         }
         if fog_is_on(self.game):
@@ -270,11 +280,36 @@ class ReckoningData:
     def _movers(self) -> dict[str, Any]:
         return {m.group_name: m.as_lua() for m in self.mission_data.movers}
 
+    def _air_defence(self) -> dict[Any, Any]:
+        engine = AirDefenceEngine.from_settings(self.game.settings)
+        data: dict[Any, Any] = {
+            side_id(player): self.air_defence.network(player.is_blue)
+            for player in (Player.BLUE, Player.RED)
+        }
+        if engine is not None:
+            data["engine"] = engine.name.lower()
+        return data
+
+    def _awacs(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "group": awacs.group_name,
+                "side": side_id(awacs.blue),
+                "callsign": awacs.callsign,
+                **self._frequency(awacs.freq),
+            }
+            for awacs in self.mission_data.awacs
+        ]
+
     def _owners(self) -> dict[str, str]:
         plugins = self.game.settings.plugins
         owners = {}
-        if plugins.get("skynetiads"):
-            owners.update({name: "skynetiads" for name in self._iads_groups()})
+        engine = AirDefenceEngine.from_settings(self.game.settings)
+        if engine is AirDefenceEngine.SKYNET:
+            owners.update({n: "skynetiads" for n in self.air_defence.group_names()})
+        elif engine is AirDefenceEngine.MOOSE:
+            controlled = self.air_defence.controlled_groups()
+            owners.update({name: "airdefence" for name in controlled})
         if plugins.get("arty") or plugins.get("artymbot"):
             owners.update({name: "artillery" for name in self._artillery_groups()})
         if plugins.get("airboss"):
@@ -285,17 +320,6 @@ class ReckoningData:
             if flight.group_name:
                 owners[flight.group_name] = "campaign"
         return owners
-
-    def _iads_groups(self) -> Iterable[str]:
-        group_by_unit = {
-            unit.unit_name: group.group_name
-            for tgo in self.game.theater.ground_objects
-            for group in tgo.groups
-            for unit in group.units
-        }
-        for node in self.game.theater.iads_network.skynet_nodes(self.game):
-            # Some nodes are named after a unit, others after the group.
-            yield group_by_unit.get(node.dcs_name, node.dcs_name)
 
     def _artillery_groups(self) -> Iterable[str]:
         for tgo in self.game.theater.ground_objects:

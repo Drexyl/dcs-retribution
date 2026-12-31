@@ -13,8 +13,9 @@
 --   mock.detected[group_name]   names of the units that a group's sensors pick up
 --   mock.hidden                 function(from, to) returning true if terrain is between
 --
--- A test can set these fields of a unit: x, y, alt, heading, speed (m/s), player_name and
--- on_ground (aircraft fly otherwise).
+-- A test can set these fields of a unit: x, y, alt, heading, speed (m/s), player_name,
+-- ammo and on_ground (aircraft fly otherwise). A group's field emitting says whether its
+-- radars were switched on or off.
 --
 -- It proves that scripts run and call DCS in the right way. It can't prove how DCS
 -- behaves: that needs a mission in the simulator.
@@ -251,7 +252,7 @@ function Unit:inAir() return self.group.category <= 1 and not self.on_ground end
 function Unit:getLife() return self.life end
 function Unit:getLife0() return 10 end
 function Unit:getFuel() return 1 end
-function Unit:getAmmo() return nil end
+function Unit:getAmmo() return self.ammo end
 function Unit:getPlayerName() return self.player_name end
 function Unit:getPoint() return { x = self.x, y = self.alt, z = self.y } end
 function Unit:getVelocity()

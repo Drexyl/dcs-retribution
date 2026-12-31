@@ -15,6 +15,7 @@ from game import Game
 from game.dcs.groundunittype import GroundUnitType
 from game.debriefing import Debriefing
 from game.intel import IntelLevel, IntelStore
+from game.missiongenerator.airdefence import AirDefenceEngine
 from game.missiongenerator.scriptedgroups import ScriptedGroup, ScriptedGroupsOption
 from game.plugins import LuaPluginManager
 from game.reckoningresults import ReckoningResults
@@ -332,3 +333,42 @@ def test_results_are_read() -> None:
     assert results.failed_modules == ("naval",)
     assert results.working_modules == ("recon",)
     assert results.missing_groups == ("SAM",)
+
+
+def test_moose_replaces_skynet(campaign: Game, tmp_path: Path) -> None:
+    before = dict(campaign.settings.plugins)
+    campaign.settings.set_plugin_option(
+        "reckoning.airDefence", AirDefenceEngine.MOOSE.value
+    )
+    try:
+        flown = fly(campaign, tmp_path, ScriptedGroupsOption.NONE)
+    finally:
+        campaign.settings.plugins = before
+        LuaPluginManager.load_settings(campaign.settings)
+    world = flown.world
+    assert world.eval("SkynetIADS") is None
+    world.advance(60)
+    assert script_errors(world) == []
+    data = world.eval("RECKONING.data.air_defence")
+    assert data.engine == "moose"
+    for side in (1, 2):
+        network = world.eval("RECKONING.airdefence.networks")[side]
+        # Every site of the campaign is in the mission, and only its own side has it.
+        assert len(list(network.sites)) == len(
+            {s.group for s in data[side].sites.values()}
+        )
+        for name in network.sites:
+            assert (
+                world.eval("function(n) return Group.getByName(n):getCoalition() end")(
+                    name
+                )
+                == side
+            )
+            assert (
+                world.eval("RECKONING.claims").owner(
+                    world.eval("RECKONING.claims"), name
+                )
+                == "airdefence"
+            )
+    red = {s.group for s in data[1].sites.values()}
+    assert red
