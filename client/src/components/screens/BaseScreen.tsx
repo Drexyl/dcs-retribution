@@ -25,6 +25,8 @@ import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { campaignTime, money } from "../shell/format";
 import Dialog, { Confirm } from "./Dialog";
 import NewTransfer from "./NewTransfer";
+import SendSupplies from "./SendSupplies";
+import SuppliesTable from "./SuppliesTable";
 import TradeTable from "./TradeTable";
 import { FrequencyField, TacanField } from "./comms";
 import { Select, Tabs, TextInput } from "./fields";
@@ -243,7 +245,7 @@ function Fronts(props: {
   );
 }
 
-type Tab = "overview" | "aircraft" | "ground" | "departures";
+type Tab = "overview" | "aircraft" | "ground" | "supplies" | "departures";
 
 export default function BaseScreen(props: { id: string; onClose: () => void }) {
   const dispatch = useAppDispatch();
@@ -252,7 +254,9 @@ export default function BaseScreen(props: { id: string; onClose: () => void }) {
   const query = useGetBaseQuery({ cpId: props.id });
   const edits = useEdits(query.data, query.refetch);
   const [tab, setTab] = useState<Tab>("overview");
-  const [dialog, setDialog] = useState<"transfer" | "capture" | null>(null);
+  const [dialog, setDialog] = useState<
+    "transfer" | "supplies" | "capture" | null
+  >(null);
   const [tradeAircraft] = useTradeAircraftMutation();
   const [tradeGroundUnits] = useTradeGroundUnitsMutation();
   const [repairRunway] = useRepairRunwayMutation();
@@ -277,6 +281,7 @@ export default function BaseScreen(props: { id: string; onClose: () => void }) {
     overview: "Overview",
     ...(management?.has_hangar && { aircraft: "Aircraft" }),
     ...(management?.has_ground_forces && { ground: "Ground forces" }),
+    ...(base.supplies && { supplies: "Supplies" }),
     ...(details && { departures: "Convoys and ships" }),
   } as Record<Tab, string>;
   const shown = tab in tabs ? tab : "overview";
@@ -319,6 +324,9 @@ export default function BaseScreen(props: { id: string; onClose: () => void }) {
             <button onClick={() => setDialog("transfer")}>
               Transfer units
             </button>
+          )}
+          {base.supplies && !!management?.supply_destinations.length && (
+            <button onClick={() => setDialog("supplies")}>Send supplies</button>
           )}
           {mayPlan && (
             <button
@@ -455,6 +463,9 @@ export default function BaseScreen(props: { id: string; onClose: () => void }) {
           onTrade={tradeUnits}
         />
       )}
+      {shown === "supplies" && base.supplies && (
+        <SuppliesTable supplies={base.supplies} />
+      )}
       {shown === "departures" && details && (
         <>
           {details.departures.length === 0 && (
@@ -489,6 +500,15 @@ export default function BaseScreen(props: { id: string; onClose: () => void }) {
         <NewTransfer
           baseId={cpId}
           management={management}
+          edits={edits}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "supplies" && management && base.supplies && (
+        <SendSupplies
+          baseId={cpId}
+          supplies={base.supplies}
+          destinations={management.supply_destinations}
           edits={edits}
           onClose={() => setDialog(null)}
         />

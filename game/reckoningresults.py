@@ -9,8 +9,8 @@ makes no sense is skipped, so that it can't cost the rest of the mission's resul
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from typing import Any, Optional, TypeVar
 from uuid import UUID
 
@@ -66,6 +66,29 @@ class TaskResult:
 
 
 @dataclass(frozen=True)
+class SortieUse:
+    """What one aircraft used up."""
+
+    unit: str
+    #: Kilograms.
+    fuel: float
+    #: By kind of weapon (see game/logistics/arsenal.py), as a share of what it had at
+    #: first. More than 1 if it was rearmed.
+    fired: dict[str, float]
+
+
+@dataclass(frozen=True)
+class SupplyRun:
+    """Something that a player carried from one base to another."""
+
+    origin: UUID
+    destination: UUID
+    #: "fuel", "munitions" or "weapons".
+    kind: str
+    tonnes: float
+
+
+@dataclass(frozen=True)
 class ReckoningResults:
     intel: tuple[ReportedIntel, ...] = ()
     reserves: tuple[ReserveUse, ...] = ()
@@ -73,6 +96,10 @@ class ReckoningResults:
     stock: tuple[StockLevel, ...] = ()
     deliveries: tuple[Delivery, ...] = ()
     tasks: tuple[TaskResult, ...] = ()
+    sorties: tuple[SortieUse, ...] = ()
+    #: Missiles that the sites of each base fired.
+    site_shots: Mapping[UUID, int] = field(default_factory=dict)
+    supply_runs: tuple[SupplyRun, ...] = ()
     #: Modules that ran until the end.
     working_modules: tuple[str, ...] = ()
     #: Modules that were switched off because of errors.
@@ -99,6 +126,9 @@ class ReckoningResults:
             stock=_read(data, "stock", _stock),
             deliveries=_read(data, "deliveries", _delivery),
             tasks=_read(data, "tasks", _task),
+            sorties=_read(data, "sorties", _sortie),
+            site_shots=dict(_read(data, "site_shots", _site_shots)),
+            supply_runs=_read(data, "supply_runs", _supply_run),
             working_modules=_read(data, "modules", _working_module),
             failed_modules=_read(data, "modules", _failed_module),
             missing_groups=tuple(str(name) for name in _entries(missing)),
@@ -171,6 +201,38 @@ def _stock(entry: Any) -> StockLevel:
 def _delivery(entry: Any) -> Delivery:
     return Delivery(
         UUID(entry["transfer"]), UUID(entry["base"]), float(entry["amount"])
+    )
+
+
+def _amount(value: Any, most: float) -> float:
+    amount = float(value)
+    if not 0 <= amount <= most:
+        raise ValueError("Impossible amount")
+    return amount
+
+
+def _sortie(entry: Any) -> SortieUse:
+    # An empty Lua table is written as a list.
+    fired = entry["fired"] or {}
+    return SortieUse(
+        str(entry["unit"]),
+        _amount(entry["fuel"], 1_000_000),
+        {str(kind): _amount(share, 100) for kind, share in fired.items()},
+    )
+
+
+def _site_shots(entry: Any) -> tuple[UUID, int]:
+    return UUID(entry["base"]), _count(entry["count"])
+
+
+def _supply_run(entry: Any) -> SupplyRun:
+    if entry["kind"] not in ("fuel", "munitions", "weapons"):
+        raise ValueError("Unknown kind")
+    return SupplyRun(
+        UUID(entry["origin"]),
+        UUID(entry["destination"]),
+        entry["kind"],
+        _amount(entry["tonnes"], 10_000),
     )
 
 

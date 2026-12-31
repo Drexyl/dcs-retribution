@@ -11,6 +11,7 @@ from .boundedfloatoption import bounded_float_option
 from .boundedintoption import bounded_int_option
 from .choicesoption import choices_option
 from .fog import FogOfWar, IntelAgeing
+from .logistics import LogisticsLevel
 from .minutesoption import minutes_option
 from .optiondescription import OptionDescription, SETTING_DESCRIPTION_KEY
 from .skilloption import skill_option
@@ -73,6 +74,7 @@ CAMPAIGN_MANAGEMENT_PAGE = "Campaign Management"
 GENERAL_SECTION = "General"
 PILOTS_AND_SQUADRONS_SECTION = "Pilots and Squadrons"
 HQ_AUTOMATION_SECTION = "HQ Automation"
+LOGISTICS_SECTION = "Logistics"
 FLIGHT_PLANNER_AUTOMATION = "Flight Planner Automation"
 
 CAMPAIGN_DOCTRINE_PAGE = "Campaign Doctrine"
@@ -915,6 +917,61 @@ class Settings:
         CAMPAIGN_MANAGEMENT_PAGE,
         HQ_AUTOMATION_SECTION,
         default=False,
+    )
+    # Logistics
+    logistics: LogisticsLevel = choices_option(
+        "Bases use up fuel and munitions",
+        CAMPAIGN_MANAGEMENT_PAGE,
+        LOGISTICS_SECTION,
+        choices={
+            "Off": LogisticsLevel.OFF,
+            "Simple": LogisticsLevel.SIMPLE,
+            "Full": LogisticsLevel.FULL,
+        },
+        default=LogisticsLevel.OFF,
+        detail=(
+            "Every flight takes fuel and munitions from its base. New supplies come "
+            "from factories and off-map bases, by convoy, ship and transport aircraft, "
+            "all of which can be attacked. Bases that run low launch fewer flights and "
+            "send fewer troops to the front. With Full, guided weapons are also "
+            "counted one by one, and airfields in DCS only have the fuel that is left."
+        ),
+    )
+    starting_supplies: int = bounded_int_option(
+        "Supplies at the start (%)",
+        page=CAMPAIGN_MANAGEMENT_PAGE,
+        section=LOGISTICS_SECTION,
+        default=100,
+        min=10,
+        max=150,
+        detail="Used once, when a campaign first has logistics. 100% is three busy turns.",
+    )
+    supply_production: int = bounded_int_option(
+        "Blue's supplies arriving per turn (%)",
+        page=CAMPAIGN_MANAGEMENT_PAGE,
+        section=LOGISTICS_SECTION,
+        default=100,
+        min=0,
+        max=300,
+        detail=(
+            "100% is enough for busy turns, as long as the depots, refineries and "
+            "factories stand and the convoys get through."
+        ),
+    )
+    supply_production_red: int = bounded_int_option(
+        "Red's supplies arriving per turn (%)",
+        page=CAMPAIGN_MANAGEMENT_PAGE,
+        section=LOGISTICS_SECTION,
+        default=100,
+        min=0,
+        max=300,
+    )
+    automate_supplies: bool = boolean_option(
+        "Send Blue's supplies automatically",
+        CAMPAIGN_MANAGEMENT_PAGE,
+        LOGISTICS_SECTION,
+        default=True,
+        detail="You can always send more yourself, from a base's window.",
     )
     auto_ato_behavior: AutoAtoBehavior = choices_option(
         "Automatic package planning behavior",

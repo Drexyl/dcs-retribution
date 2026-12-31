@@ -93,6 +93,21 @@
             ]
         },
         {
+            "nameInUI": "Players can fly supplies between bases (with logistics)",
+            "mnemonic": "supplyRuns",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "What a player's load of supplies counts for",
+            "mnemonic": "supplyWorth",
+            "defaultValue": "Five loads",
+            "choices": [
+                "One load",
+                "Five loads",
+                "Ten loads"
+            ]
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -180,6 +195,10 @@
         {
             "file": "reckoning_awacs.lua",
             "mnemonic": "reckoning_awacs"
+        },
+        {
+            "file": "reckoning_supply.lua",
+            "mnemonic": "reckoning_supply"
         }
     ],
     "configurationWorkOrders": [

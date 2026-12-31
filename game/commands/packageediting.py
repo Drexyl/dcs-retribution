@@ -16,6 +16,7 @@ from game.ato.starttype import StartType
 from game.commander.missionproposals import ProposedFlight, ProposedMission
 from game.commander.packagefulfiller import PackageFulfiller
 from game.dcs.aircrafttype import AircraftType
+from game.logistics.depot import Depot, flight_needs, loadout_from_stock
 from game.profiling import MultiEventTracer
 from game.squadrons import Squadron
 from game.theater import ControlPoint, MissionTarget
@@ -213,6 +214,13 @@ class PlanFlight(AtoCommand):
             else:
                 raise InvalidCommandError("That loadout no longer exists.")
 
+        if not squadron.can_be_fuelled(new.size):
+            left = Depot(squadron.location).sorties_left(squadron)
+            raise InvalidCommandError(
+                f"{squadron.location.name} only has fuel for {left} more of these "
+                "aircraft this turn. Send supplies there, or use another squadron."
+            )
+
         settings = self.coalition.game.settings
         flight = Flight(
             self.package,
@@ -229,7 +237,18 @@ class PlanFlight(AtoCommand):
                 member, settings, self.coalition.laser_code_registry
             )
             if loadout is not None:
-                member.loadout = loadout
+                member.loadout = loadout_from_stock(flight, loadout)
+        if new.task.is_air_to_ground or new.task.is_air_to_air:
+            depot = Depot(squadron.location)
+            missing = depot.missing_for(flight_needs(flight, depot.counted))
+            if missing is None and loadout is None and depot.left_unarmed(flight):
+                missing = f"{squadron.location.name} has no weapons left for this."
+            if missing:
+                flight.return_pilots_and_aircraft()
+                raise InvalidCommandError(
+                    f"{missing} Choose a lighter loadout, send supplies there, or use "
+                    "another squadron."
+                )
         flight.start_type = (
             squadron.location.required_aircraft_start_type
             or new.start_type
@@ -302,7 +321,7 @@ class FillPackage(AtoCommand):
                 raise InvalidCommandError(f"That can't be planned.{reason}") from ex
         if planned is None:
             raise InvalidCommandError(
-                "There aren't enough aircraft or pilots for that package."
+                "There aren't enough aircraft, pilots or fuel for that package."
             )
         # Kept as the same package, which others may be looking at.
         for flight in planned.flights:

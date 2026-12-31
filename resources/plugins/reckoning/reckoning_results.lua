@@ -10,6 +10,7 @@ RECKONING.results = {
     stock = {},
     deliveries = {},
     tasks = {},
+    supply_runs = {},
     modules = {},
     spawned = { count = 0, failed = {}, renumbered = {} },
 }
@@ -62,6 +63,14 @@ end
 function results:add_delivery(transfer, base, amount)
     self.deliveries[#self.deliveries + 1] =
         { transfer = transfer, base = base, amount = amount }
+    changed()
+end
+
+--- A player carried supplies from one base to another.
+-- @param kind "fuel", "munitions" or "weapons"
+function results:add_supply_run(origin, destination, kind, tonnes)
+    self.supply_runs[#self.supply_runs + 1] =
+        { origin = origin, destination = destination, kind = kind, tonnes = tonnes }
     changed()
 end
 
@@ -122,6 +131,9 @@ function results:export()
         stock = stock,
         deliveries = deliveries,
         tasks = tasks,
+        sorties = RECKONING.supply:export_sorties(),
+        site_shots = RECKONING.supply:export_site_shots(),
+        supply_runs = self.supply_runs,
         reserves = RECKONING.reserves:export(),
         modules = modules,
         spawned = self.spawned,

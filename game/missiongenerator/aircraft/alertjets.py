@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
 
 from dcs.unitgroup import FlyingGroup
 
 from game.ato.flighttype import FlightType
+from game.logistics.depot import Depot
+from game.logistics.needs import sortie_fuel
 from game.theater import Airfield, ControlPoint, Player
 from game.utils import nautical_miles
 
 if TYPE_CHECKING:
+    from game.ato.flight import Flight
     from game.settings import Settings
     from game.squadrons import Squadron
 
@@ -24,6 +28,7 @@ class AlertJet:
 
     group_name: str
     squadron: Squadron
+    flight: Flight
 
 
 def alert_jets_per_base(settings: Settings, player: Player) -> int:
@@ -48,6 +53,8 @@ def assign_alert_jets(settings: Settings, base: ControlPoint) -> dict[Squadron, 
     if not isinstance(base, Airfield) or not base.runway_is_operational():
         return {}
     wanted = alert_jets_per_base(settings, base.captured)
+    depot = Depot(base)
+    fuel_left = depot.free.fuel if depot.supplied else math.inf
     jets: dict[Squadron, int] = {}
     for squadron in base.squadrons:
         if (
@@ -57,10 +64,12 @@ def assign_alert_jets(settings: Settings, base: ControlPoint) -> dict[Squadron, 
         ):
             continue
         count = min(wanted, squadron.untasked_crewed_aircraft)
+        count = int(min(count, fuel_left / sortie_fuel(squadron)))
         count -= count % 2
         if count > 0:
             jets[squadron] = count
             wanted -= count
+            fuel_left -= count * sortie_fuel(squadron)
     return jets
 
 

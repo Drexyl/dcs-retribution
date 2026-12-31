@@ -373,12 +373,14 @@ def test_motorpool_aggregate_inventory_uses_primary_marker_once(
             position=cp,
             destination=destination,
             units={bradley: 2, abrams: 1},
+            carries_troops=True,
         ),
         SimpleNamespace(
             origin=cp,
             position=cp,
             destination=destination,
             units={abrams: 2},
+            carries_troops=True,
         ),
         # Destined to this control point from elsewhere: inbound.
         SimpleNamespace(
@@ -386,6 +388,7 @@ def test_motorpool_aggregate_inventory_uses_primary_marker_once(
             position=other_origin,
             destination=cp,
             units={bradley: 7},
+            carries_troops=True,
         ),
     ]
     selected = select_capped(reserve, cap)
@@ -519,9 +522,19 @@ def test_ground_inventory_buckets_classify_orders_and_transfers() -> None:
     motorpools, cp = _populated_motorpools({abrams: 3}, cap=3)
     other = SimpleNamespace(name="other")
     cp.coalition.transfers = [
-        SimpleNamespace(origin=cp, position=cp, destination=other, units={abrams: 1}),
         SimpleNamespace(
-            origin=other, position=other, destination=cp, units={bradley: 2}
+            origin=cp,
+            position=cp,
+            destination=other,
+            units={abrams: 1},
+            carries_troops=True,
+        ),
+        SimpleNamespace(
+            origin=other,
+            position=other,
+            destination=cp,
+            units={bradley: 2},
+            carries_troops=True,
         ),
     ]
 

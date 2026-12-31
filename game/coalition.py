@@ -20,6 +20,7 @@ from game.theater.bullseye import Bullseye
 from game.theater.player import Player
 from game.theater.transitnetwork import TransitNetwork, TransitNetworkBuilder
 from game.threatzones import ThreatZones
+from game.logistics.supplychain import SupplyChain
 from game.transfers import PendingTransfers
 
 if TYPE_CHECKING:
@@ -209,6 +210,7 @@ class Coalition:
         # coalition-specific turn-end happens before the theater-wide turn-end, so this
         # is handled correctly.
         self.transfers.perform_transfers(events)
+        SupplyChain(self).end_turn(self.game.conditions.start_time, events)
 
     def preinit_turn_0(self, squadrons_start_full: bool) -> None:
         """Runs final Coalition initialization.
@@ -231,6 +233,8 @@ class Coalition:
 
         with logged_duration("Transit network identification"):
             self.update_transit_network()
+        # Before any flights are planned, which depend on it.
+        SupplyChain(self).prepare()
         with logged_duration("Procurement of airlift assets"):
             self.transfers.order_airlift_assets()
         with logged_duration("Transport planning"):

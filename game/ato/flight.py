@@ -127,6 +127,16 @@ class Flight(
                     )
                 )
 
+        # Only aircraft that are new to the ATO: loadouts of others were chosen.
+        if claim_inv and count and self.roster.members:
+            from game.logistics.depot import loadout_from_stock
+
+            loadout = self.roster.members[0].loadout
+            stocked = loadout_from_stock(self, loadout)
+            if stocked is not loadout:
+                for fm in self.roster.members:
+                    fm.loadout = stocked.clone()
+
         # altitude offset for planes
         offset_factor = self.coalition.game.settings.max_plane_altitude_offset
         offset_factor = random.randint(0, offset_factor)

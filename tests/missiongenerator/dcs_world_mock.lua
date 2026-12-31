@@ -251,7 +251,7 @@ function Unit:isActive() return self.group.active end
 function Unit:inAir() return self.group.category <= 1 and not self.on_ground end
 function Unit:getLife() return self.life end
 function Unit:getLife0() return 10 end
-function Unit:getFuel() return 1 end
+function Unit:getFuel() return self.fuel or 1 end
 function Unit:getAmmo() return self.ammo end
 function Unit:getPlayerName() return self.player_name end
 function Unit:getPoint() return { x = self.x, y = self.alt, z = self.y } end

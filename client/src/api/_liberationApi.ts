@@ -274,6 +274,14 @@ const injectedRtkApi = api.injectEndpoints({
         headers: { "if-match": queryArg["if-match"] },
       }),
     }),
+    sendSupplies: build.mutation<SendSuppliesApiResponse, SendSuppliesApiArg>({
+      query: (queryArg) => ({
+        url: `/bases/${queryArg.cpId}/supplies`,
+        method: "POST",
+        body: queryArg.suppliesRequest,
+        headers: { "if-match": queryArg["if-match"] },
+      }),
+    }),
     cheatRunway: build.mutation<CheatRunwayApiResponse, CheatRunwayApiArg>({
       query: (queryArg) => ({
         url: `/bases/${queryArg.cpId}/cheats/runway`,
@@ -1410,6 +1418,13 @@ export type OrderTransferApiArg = {
   "if-match"?: string;
   transferRequest: TransferRequest;
 };
+export type SendSuppliesApiResponse =
+  /** status 204 Successful Response */ void;
+export type SendSuppliesApiArg = {
+  cpId: string;
+  "if-match"?: string;
+  suppliesRequest: SuppliesRequest;
+};
 export type CheatRunwayApiResponse = /** status 204 Successful Response */ void;
 export type CheatRunwayApiArg = {
   cpId: string;
@@ -2433,6 +2448,20 @@ export type PlannedFlight = {
   description: string;
   startup_time: string | null;
 };
+export type Supply = {
+  id: string;
+  name: string;
+  counted: boolean;
+  stock: number;
+  planned: number;
+  target: number;
+  on_the_way: number;
+};
+export type BaseSupplies = {
+  items: Supply[];
+  is_source: boolean;
+  effects: string[];
+};
 export type BaseManagement = {
   budget: number;
   runway_repair_cost: number | null;
@@ -2443,6 +2472,7 @@ export type BaseManagement = {
   has_ground_forces: boolean;
   ground_units: Tradeable[];
   transfer_destinations: NamedItem[];
+  supply_destinations: NamedItem[];
 };
 export type BaseCheats = {
   capture: boolean;
@@ -2459,6 +2489,7 @@ export type BaseWindow = {
   comms: BaseComms | null;
   can_edit_comms: boolean;
   flights: PlannedFlight[];
+  supplies: BaseSupplies | null;
   management: BaseManagement | null;
   cheats: BaseCheats | null;
 };
@@ -2482,6 +2513,15 @@ export type StanceRequest = {
 export type TransferRequest = {
   destination_id: string;
   units: {
+    [key: string]: number;
+  };
+  airlift?: boolean;
+};
+export type SuppliesRequest = {
+  destination_id: string;
+  fuel?: number;
+  munitions?: number;
+  weapons?: {
     [key: string]: number;
   };
   airlift?: boolean;
@@ -3082,6 +3122,7 @@ export type SquadronChoice = {
   name: string;
   base: string;
   available: number;
+  fuel_for: number | null;
   max_size: number;
   start_type: StartType | null;
 };
@@ -3158,6 +3199,19 @@ export type FlightMember = {
   weapon_laser_code: number | null;
   laser_codes: LaserCodeChoice[];
 };
+export type FlightWeapon = {
+  name: string;
+  needed: number;
+  available: number;
+};
+export type FlightSupplies = {
+  base: string;
+  fuel_needed: number;
+  fuel_available: number;
+  munitions_needed: number;
+  munitions_available: number;
+  weapons: FlightWeapon[];
+};
 export type Callsign = {
   name: string;
   number: number;
@@ -3197,6 +3251,7 @@ export type FlightEditor = {
   same_loadout: boolean;
   same_livery: boolean;
   fuel_kg: number;
+  supplies: FlightSupplies | null;
   frequency: Frequency | null;
   callsign: Callsign | null;
   has_tacan: boolean;
@@ -3441,6 +3496,7 @@ export type Transfer = {
   destination: string;
   size: number;
   units: Count[];
+  cargo: string | null;
   transport: string;
   can_cancel: boolean;
 };
@@ -3493,6 +3549,7 @@ export const {
   useEditBaseCommsMutation,
   useSetStanceMutation,
   useOrderTransferMutation,
+  useSendSuppliesMutation,
   useCheatRunwayMutation,
   useCheatCaptureMutation,
   useCheatFrontLineMutation,

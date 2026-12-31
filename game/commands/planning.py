@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from copy import copy
 from datetime import datetime
@@ -19,9 +19,11 @@ from game.ato.flightplans.planningerror import PlanningError
 from game.ato.flightstate import InFlight
 from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
+from game.logistics.depot import Depot, flight_needs
+from game.logistics.stock import Stock
 from game.viewer import Permission
 from game.sim.gameupdateevents import GameUpdateEvents
-from game.theater import Player
+from game.theater import ControlPoint, Player
 from .command import Command, CommandContext
 from .errors import InvalidCommandError
 
@@ -372,6 +374,18 @@ class CancelFlight(AtoCommand):
             refresh_tot(self.package, context.now)
 
 
+def check_supplies_for(flights: Iterable[Flight]) -> None:
+    """Raises an error unless their bases can send out the same flights once more."""
+    needs: dict[ControlPoint, Stock] = {}
+    for flight in flights:
+        base = flight.departure
+        needed = flight_needs(flight, Depot(base).counted)
+        needs[base] = needs.get(base, Stock()) + needed
+    for base, needed in needs.items():
+        if missing := Depot(base).missing_for(needed):
+            raise InvalidCommandError(missing)
+
+
 class ClonePackage(AtoCommand):
     clone: Package
 
@@ -379,6 +393,7 @@ class ClonePackage(AtoCommand):
         return f"clone {self._describe_package()}"
 
     def _change(self, context: CommandContext) -> None:
+        check_supplies_for(self.package.flights)
         try:
             self.clone = Package.clone_package(self.package)
         except ValueError as ex:
@@ -408,6 +423,7 @@ class CloneFlight(AtoCommand):
         return f"clone {self.flight}"
 
     def _change(self, context: CommandContext) -> None:
+        check_supplies_for([self.flight])
         try:
             self.clone = Flight.clone_flight(self.flight)
         except ValueError as ex:

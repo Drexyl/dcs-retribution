@@ -13,7 +13,7 @@ from game.commands.errors import NotFoundError
 from game.commands.transfers import CancelTransferOrder
 from game.commands.economy import can_manage
 from game.theater import Player
-from game.transfers import TransferOrder
+from game.transfers import SupplyOrder, TransferOrder
 from ..auth import Viewer, current_viewer
 from ..bases.models import CountJs, units_of
 from ..commands import CommandRunner, command_runner
@@ -30,6 +30,8 @@ class TransferJs(BaseModel):
     destination: str
     size: int
     units: list[CountJs]
+    #: What supply lorries carry. Null for units that move to another base.
+    cargo: str | None
     #: How it travels this turn.
     transport: str
     can_cancel: bool
@@ -53,6 +55,7 @@ def list_transfers(
             destination=t.destination.name,
             size=t.size,
             units=units_of(t.units),
+            cargo=str(t.cargo) if isinstance(t, SupplyOrder) else None,
             transport=t.description,
             can_cancel=can_manage(game, viewer, t.player),
         )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
@@ -12,9 +12,14 @@ from pydantic import BaseModel
 
 from game.commands.economy import can_manage
 from game.commands.revisions import REVISIONS
+from game.commands.transfers import supply_destinations
 from game.config import RUNWAY_REPAIR_COST
 from game.dcs.groundunittype import GroundUnitType
 from game.intel.knowledge import knowledge_of, sees_everything
+from game.logistics.depot import Depot, supplies_enabled
+from game.logistics.effects import effects_on
+from game.logistics.stock import Stock
+from game.logistics.supplychain import SupplyChain
 from game.purchaseadapter import AircraftPurchaseAdapter, GroundUnitPurchaseAdapter
 from game.radio.ICLSContainer import ICLSContainer
 from game.radio.Link4Container import Link4Container
@@ -244,6 +249,7 @@ class BaseManagementJs(BaseModel):
     has_ground_forces: bool
     ground_units: list[TradeableJs]
     transfer_destinations: list[NamedJs]
+    supply_destinations: list[NamedJs]
 
     class Config:
         title = "BaseManagement"
@@ -270,6 +276,74 @@ def flights_from(cp: ControlPoint) -> list[PlannedFlightJs]:
     return sorted(flights, key=lambda f: f.startup_time or datetime.max)
 
 
+class SupplyJs(BaseModel):
+    """One thing in stock. Tonnes, or a number of guided weapons."""
+
+    #: "fuel", "munitions" or the name of a weapon.
+    id: str
+    name: str
+    counted: bool
+    stock: float
+    #: For the flights planned this turn, if they come back with nothing left.
+    planned: float
+    #: What there should be.
+    target: float
+    on_the_way: float
+
+    class Config:
+        title = "Supply"
+
+
+class BaseSuppliesJs(BaseModel):
+    items: list[SupplyJs]
+    #: True if new supplies are made here or arrive from outside the theater.
+    is_source: bool
+    #: What it means that something is short. Empty if nothing is.
+    effects: list[str]
+
+    class Config:
+        title = "BaseSupplies"
+
+    @staticmethod
+    def of(cp: ControlPoint) -> BaseSuppliesJs | None:
+        depot = Depot(cp)
+        if not depot.supplied:
+            return None
+        chain = SupplyChain(cp.coalition)
+        stock, planned = depot.stock, depot.planned
+        target, coming = cp.base.stock_target or Stock(), chain.on_the_way(cp)
+
+        def item(
+            ident: str, name: str, counted: bool, amount: Callable[[Stock], float]
+        ) -> SupplyJs:
+            return SupplyJs(
+                id=ident,
+                name=name,
+                counted=counted,
+                stock=amount(stock),
+                planned=amount(planned),
+                target=amount(target),
+                on_the_way=amount(coming),
+            )
+
+        def number_of(weapon: str) -> Callable[[Stock], float]:
+            return lambda s: s.weapons.get(weapon, 0)
+
+        return BaseSuppliesJs(
+            items=[
+                item("fuel", "Fuel", False, lambda s: s.fuel),
+                item("munitions", "Munitions", False, lambda s: s.munitions),
+                *(
+                    item(name, name, True, number_of(name))
+                    for name in sorted(stock.weapons)
+                    if stock.weapons[name] or target.weapons.get(name)
+                ),
+            ],
+            is_source=chain.is_source(cp),
+            effects=effects_on(cp),
+        )
+
+
 class BaseWindowJs(BaseModel):
     id: UUID
     revision: str
@@ -283,6 +357,8 @@ class BaseWindowJs(BaseModel):
     can_edit_comms: bool
     #: What takes off here, in that order. Only for its own side.
     flights: list[PlannedFlightJs]
+    #: Fuel and munitions. Null if there is no logistics, or for the other side.
+    supplies: BaseSuppliesJs | None
     #: None for those who don't run it.
     management: BaseManagementJs | None
     #: Null for everyone but the admin.
@@ -315,6 +391,7 @@ class BaseWindowJs(BaseModel):
             comms=BaseCommsJs.of(cp) if viewer.on_side(cp.captured) else None,
             can_edit_comms=viewer.may(Permission.COMMAND_SIDE, cp.captured),
             flights=flights_from(cp) if viewer.on_side(cp.captured) else [],
+            supplies=BaseSuppliesJs.of(cp) if viewer.on_side(cp.captured) else None,
             management=management_of(cp) if manages else None,
             cheats=(
                 BaseCheatsJs(
@@ -392,7 +469,15 @@ def details_of(cp: ControlPoint, viewer: Viewer) -> BaseDetailsJs:
         en_route, ordered = allocated.total_transferring, allocated.total_ordered
     else:
         en_route = ordered = 0
-    limit = cp.frontline_unit_count_limit
+    limit = cp.front_line_room_with(cp.active_ammo_depots_count)
+    reason = (
+        f"{FREE_FRONTLINE_UNIT_SUPPLY}, and "
+        f"{AMMO_DEPOT_FRONTLINE_UNIT_CONTRIBUTION} for each ammo depot"
+    )
+    # The other side mustn't learn from this that supplies are short.
+    if viewer.on_side(cp.captured) and limit != cp.frontline_unit_count_limit:
+        limit = cp.frontline_unit_count_limit
+        reason += ", less because supplies are short"
     # The enemy's orders were never shown, even without fog of war.
     knows_orders = viewer.on_side(cp.captured) and (
         not viewer.is_admin
@@ -407,10 +492,7 @@ def details_of(cp: ControlPoint, viewer: Viewer) -> BaseDetailsJs:
         ground_units_en_route=en_route,
         ground_units_ordered=ordered,
         deployable_limit=limit if cp.has_active_frontline else None,
-        deployable_reason=(
-            f"{FREE_FRONTLINE_UNIT_SUPPLY}, and "
-            f"{AMMO_DEPOT_FRONTLINE_UNIT_CONTRIBUTION} for each ammo depot"
-        ),
+        deployable_reason=reason,
         runway=str(cp.runway_status),
         ammo_depots=cp.active_ammo_depots_count,
         ammo_depots_total=cp.total_ammo_depots_count,
@@ -516,4 +598,9 @@ def management_of(cp: ControlPoint) -> BaseManagementJs:
             ground_unit_tradeables(cp, game) if cp.can_deploy_ground_units else []
         ),
         transfer_destinations=transfer_destinations(cp, game),
+        supply_destinations=[
+            NamedJs(id=other.id, name=other.name)
+            for other in (supply_destinations(cp) if cp.base.stock else [])
+            if supplies_enabled(game)
+        ],
     )

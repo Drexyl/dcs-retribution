@@ -19,8 +19,9 @@ from game.commands.economy import (
 )
 from game.commands.errors import InvalidCommandError
 from game.commands.frontline import SetFrontLineStance
-from game.commands.transfers import OrderTransfer
+from game.commands.transfers import OrderTransfer, SendSupplies
 from game.dcs.groundunittype import GroundUnitType
+from game.logistics.stock import Stock
 from game.theater import CombatStance
 from ..auth import Viewer, current_viewer
 from ..commands import CommandRunner, command_runner
@@ -197,6 +198,38 @@ def order_transfer(
             find_control_point(game, viewer, cp_id),
             find_control_point(game, viewer, body.destination_id),
             body.units,
+            body.airlift,
+        )
+    )
+
+
+class SuppliesRequest(BaseModel):
+    destination_id: UUID
+    #: Tonnes.
+    fuel: float = 0
+    munitions: float = 0
+    #: How many of each guided weapon.
+    weapons: dict[str, int] = {}
+    airlift: bool = False
+
+
+@router.post(
+    "/{cp_id}/supplies",
+    operation_id="send_supplies",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def send_supplies(
+    cp_id: UUID,
+    body: SuppliesRequest,
+    viewer: Viewer = Depends(current_viewer),
+    commands: CommandRunner = Depends(command_runner),
+) -> None:
+    commands.run(
+        lambda game: SendSupplies(
+            find_control_point(game, viewer, cp_id),
+            find_control_point(game, viewer, body.destination_id),
+            Stock(body.fuel, body.munitions, dict(body.weapons)),
             body.airlift,
         )
     )

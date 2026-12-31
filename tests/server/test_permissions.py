@@ -131,6 +131,7 @@ EXPECTED = {
     "edit_base_comms": COMMANDERS,
     "set_stance": COMMANDERS,
     "order_transfer": COMMANDERS,
+    "send_supplies": COMMANDERS,
     "buy_site": COMMANDERS,
     "disband_site": COMMANDERS,
     "repair_unit": COMMANDERS,

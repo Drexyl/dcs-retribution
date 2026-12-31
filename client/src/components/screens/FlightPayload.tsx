@@ -1,6 +1,7 @@
 import {
   AircraftProperty,
   CarriedWeapon,
+  FlightSupplies,
   useBackUpLoadoutsMutation,
   useSaveLoadoutMutation,
 } from "../../api/liberationApi";
@@ -69,6 +70,33 @@ function Property(props: {
       <span>{property.label}</span>
       {control}
     </div>
+  );
+}
+
+function Supplies({ supplies: s }: { supplies: FlightSupplies }) {
+  const rows = [
+    ["Fuel", s.fuel_needed, s.fuel_available, " t"],
+    ["Munitions", s.munitions_needed, s.munitions_available, " t"],
+    ...s.weapons.map((w) => [w.name, w.needed, w.available, ""] as const),
+  ] as const;
+  const amount = (n: number, unit: string) =>
+    (unit ? n.toFixed(1) : String(n)) + unit;
+  return (
+    <>
+      <h2>Supplies at {s.base}</h2>
+      <ul className="item-list">
+        {rows
+          .filter(([, needed]) => needed > 0)
+          .map(([name, needed, available, unit]) => (
+            <li key={name}>
+              <span>{name}</span>
+              <span className={needed > available + 0.01 ? "warn" : "muted"}>
+                {amount(needed, unit)} of {amount(available, unit)} left
+              </span>
+            </li>
+          ))}
+      </ul>
+    </>
   );
 }
 
@@ -204,6 +232,8 @@ export default function FlightPayload(tools: FlightTools) {
           not attack properly.
         </p>
       )}
+
+      {flight.supplies && <Supplies supplies={flight.supplies} />}
 
       <h2>Loadout</h2>
       <div className="fields">

@@ -34,6 +34,11 @@ have to be reported. Lines that start with "flown" only appear if you fly as wel
 whether parked fighters of both sides start, find and engage a raid and land again, and
 whether the AWACS controller works. The raids can't be shot down and don't shoot.
 
+`reckoning-test-8-logistics` shows whether fuel and weapons used are counted, whether a
+missile site without missiles holds its fire until some arrive, and whether supply crates
+appear. Lines with "measured" show what DCS does with the fuel in an airfield's warehouse.
+Fly the Huey or Mi-8 at Kutaisi to Senaki to try the "Supplies" menu.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

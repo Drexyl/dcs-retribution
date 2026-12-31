@@ -15,7 +15,7 @@ from dcs.action import SetFlag
 from dcs.condition import GroupDead
 from dcs.country import Country
 from dcs.countries import Russia, USA
-from dcs.helicopters import UH_1H
+from dcs.helicopters import Mi_8MT, UH_1H
 from dcs.lua.serialize import dumps
 from dcs.mapping import LatLng, Vector2
 from dcs.planes import A_10A, C_17A, E_3A, F_14B, F_15C, MQ_9_Reaper, MiG_29A
@@ -866,6 +866,119 @@ def make_air_defence_mission(folder: Path) -> Path:
     return path
 
 
+def make_logistics_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    airports = mission.terrain.airports
+    for name in ("Gudauta", "Sochi-Adler"):
+        airports[name].set_red()
+    kutaisi, senaki = test.airport("Kutaisi"), test.airport("Senaki-Kolkhi")
+    airports["Kutaisi"].unlimited_fuel = False
+    airports["Kutaisi"].jet_init = 200
+
+    # Two missile sites with an aircraft coming in to each. One has no missiles.
+    for site, base in (("Empty site", "Gudauta"), ("Supplied site", "Sochi-Adler")):
+        position = test.airport(base).point_from_heading(135, 1500)
+        group = mission.vehicle_group(
+            test.russia, site, AirDefence.Kub_1S91_str, position
+        )
+        for number in (1, 2):
+            launcher = mission.vehicle(
+                f"{site} launcher {number}", AirDefence.Kub_2P25_ln
+            )
+            launcher.position = position.point_from_heading(180 * number, 60)
+            group.add_unit(launcher)
+        test.rename_units(group)
+        target = mission.flight_group_inflight(
+            test.usa,
+            f"{site} target",
+            A_10A,
+            position.point_from_heading(225, 40000),
+            5000,
+            600,
+            GroundAttack,
+        )
+        target.points[0].tasks.append(SetImmortalCommand(True))
+        target.points[0].tasks.append(OptROE(OptROE.Values.WeaponHold))
+        for number in range(12):
+            target.add_waypoint(
+                position.point_from_heading(225, 40000 if number % 2 else 5000),
+                5000,
+                600,
+            )
+        test.rename_units(target)
+
+    # One flight takes off, flies a circuit and lands. Another drops its bombs.
+    circuit = mission.flight_group_from_airport(
+        test.usa, "Circuit", F_15C, airports["Kutaisi"], CAP
+    )
+    circuit.add_waypoint(kutaisi.point_from_heading(90, 25000), 2500, 650)
+    circuit.add_waypoint(kutaisi.point_from_heading(130, 25000), 2500, 650)
+    circuit.land_at(airports["Kutaisi"])
+    test.rename_units(circuit)
+    _add_attack(test, "Bombers", senaki.point_from_heading(200, 12000))
+
+    for name, kind in (("Player Huey", UH_1H), ("Player Hip", Mi_8MT)):
+        client = mission.flight_group_from_airport(
+            test.usa, name, kind, airports["Kutaisi"], Transport
+        )
+        client.set_client()
+
+    bases = {
+        name: {
+            "name": name,
+            "airbase": name,
+            "kind": "airfield",
+            "side": side,
+            "x": test.airport(name).x,
+            "y": test.airport(name).y,
+        }
+        for name, side in (
+            ("Kutaisi", 2),
+            ("Senaki-Kolkhi", 2),
+            ("Gudauta", 1),
+            ("Sochi-Adler", 1),
+        )
+    }
+    sites = {
+        site: {
+            "name": site,
+            "side": 1,
+            "kind": "air defenses",
+            "base": base,
+            "groups": [site],
+            "statics": [],
+            "x": test.airport(base).x,
+            "y": test.airport(base).y,
+        }
+        for site, base in (("Empty site", "Gudauta"), ("Supplied site", "Sochi-Adler"))
+    }
+    supply = {
+        "level": "full",
+        "bases": {
+            "Kutaisi": {"fuel": 200, "munitions": 100, "weapons": 20},
+            "Senaki-Kolkhi": {"fuel": 0, "munitions": 0, "weapons": 0},
+            "Gudauta": {"fuel": 50, "munitions": 0, "weapons": 0},
+            "Sochi-Adler": {"fuel": 50, "munitions": 50, "weapons": 0},
+        },
+        "silent": [{"group": "Empty site", "base": "Gudauta"}],
+    }
+    path = folder / "reckoning-test-8-logistics.miz"
+    test.save(
+        path,
+        "logistics.lua",
+        before="\n".join(
+            [
+                lua_table(bases, "dcsRetribution.Reckoning.bases"),
+                lua_table(sites, "dcsRetribution.Reckoning.sites"),
+                lua_table(supply, "dcsRetribution.Reckoning.supply"),
+                "dcsRetribution.Reckoning.flights = {}",
+            ]
+        ),
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
@@ -875,6 +988,7 @@ def main(folder: Path = OUTPUT) -> None:
         make_movement_mission,
         make_recon_mission,
         make_air_defence_mission,
+        make_logistics_mission,
     ):
         print(make(folder))
 

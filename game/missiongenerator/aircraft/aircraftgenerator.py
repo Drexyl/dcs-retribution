@@ -30,6 +30,9 @@ from game.missiongenerator.countryassigner import CountryAssigner
 from game.missiongenerator.missiondata import MissionData
 from game.radio.radios import RadioRegistry
 from game.radio.tacan import TacanRegistry
+from game.logistics.depot import Depot, flight_needs, loadout_from_stock
+from game.logistics.needs import total
+from game.logistics.stock import Stock
 from game.runways import RunwayData
 from game.settings import Settings
 from game.theater.controlpoint import (
@@ -313,8 +316,21 @@ class AircraftGenerator:
                 AircraftPainter(flight, group).apply_livery()
                 self.unit_map.add_aircraft(group, flight)
 
+    def _taken_by_alert_jets(self, base: ControlPoint) -> Stock:
+        """What the aircraft that were armed before took from the stock."""
+        counted = Depot(base).counted
+        return total(
+            flight_needs(jet.flight, counted)
+            for jet in self.mission_data.alert_jets
+            if jet.squadron.location is base
+        )
+
     def _put_on_alert(self, flight: Flight, group: FlyingGroup[Any]) -> None:
         """Arms a parked aircraft, which the mission script may then start."""
+        for member in flight.iter_members():
+            member.loadout = loadout_from_stock(
+                flight, member.loadout, self._taken_by_alert_jets(flight.departure)
+            )
         configurator = FlightGroupConfigurator(
             flight,
             group,
@@ -336,7 +352,9 @@ class AircraftGenerator:
             group, flight
         )
         add_departure_waypoint(group, flight.squadron.location)
-        self.mission_data.alert_jets.append(AlertJet(str(group.name), flight.squadron))
+        self.mission_data.alert_jets.append(
+            AlertJet(str(group.name), flight.squadron, flight)
+        )
 
     def create_and_configure_flight(
         self, flight: Flight, country: Country, dynamic_runways: Dict[str, RunwayData]

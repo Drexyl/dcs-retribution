@@ -16,7 +16,8 @@ export default function Transfers() {
   if (transfers.length === 0) {
     return (
       <p>
-        No ground units are being moved. Open a base on the map to send some.
+        Nothing is being moved. Open a base on the map to send units or
+        supplies.
       </p>
     );
   }
@@ -25,10 +26,12 @@ export default function Transfers() {
       {transfers.map((t) => (
         <li key={t.id}>
           <span>
-            {t.size} units from {t.origin} to {t.destination}
+            {t.cargo ? "Supplies" : `${t.size} units`} from {t.origin} to{" "}
+            {t.destination}
             {t.position !== t.origin && `, now at ${t.position}`}
             <span className="hint block">{t.transport}</span>
             <span className="hint block">
+              {t.cargo && `${t.cargo}, on `}
               {t.units.map((u) => `${u.count} × ${u.name}`).join(", ")}
             </span>
           </span>

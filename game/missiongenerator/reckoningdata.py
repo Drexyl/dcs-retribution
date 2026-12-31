@@ -9,7 +9,7 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
     fog         "off", "simple" or "full"
     radio       by side: frequency (MHz) and modulation of its command net
     bases       by id: name, airbase (its name in DCS, if it has one), kind, side, x, y,
-                operational
+                operational, ship (group of an aircraft carrier)
     fronts      list: blue, red (base ids), x, y, heading (from Blue towards Red)
     routes      list: kind ("road" or "sea"), from, to (base ids), points
     squadrons   by id: name, side, base, type, owned, idle, tasks
@@ -34,6 +34,11 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
     awacs       list: group, side, callsign, frequency
     alert       list: group, side, base, pool, type. Armed fighters, one in each group,
                 that are parked with their engines off. See reckoning_alert.lua
+    supply      only with logistics: level ("simple" or "full"), and
+                bases: by id: fuel, munitions, weapons (tonnes), reserved (what
+                planned flights need of them)
+                silent: list of group and base, for sites out of missiles. See
+                reckoning_supply.lua
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
@@ -51,6 +56,10 @@ from game.ground_forces.ai_ground_planner import reserve_armor_for
 from game.intel.collector import DRONES
 from game.intel.knowledge import enemy_knowledge, fog_is_on, general_kind
 from game.intel.photos import camera_range
+from game.logistics.depot import Depot, supplies_enabled
+from game.logistics.effects import out_of_missiles
+from game.logistics.needs import uses_missiles_of_base
+from game.logistics.stock import Stock
 from game.missiongenerator.airdefence import AirDefenceData, AirDefenceEngine
 from game.missiongenerator.luatables import lua_table
 from game.radio.radios import RadioFrequency, RadioRegistry
@@ -105,6 +114,8 @@ class ReckoningData:
         }
         if fog_is_on(self.game):
             data["intel"] = self._intel()
+        if supplies_enabled(self.game):
+            data["supply"] = self._supply()
         return data
 
     @staticmethod
@@ -136,6 +147,8 @@ class ReckoningData:
             }
             if cp.dcs_airport is not None:
                 base["airbase"] = cp.dcs_airport.name
+            if (ship := cp.get_carrier_group_name()) is not None:
+                base["ship"] = ship
             bases[str(cp.id)] = base
         return bases
 
@@ -315,6 +328,37 @@ class ReckoningData:
             }
             for jet in self.mission_data.alert_jets
         ]
+
+    def _supply(self) -> dict[str, Any]:
+        bases = {}
+        silent: list[dict[str, str]] = []
+        for cp in self.game.theater.controlpoints:
+            if cp.base.stock is None or cp.captured.is_neutral:
+                continue
+            stock = cp.base.stock
+            planned = Depot(cp).planned
+            bases[str(cp.id)] = {
+                "reserved": {
+                    "fuel": planned.fuel,
+                    "munitions": planned.munitions,
+                    "weapons": Stock(weapons=planned.weapons).weight,
+                },
+                "fuel": stock.fuel,
+                "munitions": stock.munitions,
+                "weapons": Stock(weapons=stock.weapons).weight,
+            }
+            if out_of_missiles(cp):
+                silent.extend(
+                    {"group": group.group_name, "base": str(cp.id)}
+                    for tgo in cp.ground_objects
+                    if uses_missiles_of_base(tgo)
+                    for group in tgo.groups
+                )
+        return {
+            "level": self.game.settings.logistics.value,
+            "bases": bases,
+            "silent": silent,
+        }
 
     def _owners(self) -> dict[str, str]:
         plugins = self.game.settings.plugins

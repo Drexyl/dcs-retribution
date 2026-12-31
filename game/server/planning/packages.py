@@ -22,6 +22,7 @@ from game.commands.packageediting import (
 from game.commands.revisions import REVISIONS
 from game.dcs.aircrafttype import AircraftType
 from game.intel.knowledge import known_name, known_targets
+from game.logistics.depot import Depot
 from game.radio.allocations import CommsAllocations
 from game.server.ato.models import AtoFlightJs
 from game.theater import Player
@@ -112,6 +113,8 @@ class SquadronChoiceJs(BaseModel):
     name: str
     base: str
     available: int
+    #: How many more full aircraft the base has fuel for. Null if it never runs out.
+    fuel_for: int | None
     max_size: int
     #: The only way that flights from this base can start, if it is limited.
     start_type: StartType | None
@@ -144,6 +147,7 @@ class AircraftChoiceJs(BaseModel):
                     name=str(s),
                     base=s.location.name,
                     available=s.untasked_aircraft,
+                    fuel_for=Depot(s.location).sorties_left(s),
                     max_size=largest_flight(s),
                     start_type=s.location.required_aircraft_start_type,
                 )

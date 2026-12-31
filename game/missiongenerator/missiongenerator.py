@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -23,10 +24,13 @@ from game.missiongenerator.aircraft.aircraftgenerator import (
     AircraftGenerator,
 )
 from game.missiongenerator.countryassigner import CountryAssigner
+from game.logistics.depot import Depot
+from game.logistics.needs import sortie_fuel
 from game.naming import namegen
 from game.spatialindex import LiveUnitIndex
 from game.radio.radios import RadioFrequency, RadioRegistry, MHz
 from game.radio.tacan import TacanRegistry
+from game.settings.logistics import LogisticsLevel
 from game.theater import Airfield
 from game.theater.bullseye import Bullseye
 from game.unitmap import UnitMap
@@ -440,6 +444,28 @@ class MissionGenerator:
         self.mission.groundControl.blue_jtac = settings.jtac_count
         self.mission.groundControl.blue_observer = settings.observer_count
 
+    def _limit_fuel(self) -> None:
+        """Gives airfields the fuel that the campaign has there."""
+        limited = self.game.settings.logistics is LogisticsLevel.FULL
+        for cp in self.game.theater.controlpoints:
+            if cp.dcs_airport is None:
+                continue
+            airport = self.mission.terrain.airports[cp.dcs_airport.name]
+            # The terrain outlives the mission, so this may be left from another one.
+            airport.unlimited_fuel = True
+            airport.jet_init = airport.gasoline_init = 100
+            if not limited or cp.base.stock is None:
+                continue
+            # Parked aircraft are fuelled from it too, so never less than was planned.
+            planned = Depot(cp).planned.fuel + sum(
+                sortie_fuel(jet.squadron)
+                for jet in self.mission_data.alert_jets
+                if jet.squadron.location is cp
+            )
+            airport.unlimited_fuel = False
+            fuel = math.ceil(max(cp.base.stock.fuel, planned * 1.1 + 10))
+            airport.jet_init = airport.gasoline_init = fuel
+
     def generate_warehouses(self) -> None:
         settings = self.game.settings
         for tmu in self.unit_map.theater_objects.values():
@@ -472,3 +498,4 @@ class MissionGenerator:
             ap.dynamic_spawn = settings.dynamic_slots
             ap.allow_hot_start = settings.dynamic_slots_hot
             ap.dynamic_cargo = settings.dynamic_cargo
+        self._limit_fuel()

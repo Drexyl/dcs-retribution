@@ -88,6 +88,8 @@ class LogisticsGenerator:
             logistics_info.cargo = [
                 CargoInfo(cargo_unit_type.dcs_id, crate_zone, amount)
                 for cargo_unit_type, amount in self.transfer.units.items()
+                # The lorries of a supply order are only a way of counting it.
+                if self.transfer.carries_troops
             ]
 
         if pickup_point is not None and self.settings.plugin_option(

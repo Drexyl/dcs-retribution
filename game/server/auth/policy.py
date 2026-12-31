@@ -151,6 +151,7 @@ POLICY: dict[str, Access] = {
     "edit_base_comms": COMMAND,
     "set_stance": COMMAND,
     "order_transfer": COMMAND,
+    "send_supplies": COMMAND,
     "buy_site": COMMAND,
     "disband_site": COMMAND,
     "repair_unit": COMMAND,

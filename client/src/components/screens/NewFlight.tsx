@@ -115,7 +115,10 @@ export default function NewFlight(props: {
               value={squadron?.id ?? ""}
               options={(aircraft?.squadrons ?? []).map((s) => [
                 s.id,
-                `${s.name}, ${s.base} (${s.available} available)`,
+                `${s.name}, ${s.base} (${s.available} available` +
+                  (s.fuel_for !== null && s.fuel_for < s.available
+                    ? `, fuel for ${s.fuel_for})`
+                    : ")"),
               ])}
               disabled={!aircraft}
               onChange={(id) => {

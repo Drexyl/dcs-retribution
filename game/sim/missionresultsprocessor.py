@@ -9,6 +9,7 @@ from game.ato.flighttype import FlightType
 from game.debriefing import Debriefing
 from game.ground_forces.combat_stance import CombatStance
 from game.intel.collector import IntelCollector
+from game.logistics.consumption import MissionConsumption
 from game.profiling import logged_duration
 from game.reservepools import aircraft_pool_id, vehicle_pool_id
 from game.squadrons import Pilot
@@ -45,6 +46,9 @@ class MissionResultsProcessor:
             # their pilot fate but still counts the airframe.
             with logged_duration("commit_csar_results"):
                 delivered = self.commit_csar_results(debriefing)
+            # While every base still belongs to those who used it in the mission.
+            with logged_duration("commit_supplies"):
+                MissionConsumption(self.game, debriefing).commit()
             with logged_duration("commit_air_losses"):
                 self.commit_air_losses(debriefing, delivered)
             with logged_duration("commit_pilot_experience"):

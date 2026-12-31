@@ -59,6 +59,7 @@ from game.ato.flighttype import FlightType
 from game.ato.package import Package
 from game.dcs.aircrafttype import AircraftType
 from game.dcs.groundunittype import GroundUnitType
+from game.logistics.stock import Stock
 from game.naming import namegen
 from game.procurement import AircraftProcurementRequest
 from game.theater import (
@@ -185,6 +186,19 @@ class TransferOrder:
         self.position = self.origin
 
     @property
+    def carries_troops(self) -> bool:
+        """True if the units join the destination, rather than bringing something."""
+        return True
+
+    def load(self) -> None:
+        """Takes what is to be moved from the origin."""
+        self.origin.base.commit_losses(self.units)
+
+    def split_off(self, units: dict[GroundUnitType, int]) -> TransferOrder:
+        """Makes an order for some of the units, which were already removed here."""
+        return TransferOrder(self.origin, self.destination, units, player=self.player)
+
+    @property
     def description(self) -> str:
         if self.transport is None:
             return "No transports available"
@@ -301,6 +315,58 @@ class TransferOrder:
             self.disband_at(self.position)
 
 
+@dataclass(eq=False)
+class SupplyOrder(TransferOrder):
+    """Fuel, munitions and weapons, on lorries that only exist during the journey.
+
+    Everything that moves, attacks or stops ground unit transfers works for these too.
+    Aircraft and ships carry the lorries' loads.
+    """
+
+    cargo: Stock = field(default_factory=Stock)
+
+    def __str__(self) -> str:
+        description = "Supplies" if self.player.is_blue else "Enemy supplies"
+        return f"{description} from {self.origin.name} to {self.destination.name}"
+
+    @property
+    def carries_troops(self) -> bool:
+        return False
+
+    def load(self) -> None:
+        stock = self.origin.base.stock
+        self.cargo = Stock() if stock is None else stock.remove(self.cargo)
+
+    def split_off(self, units: dict[GroundUnitType, int]) -> TransferOrder:
+        count = sum(units.values())
+        share = self.cargo.scaled(count / (self.size + count))
+        self.cargo = (self.cargo - share).at_least_zero()
+        return SupplyOrder(
+            self.origin, self.destination, units, player=self.player, cargo=share
+        )
+
+    def kill_all(self) -> None:
+        super().kill_all()
+        self.cargo = Stock()
+
+    def kill_unit(self, unit_type: GroundUnitType) -> None:
+        before = self.size
+        super().kill_unit(unit_type)
+        self.cargo = self.cargo.scaled(self.size / before)
+
+    def disband_at(self, location: ControlPoint) -> None:
+        if not location.is_friendly(self.player):
+            logging.info(f"{self} were lost: {location} is not friendly.")
+            self.kill_all()
+            return
+        logging.info(f"{self} unloaded at {location}: {self.cargo}")
+        if location.base.stock is None:
+            location.base.stock = Stock()
+        location.base.stock.add(self.cargo)
+        self.units.clear()
+        self.cargo = Stock()
+
+
 class Airlift(Transport):
     """A transfer order that moves units by cargo planes and helicopters."""
 
@@ -349,11 +415,33 @@ class AirliftPlanner:
     def compatible_with_mission(
         self, unit_type: AircraftType, airfield: ControlPoint
     ) -> bool:
+        return self.can_airlift(
+            unit_type,
+            airfield,
+            self.transfer.origin,
+            self.transfer.position,
+            self.next_stop,
+        )
+
+    @staticmethod
+    def capacity_of(unit_type: AircraftType) -> int:
+        """How many vehicles one aircraft takes."""
+        return 1 if unit_type.dcs_unit_type.helicopter else 2
+
+    @classmethod
+    def can_airlift(
+        cls,
+        unit_type: AircraftType,
+        airfield: ControlPoint,
+        origin: ControlPoint,
+        pickup_at: ControlPoint,
+        next_stop: ControlPoint,
+    ) -> bool:
         if not unit_type.capable_of(FlightType.TRANSPORT):
             return False
-        if not self.transfer.origin.can_operate(unit_type):
+        if not origin.can_operate(unit_type):
             return False
-        if not self.next_stop.can_operate(unit_type):
+        if not next_stop.can_operate(unit_type):
             return False
 
         # Cargo planes have no maximum range.
@@ -366,15 +454,15 @@ class AirliftPlanner:
         # enough.
 
         home = airfield.position
-        pickup = self.transfer.position.position
-        drop_off = self.next_stop.position
-        if meters(home.distance_to_point(pickup)) > self.HELO_MAX_RANGE:
+        pickup = pickup_at.position
+        drop_off = next_stop.position
+        if meters(home.distance_to_point(pickup)) > cls.HELO_MAX_RANGE:
             return False
 
-        if meters(pickup.distance_to_point(drop_off)) > self.HELO_MAX_RANGE:
+        if meters(pickup.distance_to_point(drop_off)) > cls.HELO_MAX_RANGE:
             return False
 
-        if meters(drop_off.distance_to_point(home)) > self.HELO_MAX_RANGE:
+        if meters(drop_off.distance_to_point(home)) > cls.HELO_MAX_RANGE:
             return False
 
         return True
@@ -396,6 +484,7 @@ class AirliftPlanner:
                     while (
                         squadron.untasked_aircraft
                         and squadron.has_available_pilots
+                        and squadron.can_be_fuelled(1)
                         and self.transfer.transport is None
                     ):
                         self.create_airlift_flight(squadron)
@@ -407,7 +496,7 @@ class AirliftPlanner:
 
     def create_airlift_flight(self, squadron: Squadron) -> int:
         available_aircraft = squadron.untasked_aircraft
-        capacity_each = 1 if squadron.aircraft.dcs_unit_type.helicopter else 2
+        capacity_each = self.capacity_of(squadron.aircraft)
         required = math.ceil(self.transfer.size / capacity_each)
         flight_size = min(
             required,
@@ -419,6 +508,8 @@ class AirliftPlanner:
         # are disabled.
         if not squadron.can_fulfill_flight(flight_size):
             flight_size = squadron.max_fulfillable_aircraft
+        while flight_size > 1 and not squadron.can_be_fuelled(flight_size):
+            flight_size -= 1
         capacity = flight_size * capacity_each
 
         if capacity < self.transfer.size:
@@ -734,7 +825,7 @@ class PendingTransfers:
             publish_events = True
         else:
             publish_events = False
-        transfer.origin.base.commit_losses(transfer.units)
+        transfer.load()
         self.pending_transfers.append(transfer)
         self.arrange_transport(transfer, now, events)
         # Both ends are marked: the destination's inbound-units projection
@@ -776,12 +867,7 @@ class PendingTransfers:
             units[unit_type] = take
         for td in to_delete:
             del transfer.units[td]
-        new_transfer = TransferOrder(
-            transfer.origin,
-            transfer.destination,
-            units,
-            player=transfer.player,
-        )
+        new_transfer = transfer.split_off(units)
         new_transfer.position = transfer.position
         self.pending_transfers.append(new_transfer)
         return new_transfer

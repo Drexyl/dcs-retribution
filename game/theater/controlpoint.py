@@ -1054,6 +1054,7 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
     # TODO: Should be Airbase specific.
     def capture(self, game: Game, events: GameUpdateEvents, for_player: Player) -> None:
         from game.intel.collector import IntelCollector
+        from game.logistics.effects import lose_stock
 
         new_coalition = game.coalition_for(for_player)
         former = self.coalition
@@ -1064,6 +1065,7 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
         self.depopulate_uncapturable_tgos()
         self._coalition = new_coalition
         self.base.set_strength_to_minimum()
+        lose_stock(self)
         self._clear_front_lines(events)
         self._create_missing_front_lines(game.laser_code_registry, events)
         events.update_control_point(self)
@@ -1138,12 +1140,14 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
         # we don't know what time the next turn will start yet. It doesn't actually
         # matter though, because the first thing the start of turn action will do is
         # clear the ATO and replan the airlifts with the correct time.
+        from game.logistics.effects import repairs_continue
+
         self.ground_unit_orders.process(game, game.conditions.start_time, events)
 
         self.release_parking_slots()
 
         runway_status = self.runway_status
-        if runway_status is not None:
+        if runway_status is not None and repairs_continue(self):
             runway_status.process_turn()
 
         # Process movements for ships control points group
@@ -1205,7 +1209,7 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
 
         transferring: dict[GroundUnitType, int] = defaultdict(int)
         for transfer in transfers:
-            if transfer.destination == self:
+            if transfer.destination == self and transfer.carries_troops:
                 for unit_type, count in transfer.units.items():
                     transferring[unit_type] += count
 
@@ -1260,6 +1264,8 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
         inbound: dict[GroundUnitType, int] = defaultdict(int)
         outbound: dict[GroundUnitType, int] = defaultdict(int)
         for transfer in self.coalition.transfers:
+            if not transfer.carries_troops:
+                continue
             if transfer.destination == self:
                 for unit_type, count in transfer.units.items():
                     inbound[unit_type] += count
@@ -1297,6 +1303,14 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
         )
 
     def front_line_capacity_with(self, ammo_depot_count: int) -> int:
+        from game.logistics.effects import front_line_factor
+
+        return round(
+            self.front_line_room_with(ammo_depot_count) * front_line_factor(self)
+        )
+
+    def front_line_room_with(self, ammo_depot_count: int) -> int:
+        """The same without a shortage of supplies."""
         return min(
             self.coalition.game.settings.perf_frontline_units_max_supply,
             (

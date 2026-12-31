@@ -435,7 +435,9 @@ class Squadron:
             return False
         if not self.can_auto_assign(task):
             return False
-        if this_turn and not self.can_fulfill_flight(size):
+        if this_turn and not (
+            self.can_fulfill_flight(size) and self.can_be_armed(task, size)
+        ):
             return False
 
         if task in [FlightType.ESCORT, FlightType.SEAD_ESCORT]:
@@ -487,7 +489,23 @@ class Squadron:
         self.untasked_aircraft -= count
 
     def can_fulfill_flight(self, count: int) -> bool:
-        return self.can_provide_pilots(count) and self.untasked_aircraft >= count
+        return (
+            self.can_provide_pilots(count)
+            and self.untasked_aircraft >= count
+            and self.can_be_fuelled(count)
+        )
+
+    def can_be_fuelled(self, count: int) -> bool:
+        """True if the base has fuel for that many more aircraft this turn."""
+        from game.logistics.depot import Depot
+
+        return Depot(self.location).can_fuel(self, count)
+
+    def can_be_armed(self, task: FlightType, count: int) -> bool:
+        """True if the base has munitions for that many more aircraft this turn."""
+        from game.logistics.depot import Depot
+
+        return Depot(self.location).can_arm(self, task, count)
 
     def refund_orders(self, count: Optional[int] = None) -> None:
         if count is None:

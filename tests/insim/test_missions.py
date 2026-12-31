@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import shapely as shp
+from dcs.terrain import Caucasus
 
 from game.plugins import LuaPluginManager
 from game.settings import Settings
@@ -15,6 +16,7 @@ from game.theater.landmap import load_landmap
 from game.theater.pathing import sea_paths
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
+    make_logistics_mission,
     make_air_defence_mission,
     make_cohorts_mission,
     make_movement_mission,
@@ -220,6 +222,48 @@ def test_air_defence_mission(tmp_path: Path) -> None:
     passed = results(world)
     assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
     assert len(passed) == 16
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_logistics_mission(tmp_path: Path) -> None:
+    airports = Caucasus().airports
+    airbases = "\n".join(
+        f"mock.add_airbase([[{name}]], {airports[name].id}, "
+        f"{airports[name].position.x}, {airports[name].position.y}, 2, 2)"
+        for name in ("Kutaisi", "Senaki-Kolkhi")
+    )
+    world = DcsWorld(make_logistics_mission(tmp_path), tmp_path, airbases)
+    world.execute("""
+        function shoot(name, category)
+            mock.event({ id = world.event.S_EVENT_SHOT,
+                initiator = Group.getByName(name):getUnit(1), weapon = {
+                    getDesc = function() return { category = category } end } })
+        end
+        circuit = Unit.getByName("Circuit-1")
+        circuit.on_ground = true
+        Group.getByName("Attackers of bombers"):getUnit(1).ammo = {
+            { count = 4, desc = { category = Weapon.Category.BOMB } } }
+    """)
+    world.advance(300)
+    world.execute("""
+        circuit.on_ground = false
+        mock.event({ id = world.event.S_EVENT_TAKEOFF, initiator = circuit })
+        circuit.fuel, circuit.on_ground = 0.6, true
+        mock.event({ id = world.event.S_EVENT_LAND, initiator = circuit })
+        shoot("Supplied site", Weapon.Category.MISSILE)
+        shoot("Attackers of bombers", Weapon.Category.BOMB)
+        shoot("Attackers of bombers", Weapon.Category.BOMB)
+        ROE = AI.Option.Ground.id.ROE
+        HOLD, FIRE = AI.Option.Ground.val.ROE.WEAPON_HOLD, AI.Option.Ground.val.ROE.OPEN_FIRE
+    """)
+    assert world.eval("Group.getByName('Empty site').options[ROE] == HOLD")
+    world.advance(600)
+    assert world.eval("Group.getByName('Empty site').options[ROE] == FIRE")
+    world.execute("shoot('Empty site', Weapon.Category.MISSILE)")
+    world.advance(700)
+    passed = results(world)
+    assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
+    assert len(passed) == 12
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 

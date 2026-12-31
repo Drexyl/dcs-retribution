@@ -33,6 +33,13 @@ from game.lasercodes import LaserCode
 from game.squadrons import Pilot, Squadron
 from game.squadrons.liveries import available_liveries
 from game.theater import ControlPoint, OffMapSpawn, Player
+from game.logistics.depot import (
+    Depot,
+    flight_needs,
+    loadout_from_stock,
+    without_needs_of,
+)
+from game.logistics.stock import Stock
 from game.transfers import Airlift
 from game.utils import feet, nautical_miles
 from game.viewer import Permission
@@ -121,18 +128,19 @@ def divert_fields_for(coalition: Any, aircraft: Any) -> list[ControlPoint]:
 
 
 def alternative_squadrons(flight: Flight) -> list[Squadron]:
-    return [
-        squadron
-        for squadron in flight.coalition.air_wing.best_squadrons_for(
-            flight.package.target,
-            flight.flight_type,
-            flight.count,
-            flight.is_helo,
-            this_turn=True,
-            ignore_range=True,
-        )
-        if squadron is not flight.squadron
-    ]
+    with without_needs_of(flight):
+        return [
+            squadron
+            for squadron in flight.coalition.air_wing.best_squadrons_for(
+                flight.package.target,
+                flight.flight_type,
+                flight.count,
+                flight.is_helo,
+                this_turn=True,
+                ignore_range=True,
+            )
+            if squadron is not flight.squadron
+        ]
 
 
 def bulk_altitude_applies(waypoint: FlightWaypoint) -> bool:
@@ -230,6 +238,7 @@ class EditFlight(FlightCommand):
             change()
 
     def _checked(self, context: CommandContext) -> list[Callable[[], None] | None]:
+        self._check_supplies()
         return [
             # First, because this is the only one that can still fail.
             self._route(),
@@ -264,6 +273,31 @@ class EditFlight(FlightCommand):
             update_default_start_type(self.flight, had_players)
 
         return change
+
+    def _check_supplies(self) -> None:
+        """Checks the number of aircraft and their fuel together."""
+        flight, changes = self.flight, self.changes
+        count, fuel = changes.count, changes.fuel_kg
+        if isinstance(count, Unchanged):
+            count = flight.count
+        if isinstance(fuel, Unchanged):
+            fuel = flight.fuel
+        if count <= flight.count and count * fuel <= flight.count * flight.fuel:
+            return
+        if count > MAX_FLIGHT_SIZE:
+            # The size has a message of its own.
+            return
+        depot = Depot(flight.departure, without=flight)
+        first = flight.roster.members[0].loadout
+        loadouts = [m.loadout for m in flight.iter_members()]
+        loadouts += [first] * (count - len(loadouts))
+        needs = flight_needs(flight, depot.counted, loadouts)
+        needs.fuel = max(0.0, fuel) * count / 1000
+        if count <= flight.count:
+            # Its weapons are loaded already.
+            needs = Stock(fuel=needs.fuel)
+        if missing := depot.missing_for(needs):
+            raise InvalidCommandError(missing)
 
     def _name(self) -> Callable[[], None] | None:
         name = self.changes.custom_name
@@ -423,9 +457,17 @@ class ChangeSquadron(FlightCommand):
         return f"give to {self.squadron} the task"
 
     def _edit(self, context: CommandContext) -> None:
+        with without_needs_of(self.flight):
+            self._replace(context)
+
+    def _replace(self, context: CommandContext) -> None:
         old = self.flight
         if self.squadron not in alternative_squadrons(old):
             raise InvalidCommandError(f"{self.squadron} can't take this flight.")
+        if not self.squadron.can_be_fuelled(old.count):
+            raise InvalidCommandError(
+                f"{self.squadron.location.name} doesn't have enough fuel left."
+            )
         transport = old.cargo.transport if old.cargo is not None else None
         required = self.squadron.location.required_aircraft_start_type
         new = Flight(
@@ -501,7 +543,9 @@ class ChangeTask(FlightCommand):
             self.flight.recreate_flight_plan(dump_debug_info=True)
         for member in self.flight.iter_members():
             if not member.loadout.is_custom:
-                member.loadout = Loadout.default_for(self.flight)
+                member.loadout = loadout_from_stock(
+                    self.flight, Loadout.default_for(self.flight)
+                )
         if self.flight.use_same_loadout_for_all_members:
             share_loadout(self.flight)
 
@@ -619,6 +663,8 @@ class EditFlightMember(FlightCommand):
                     loadout.pylons[number] = weapon
                     loadout.pylon_settings.pop(number, None)
 
+        self._check_stock(loadout)
+
         def change() -> None:
             member.loadout = loadout
             member.use_custom_loadout = loadout.is_custom
@@ -626,6 +672,27 @@ class EditFlightMember(FlightCommand):
                 share_loadout(flight)
 
         return change
+
+    def _check_stock(self, loadout: Loadout) -> None:
+        """Complains about weapons that aren't there, but not about the fuel."""
+        flight = self.flight
+        depot = Depot(flight.departure, without=flight)
+        shared = flight.use_same_loadout_for_all_members
+        before = [m.loadout for m in flight.iter_members()]
+        after = [
+            loadout if shared or index == self.index else other
+            for index, other in enumerate(before)
+        ]
+        old = flight_needs(flight, depot.counted, before)
+        new = flight_needs(flight, depot.counted, after)
+        # What was already too much, such as after a convoy was lost, may stay.
+        more = Stock(
+            0,
+            new.munitions if new.munitions > old.munitions else 0,
+            {n: c for n, c in new.weapons.items() if c > old.weapons.get(n, 0)},
+        )
+        if missing := depot.missing_for(more):
+            raise InvalidCommandError(missing)
 
     def _weapon(self, number: int, clsid: str) -> Weapon:
         for pylon, weapons in weapons_by_pylon(self.flight).items():

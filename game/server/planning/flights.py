@@ -31,6 +31,7 @@ from game.commands.flightediting import (
 )
 from game.commands.revisions import REVISIONS
 from game.intel.knowledge import known_name
+from game.logistics.depot import Depot, flight_needs
 from game.radio.allocations import CommsAllocations
 from game.server.ato.models import startup_time
 from game.server.units.routes import thumbnail_name
@@ -223,6 +224,8 @@ class FlightEditorJs(BaseModel):
     same_loadout: bool
     same_livery: bool
     fuel_kg: float
+    #: Null if the base never runs out of anything.
+    supplies: FlightSuppliesJs | None
     frequency: FrequencyJs | None
     callsign: CallsignJs | None
     has_tacan: bool
@@ -275,12 +278,55 @@ class FlightEditorJs(BaseModel):
             same_loadout=flight.use_same_loadout_for_all_members,
             same_livery=flight.use_same_livery_for_all_members,
             fuel_kg=flight.fuel,
+            supplies=FlightSuppliesJs.of(flight),
             frequency=FrequencyJs.of(flight, flight.frequency, allocations),
             callsign=CallsignJs.of(flight),
             has_tacan=has_tacan(flight),
             tacan=TacanJs.of(flight, allocations) if has_tacan(flight) else None,
             custom_plan=flight.flight_plan.is_custom,
             waypoints=PlannedWaypointJs.for_flight(flight),
+        )
+
+
+class FlightWeaponJs(BaseModel):
+    name: str
+    needed: int
+    #: Without this flight's.
+    available: int
+
+    class Config:
+        title = "FlightWeapon"
+
+
+class FlightSuppliesJs(BaseModel):
+    """What a flight takes from its base, and what is there for it. In tonnes."""
+
+    base: str
+    fuel_needed: float
+    fuel_available: float
+    munitions_needed: float
+    munitions_available: float
+    weapons: list[FlightWeaponJs]
+
+    class Config:
+        title = "FlightSupplies"
+
+    @staticmethod
+    def of(flight: Flight) -> FlightSuppliesJs | None:
+        depot = Depot(flight.departure, without=flight)
+        if not depot.supplied:
+            return None
+        needs, free = flight_needs(flight, depot.counted), depot.free
+        return FlightSuppliesJs(
+            base=flight.departure.name,
+            fuel_needed=needs.fuel,
+            fuel_available=free.fuel,
+            munitions_needed=needs.munitions,
+            munitions_available=free.munitions,
+            weapons=[
+                FlightWeaponJs(name=n, needed=c, available=free.weapons.get(n, 0))
+                for n, c in sorted(needs.weapons.items())
+            ],
         )
 
 

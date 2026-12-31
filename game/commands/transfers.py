@@ -1,9 +1,13 @@
-"""Moving ground units between bases."""
+"""Moving ground units and supplies between bases."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 
+from game.logistics.depot import Depot, supplies_enabled
+from game.logistics.stock import NEGLIGIBLE, Stock
+from game.logistics.supplychain import SupplyChain
 from game.viewer import Permission
 from game.theater import ControlPoint, Player
 from game.transfers import TransferOrder
@@ -96,6 +100,76 @@ class OrderTransfer(BaseCommand):
         with announced_packages(origin.coalition, context.events):
             CreateTransfer(transfer).run(context)
         context.events.update_control_point_orders(origin)
+
+
+class SendSupplies(BaseCommand):
+    """Sends fuel, munitions and weapons to another base."""
+
+    def __init__(
+        self,
+        origin: ControlPoint,
+        destination: ControlPoint,
+        cargo: Stock,
+        airlift: bool,
+    ) -> None:
+        super().__init__(origin)
+        self.destination = destination
+        self.cargo = cargo
+        self.airlift = airlift
+
+    def describe(self) -> str:
+        return f"send supplies from {self.control_point} to {self.destination}"
+
+    def _manage(self, context: CommandContext) -> None:
+        origin, destination = self.control_point, self.destination
+        if not supplies_enabled(context.game) or origin.base.stock is None:
+            raise InvalidCommandError("Logistics is switched off in the settings.")
+        if destination not in supply_destinations(origin):
+            raise InvalidCommandError("Nothing can be sent there.")
+        amounts = (self.cargo.fuel, self.cargo.munitions, *self.cargo.weapons.values())
+        if not all(math.isfinite(amount) and amount >= 0 for amount in amounts):
+            raise InvalidCommandError("Choose what to send.")
+        # What planned flights need stays.
+        missing = self.cargo - Depot(origin).free
+        # The screen shows whole tonnes.
+        if (
+            missing.fuel > 1
+            or missing.munitions > 1
+            or any(count > 0 for count in missing.weapons.values())
+        ):
+            raise InvalidCommandError(
+                f"{origin} can't spare that much. Planned flights need " "the rest."
+            )
+        if self.cargo.weight < NEGLIGIBLE:
+            raise InvalidCommandError("Choose what to send.")
+        with announced_packages(origin.coalition, context.events):
+            SupplyChain(origin.coalition).send(
+                origin,
+                destination,
+                self.cargo,
+                context.now,
+                context.events,
+                self.airlift,
+            )
+        context.events.update_control_point_orders(origin)
+        context.events.update_control_point_orders(destination)
+
+
+def supply_destinations(origin: ControlPoint) -> list[ControlPoint]:
+    if origin.captured.is_neutral:
+        return []
+    game = origin.coalition.game
+    network = game.transit_network_for(origin.captured)
+    if origin not in network.nodes:
+        return []
+    return [
+        cp
+        for cp in game.theater.control_points_for(origin.captured)
+        if cp is not origin
+        and not cp.is_offmap
+        and cp in network.nodes
+        and network.has_path_between(origin, cp)
+    ]
 
 
 class CancelTransferOrder(ManagementCommand):

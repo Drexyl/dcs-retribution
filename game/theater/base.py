@@ -1,10 +1,22 @@
+from __future__ import annotations
+
+from typing import Optional, TYPE_CHECKING
+
 from game.dcs.groundunittype import GroundUnitType
+
+if TYPE_CHECKING:
+    from game.logistics.stock import Stock
 
 BASE_MAX_STRENGTH = 1.0
 BASE_MIN_STRENGTH = 0.0
 
 
 class Base:
+    #: Fuel and munitions. None until the campaign has logistics.
+    stock: Optional[Stock] = None
+    #: What there should be, as of the start of this turn.
+    stock_target: Optional[Stock] = None
+
     def __init__(self) -> None:
         self.armor: dict[GroundUnitType, int] = {}
         self.strength = 1.0
