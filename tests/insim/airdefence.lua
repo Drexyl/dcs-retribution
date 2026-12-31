@@ -58,10 +58,10 @@ TEST:at(120, "site is quiet while nothing is near", function()
     return not radar_on("Missile site")
 end)
 TEST:within(900, "site wakes up for the target", function()
-    return radar_on("Missile site"), "radar stayed off"
+    return radar_on("Missile site")
 end)
 TEST:within(900, "site shoots", function()
-    return sam_shots > 0, "no missiles"
+    return sam_shots > 0, sam_shots .. " fired"
 end)
 
 -- Fighters on alert ---------------------------------------------------------------
@@ -100,7 +100,7 @@ for prefix, raid in pairs({ ["Blue alert"] = "Red raid", ["Red alert"] = "Blue r
         return nil
     end, nil, timer.getTime() + 1810)
     TEST:within(2900, "one comes home: " .. prefix, function()
-        return landed[prefix .. " 1"] or landed[prefix .. " 2"] or false, "none landed"
+        return landed[prefix .. " 1"] or landed[prefix .. " 2"] or false
     end)
 end
 TEST:at(2950, "no aircraft were added", function()

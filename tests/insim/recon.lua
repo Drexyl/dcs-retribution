@@ -51,7 +51,7 @@ TEST:within(600, "camera is off on the way", function()
     return film ~= nil and film.pictures.wayside == nil, film and "film is running" or "no film"
 end)
 TEST:within(1450, "pictures count after the landing", function()
-    return in_picture("depot") ~= nil, "no pictures yet"
+    return in_picture("depot") ~= nil
 end)
 
 -- What sensors find ---------------------------------------------------------------
