@@ -34,22 +34,8 @@ _MAX_SIZE = 8
 WEDGE = Formation(
     ((1, 1), (1, -1), (2, 2), (2, -2), (3, 3), (3, -3), (4, 4)), PointAction.Cone
 )
-VEE = Formation(
-    ((0, 2), (1, 0.5), (1, 1.5), (-1, -0.5), (-1, 2.5), (-2, -1), (-2, 3)),
-    PointAction.Vee,
-)
-LINE = Formation(
-    ((0, 1), (0, -1), (0, 2), (0, -2), (0, 3), (0, -3), (0, 4)),
-    PointAction.LineAbreast,
-)
-ECHELON_LEFT = Formation(
-    tuple((i, -i) for i in range(1, _MAX_SIZE)), PointAction.EchelonLeft
-)
-ECHELON_RIGHT = Formation(
-    tuple((i, i) for i in range(1, _MAX_SIZE)), PointAction.EchelonRight
-)
 STAGGERED_COLUMN = Formation(
-    tuple((i, 0.6 * (i % 2)) for i in range(1, _MAX_SIZE)), PointAction.OffRoad
+    tuple((i, 0.7 * (i % 2)) for i in range(1, _MAX_SIZE)), PointAction.OffRoad
 )
 #: Two rows with the gaps covered, for guns and launchers that don't move much.
 BATTERY = Formation(
@@ -58,20 +44,22 @@ BATTERY = Formation(
 )
 
 #: Metres between vehicles, and the formations to choose from.
+#
+# DCS keeps vehicles exactly in place while they drive. In an echelon, a vee or a line
+# abreast that looks like a parade, so there are none. In a wedge it doesn't show.
 _BY_ROLE = {
-    CombatGroupRole.TANK: (
-        50,
-        (WEDGE, WEDGE, WEDGE, VEE, VEE, LINE, ECHELON_LEFT, ECHELON_RIGHT),
-    ),
-    CombatGroupRole.IFV: (45, (WEDGE, WEDGE, VEE, LINE, STAGGERED_COLUMN)),
-    CombatGroupRole.APC: (45, (WEDGE, WEDGE, LINE, STAGGERED_COLUMN)),
-    CombatGroupRole.RECON: (60, (ECHELON_LEFT, ECHELON_RIGHT, STAGGERED_COLUMN)),
-    CombatGroupRole.ATGM: (70, (LINE, BATTERY)),
+    CombatGroupRole.TANK: (50, (WEDGE, WEDGE, WEDGE, STAGGERED_COLUMN)),
+    CombatGroupRole.IFV: (45, (WEDGE, WEDGE, WEDGE, STAGGERED_COLUMN)),
+    CombatGroupRole.APC: (45, (WEDGE, WEDGE, STAGGERED_COLUMN)),
+    CombatGroupRole.RECON: (60, (WEDGE, STAGGERED_COLUMN)),
+    CombatGroupRole.ATGM: (70, (WEDGE, BATTERY)),
     CombatGroupRole.ARTILLERY: (60, (BATTERY,)),
     CombatGroupRole.SHORAD: (120, (WEDGE, BATTERY)),
     CombatGroupRole.LOGI: (35, (STAGGERED_COLUMN,)),
-    CombatGroupRole.INFANTRY: (10, (WEDGE, LINE, STAGGERED_COLUMN)),
+    CombatGroupRole.INFANTRY: (10, (WEDGE, STAGGERED_COLUMN)),
 }
+#: How far from its place a vehicle may stand, in units of the spacing.
+_DISORDER = 0.3
 
 
 def arrange(
@@ -88,21 +76,26 @@ def arrange(
     formation = random.choice(formations)
     origin = group.units[0].position
     for index, unit in enumerate(group.units[1:]):
-        # Groups this large don't exist yet. If one does, it goes in depth.
+        # Large groups go in depth.
         row, slot = divmod(index, len(formation.places))
-        behind, right = formation.places[slot]
-        behind += 5 * row
-        # Nobody parks with a ruler.
-        behind += random.uniform(-0.15, 0.15)
-        right += random.uniform(-0.15, 0.15)
-        unit.position = _on_land(
-            origin,
-            origin.point_from_heading(heading.degrees, -behind * spacing),
-            heading.degrees + 90,
-            right * spacing,
-            theater,
-        )
-        unit.heading = (heading + Heading.random(-8, 8)).degrees
+        place_behind, place_right = formation.places[slot]
+        for _ in range(10):
+            # Nobody parks with a ruler.
+            behind = place_behind + 5 * row + random.uniform(-_DISORDER, _DISORDER)
+            right = place_right + random.uniform(-_DISORDER, _DISORDER)
+            unit.position = _on_land(
+                origin,
+                origin.point_from_heading(heading.degrees, -behind * spacing),
+                heading.degrees + 90,
+                right * spacing,
+                theater,
+            )
+            if all(
+                unit.position.distance_to_point(other.position) > spacing / 2
+                for other in group.units[: index + 1]
+            ):
+                break
+        unit.heading = (heading + Heading.random(-20, 20)).degrees
     return formation
 
 

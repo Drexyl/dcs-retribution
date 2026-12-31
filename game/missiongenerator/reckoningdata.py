@@ -24,6 +24,8 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
                 must not tell a side about any other enemy site
     movers      by group name: kind ("convoy", "cargo ship" or "fleet"), side, speed
                 (m/s), points. See reckoning_movement.lua
+    front_groups list: names of the front line groups that move. See
+                reckoning_frontline.lua
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
@@ -85,6 +87,7 @@ class ReckoningData:
             "flights": self._flights(),
             "sites": self._sites(),
             "movers": self._movers(),
+            "front_groups": self.mission_data.moving_front_line_groups,
             "owners": self._owners(),
         }
         if fog_is_on(self.game):

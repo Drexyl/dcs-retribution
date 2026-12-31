@@ -512,7 +512,7 @@ end
 
 function movement:may_move(name)
     local owner = RECKONING.claims:owner(name)
-    return owner == "movement" or DOES_NOT_MOVE_THEM[owner] == true
+    return owner == nil or owner == "movement" or DOES_NOT_MOVE_THEM[owner] == true
 end
 
 function movement:load(data)

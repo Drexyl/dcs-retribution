@@ -144,6 +144,11 @@ class FlotGenerator:
             self.conflict.red_cp,
             self.conflict.blue_cp,
         )
+        self.mission_data.moving_front_line_groups.extend(
+            str(group.name)
+            for group, _ in player_groups + enemy_groups
+            if len(group.points) > 1
+        )
 
         # Add JTAC
         if self.game.blue.faction.has_jtac:

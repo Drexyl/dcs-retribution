@@ -41,12 +41,13 @@ DISTANCE_FROM_FRONTLINE = {
     CombatGroupRole.RECON: (2000, 3000),
 }
 
+# Platoons. DCS keeps larger groups in a formation that looks drawn with a ruler.
 GROUP_SIZES_BY_COMBAT_STANCE = {
-    CombatStance.DEFENSIVE: [2, 4, 6],
-    CombatStance.AGGRESSIVE: [2, 4, 6],
-    CombatStance.RETREAT: [2, 4, 6, 8],
-    CombatStance.BREAKTHROUGH: [4, 6, 6, 8],
-    CombatStance.ELIMINATION: [2, 4, 4, 4, 6],
+    CombatStance.DEFENSIVE: [2, 3, 4, 5],
+    CombatStance.AGGRESSIVE: [2, 3, 4, 5],
+    CombatStance.RETREAT: [2, 3, 4, 5],
+    CombatStance.BREAKTHROUGH: [3, 4, 4, 5],
+    CombatStance.ELIMINATION: [2, 3, 4, 4, 5],
     CombatStance.AMBUSH: [1, 1, 2, 2, 2, 2, 4],
 }
 

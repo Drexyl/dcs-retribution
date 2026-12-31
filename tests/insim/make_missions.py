@@ -478,9 +478,9 @@ def make_movement_mission(folder: Path) -> Path:
             convoy.points[0].tasks.append(Hold())
         movers.append(Mover.from_group(convoy, MoverKind.CONVOY, 2))
 
-    # Around the cape at Sukhumi.
-    start = test.point(kobuleti.x + 96800, kobuleti.y - 80100)
-    goal = test.point(kobuleti.x + 80100, kobuleti.y - 60700)
+    # Around the cape at Pitsunda. Halfway along this line, the sea is 6 km away.
+    start = test.point(-197383, 502323)
+    goal = test.point(-182710, 483998)
     paths = sea_paths(theater)
     assert paths is not None and not paths.is_open(start, goal)
     direct, planned = [start, goal], around_land(theater, [start, goal])
@@ -507,14 +507,15 @@ def make_movement_mission(folder: Path) -> Path:
     formations = []
     kinds: list[tuple[str, CombatGroupRole, Any, int]] = [
         ("Tanks 1", CombatGroupRole.TANK, Armor.M_1_Abrams, 4),
-        ("Tanks 2", CombatGroupRole.TANK, Armor.M_1_Abrams, 6),
-        ("Tanks 3", CombatGroupRole.TANK, Armor.M_1_Abrams, 8),
+        ("Tanks 2", CombatGroupRole.TANK, Armor.M_1_Abrams, 5),
+        ("Tanks 3", CombatGroupRole.TANK, Armor.M_1_Abrams, 3),
         ("Fighting vehicles", CombatGroupRole.IFV, Armor.M_2_Bradley, 5),
         ("Scouts", CombatGroupRole.RECON, Armor.M1043_HMMWV_Armament, 3),
         ("Soldiers", CombatGroupRole.INFANTRY, Infantry.Soldier_M4, 8),
     ]
     for number, (name, role, kind, size) in enumerate(kinds):
-        # Open fields, as seen in the other missions.
+        # Open fields with a lake in the way of some, which the campaign's map of the
+        # sea doesn't have.
         position = test.point(senaki.x - 9000, senaki.y + 4000 + 700 * number)
         group = mission.vehicle_group(test.usa, name, kind, position, group_size=size)
         formation = arrange(group, role, Heading.from_degrees(0), theater)
@@ -532,6 +533,7 @@ def make_movement_mission(folder: Path) -> Path:
                 lua_table(data, "dcsRetribution.Reckoning.movers"),
                 lua_table(names, "WATCHED"),
                 lua_table(formations, "FORMATIONS"),
+                "dcsRetribution.Reckoning.front_groups = FORMATIONS",
                 f"FLEET_HEADING = {station.heading_between_point(corners[0])}",
             ]
         ),

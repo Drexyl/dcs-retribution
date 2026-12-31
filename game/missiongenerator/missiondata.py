@@ -172,5 +172,7 @@ class MissionData:
     csar_pilot_groups: dict[str, CsarPilotGroupInfo] = field(default_factory=dict)
     #: Groups that aren't in the mission file, but are created by script.
     scripted_groups: list[ScriptedGroup] = field(default_factory=list)
+    #: Front line groups that move, whose routes the mission script checks for water.
+    moving_front_line_groups: list[str] = field(default_factory=list)
     #: Groups that the mission script helps if they get stuck.
     movers: list[Mover] = field(default_factory=list)

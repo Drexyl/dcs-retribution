@@ -24,7 +24,7 @@
             ]
         },
         {
-            "nameInUI": "Help convoys and ships that are stuck",
+            "nameInUI": "Help convoys and ships that are stuck, and keep attacks out of lakes",
             "mnemonic": "movement",
             "defaultValue": true
         },
@@ -109,6 +109,10 @@
         {
             "file": "reckoning_movement.lua",
             "mnemonic": "reckoning_movement"
+        },
+        {
+            "file": "reckoning_frontline.lua",
+            "mnemonic": "reckoning_frontline"
         },
         {
             "file": "reckoning_intel.lua",

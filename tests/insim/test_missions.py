@@ -96,16 +96,24 @@ def test_movement_mission(tmp_path: Path) -> None:
     assert paths is not None
     world = DcsWorld(make_movement_mission(tmp_path), tmp_path)
     world.lua.globals().is_sea = lambda x, y: shp.contains_xy(paths.area, x, y).item()
-    world.execute("mock.surface = function(x, y) return is_sea(x, y) and 3 or 1 end")
+    # And a lake near Senaki.
+    world.execute("""
+        mock.surface = function(x, y)
+            local lake = (x + 290000) ^ 2 + (y - 653202) ^ 2 < 200 ^ 2
+            return (lake or is_sea(x, y)) and 3 or 1
+        end
+    """)
     world.advance(1510)
     passed = results(world)
-    assert len(passed) == 15
+    assert len(passed) == 17
     # Nothing moves here.
     for name in (
         "ship on a bad route goes around",
         "planned route needs no change",
         "patrol box is in deep water",
         "measured: depth",
+        "routes around the lake",
+        "no front line group in the water",
     ):
         assert passed[name], (name, world.lines_with(name))
     assert "1 new routes" in " ".join(world.lines_with("held convoy")) or "2 new" in (

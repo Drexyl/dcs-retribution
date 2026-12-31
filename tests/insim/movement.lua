@@ -108,7 +108,41 @@ end)
 -- Front line ----------------------------------------------------------------------
 
 for _, name in ipairs(FORMATIONS) do
-    TEST:at(600, name .. " advance", has_moved(name, 500))
+    TEST:at(600, name .. " advance", has_moved(name, 300))
 end
+
+-- There is a lake in the way of some of them.
+local swimmers = {}
+local function look_for_swimmers()
+    for _, name in ipairs(FORMATIONS) do
+        local group = Group.getByName(name)
+        for _, unit in ipairs(group and group:getUnits() or {}) do
+            local point = unit:getPoint()
+            local kind = land.getSurfaceType({ x = point.x, y = point.z })
+            if kind == land.SurfaceType.WATER or kind == land.SurfaceType.SHALLOW_WATER then
+                swimmers[unit:getName()] = true
+            end
+        end
+    end
+    return timer.getTime() + 5
+end
+timer.scheduleFunction(look_for_swimmers, nil, timer.getTime() + 5)
+TEST:at(60, "routes around the lake", function()
+    local frontline = RECKONING.frontline
+    return frontline.checked == #FORMATIONS and frontline.detours + frontline.stopped > 0,
+        string.format(
+            "%d checked, %d detours, %d stop at the shore",
+            frontline.checked,
+            frontline.detours,
+            frontline.stopped
+        )
+end)
+TEST:at(1380, "no front line group in the water", function()
+    local names = {}
+    for name in pairs(swimmers) do
+        names[#names + 1] = name
+    end
+    return #names == 0, table.concat(names, ", ")
+end)
 local first = point_of(FORMATIONS[1])
 trigger.action.markToAll(9001, "Front line groups. Do they look right?", first, true)
