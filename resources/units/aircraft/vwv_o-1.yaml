@@ -23,5 +23,6 @@ variants:
 tasks:
   BAI: 100
   CAS: 100
+  Recon: 250
   Strike: 100
   Armed Recon: 100

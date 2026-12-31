@@ -30,4 +30,5 @@ variants:
   MiG-25RBT Foxbat-B: {}
 tasks:
   CAS: 70
+  Recon: 850
   Strike: 150

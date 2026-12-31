@@ -15,6 +15,7 @@ from game.commander.tasks.compound.interdictreinforcements import (
     InterdictReinforcements,
 )
 from game.commander.tasks.compound.protectairspace import ProtectAirSpace
+from game.commander.tasks.compound.reconnaissance import PlanReconnaissance
 from game.commander.tasks.compound.recoverysupport import RecoverySupport
 from game.commander.tasks.compound.rescuedownedpilots import RescueDownedPilots
 from game.commander.tasks.compound.theatersupport import TheaterSupport
@@ -32,6 +33,7 @@ class PlanNextAction(CompoundTask[TheaterState]):
         # A downed pilot expires on a timer, so plan rescues early.
         yield [RescueDownedPilots()]
         yield [DefendBases()]
+        yield [PlanReconnaissance()]
         yield [InterdictReinforcements()]
         yield [AttackBattlePositions()]
         yield [CaptureBases()]

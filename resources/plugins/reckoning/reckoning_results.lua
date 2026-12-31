@@ -6,6 +6,7 @@
 
 RECKONING.results = {
     intel = {},
+    photos = {},
     stock = {},
     deliveries = {},
     tasks = {},
@@ -29,6 +30,25 @@ function results:add_intel(side, site, level, source)
     self.intel[#self.intel + 1] =
         { side = side, site = site, level = level, source = source }
     changed()
+end
+
+--- A side has a picture of an enemy site or base.
+-- @param count how many units were left when it was taken
+function results:add_photo(side, id, count)
+    self.photos[side] = self.photos[side] or {}
+    self.photos[side][id] = math.min(count, self.photos[side][id] or count)
+    changed()
+end
+
+--- Adds the pictures to what is reported. The campaign knows the damage at the end of
+-- the mission, but a picture only shows what had happened when it was taken.
+local function export_photos(photos, intel)
+    for side, pictures in pairs(photos) do
+        for id, count in pairs(pictures) do
+            local level = RECKONING.intel:count(id) == count and "assessed" or "identified"
+            intel[#intel + 1] = { side = side, site = id, level = level, source = "PHOTO" }
+        end
+    end
 end
 
 --- What a base has in stock at this moment. Only the last report counts.
@@ -76,6 +96,10 @@ function results:export()
     local intel, stock, deliveries, tasks, modules = {}, {}, {}, {}, {}
     for _, entry in ipairs(self.intel) do
         intel[#intel + 1] = entry
+    end
+    export_photos(self.photos, intel)
+    for _, film in ipairs(RECKONING.recon:on_the_way()) do
+        export_photos({ [film.side] = film.pictures }, intel)
     end
     for base, items in pairs(self.stock) do
         for item, amount in pairs(items) do

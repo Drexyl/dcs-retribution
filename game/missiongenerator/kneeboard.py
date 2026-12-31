@@ -816,6 +816,62 @@ class StrikeTaskPage(KneeboardPage):
         return display_name
 
 
+class ReconTaskPage(KneeboardPage):
+    """A kneeboard page for photo runs."""
+
+    WAYPOINT_DESC_MAX_LEN = 25
+
+    def __init__(
+        self, flight: FlightData, pilot_works_camera: bool, dark_kneeboard: bool
+    ) -> None:
+        self.flight = flight
+        self.pilot_works_camera = pilot_works_camera
+        self.dark_kneeboard = dark_kneeboard
+
+    @property
+    def photo_points(self) -> Iterator[NumberedWaypoint]:
+        for idx, waypoint in enumerate(self.flight.waypoints):
+            if waypoint.waypoint_type is FlightWaypointType.TARGET_GROUP_LOC:
+                yield NumberedWaypoint(idx, waypoint)
+
+    @property
+    def instructions(self) -> list[str]:
+        if self.pilot_works_camera:
+            camera = [
+                "Camera: F10 menu, Task TARS. Start filming before the first point and "
+                "stop after the last one. It looks ahead and down.",
+                "Keep the wings level and the nose steady while filming.",
+            ]
+        else:
+            camera = ["The camera works by itself between the points."]
+        return camera + ["The pictures only count if you land at a friendly base."]
+
+    def write(self, path: Path) -> None:
+        writer = KneeboardPageWriter(dark_theme=self.dark_kneeboard)
+        name = f' ("{self.flight.custom_name}")' if self.flight.custom_name else ""
+        writer.title(f"{self.flight.callsign} Recon Task Info{name}")
+        writer.table(
+            [
+                [
+                    str(point.number),
+                    writer.wrap_line(
+                        point.waypoint.display_name, self.WAYPOINT_DESC_MAX_LEN
+                    ),
+                    point.waypoint.position.latlng().format_dms(
+                        include_decimal_seconds=True
+                    ),
+                    f"{point.waypoint.alt.feet:.0f} ft "
+                    + ("AGL" if point.waypoint.alt_type == "RADIO" else "MSL"),
+                ]
+                for point in self.photo_points
+            ],
+            headers=["STPT", "Description", "Location", "Altitude"],
+        )
+        for line in self.instructions:
+            writer.text(line, wrap=True)
+        writer.write(path)
+
+
 class NotesPage(KneeboardPage):
     """A kneeboard page containing the campaign owner's notes."""
 
@@ -891,7 +947,17 @@ class KneeboardGenerator(MissionInfoGenerator):
             return SeadTaskPage(flight, self.dark_kneeboard)
         elif flight.flight_type is FlightType.STRIKE:
             return StrikeTaskPage(flight, self.dark_kneeboard)
+        elif flight.flight_type is FlightType.RECON:
+            return ReconTaskPage(flight, self._pilot_works_camera, self.dark_kneeboard)
         return None
+
+    @property
+    def _pilot_works_camera(self) -> bool:
+        """See the cameras option of the reckoning plugin."""
+        settings = self.game.settings
+        if not settings.plugins.get("reckoning", True):
+            return False
+        return settings.plugins.get("reckoning.cameras") != "Automatic"
 
     def generate_flight_kneeboard(
         self, flight: FlightData, package_flights: List[FlightData]

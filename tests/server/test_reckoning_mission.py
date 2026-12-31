@@ -303,7 +303,7 @@ def test_nothing_moves_by_default(convoy_campaign: Game, tmp_path: Path) -> None
             "stock": [{"base": "x", "item": "fuel", "amount": 1}],
             "deliveries": [[]],
             "tasks": [{"id": "a", "result": "great"}],
-            "modules": [{"name": "a", "state": "running"}, "b"],
+            "modules": [{"name": "a"}, "b"],
         },
     ],
 )
@@ -319,7 +319,10 @@ def test_results_are_read() -> None:
             "stock": [{"base": str(base), "item": "fuel", "amount": 5}],
             "deliveries": [{"transfer": str(transfer), "base": str(base), "amount": 2}],
             "tasks": [{"id": "a", "result": "partial", "detail": "half"}],
-            "modules": [{"name": "naval", "state": "failed", "errors": 5}],
+            "modules": [
+                {"name": "naval", "state": "failed", "errors": 5},
+                {"name": "recon", "state": "running", "errors": 0},
+            ],
             "spawned": {"count": 1, "failed": ["SAM"], "renumbered": []},
         }
     )
@@ -327,4 +330,5 @@ def test_results_are_read() -> None:
     assert results.deliveries[0].transfer == transfer
     assert results.tasks[0].detail == "half"
     assert results.failed_modules == ("naval",)
+    assert results.working_modules == ("recon",)
     assert results.missing_groups == ("SAM",)

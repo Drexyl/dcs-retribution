@@ -54,6 +54,8 @@ def test_theaterstate_clone_copies_motorpool_counts() -> None:
         refueling_targets=[],
         recovery_targets={},
         csar_targets=[],
+        recon_targets=[],
+        recon_flights_planned=0,
         csar_flights_planned=0,
         enemy_air_defenses=[],
         threatening_air_defenses=[],

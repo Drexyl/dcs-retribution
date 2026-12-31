@@ -26,6 +26,10 @@ timeline of each pickup to `dcs.log` (lines with `RECKONING-TEST|PICKUP`).
 "Front line groups" mark on the F10 map, look whether the groups stand and drive in
 believable formations. "measured: depth" shows the surface and depth that DCS reports.
 
+`reckoning-test-6-recon` shows whether cameras and sensors work: a flight without players
+photographs a depot and lands, and a drone and two attack aircraft come across trucks that
+have to be reported. Lines that start with "flown" only appear if you fly as well.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

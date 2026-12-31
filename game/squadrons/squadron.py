@@ -88,6 +88,10 @@ class Squadron:
     csar_auto_assign_seeded: bool = field(
         init=False, hash=False, compare=False, default=False
     )
+    #: The same for reconnaissance.
+    recon_auto_assign_seeded: bool = field(
+        init=False, hash=False, compare=False, default=False
+    )
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         if "id" not in state:
@@ -105,6 +109,8 @@ class Squadron:
         if "csar_auto_assign_seeded" not in state:
             # Pre-CSAR save: let the migrator opt this squadron in once.
             state["csar_auto_assign_seeded"] = False
+        if "recon_auto_assign_seeded" not in state:
+            state["recon_auto_assign_seeded"] = False
         self.__dict__.update(state)
 
     def __str__(self) -> str:
@@ -195,6 +201,12 @@ class Squadron:
         """
         if self.capable_of(FlightType.CSAR):
             self.auto_assignable_mission_types.add(FlightType.CSAR)
+
+    def enable_recon_if_capable(self) -> None:
+        """Seeds reconnaissance, for the same reasons as CSAR above."""
+        if self.capable_of(FlightType.RECON):
+            self.auto_assignable_mission_types.add(FlightType.RECON)
+        self.recon_auto_assign_seeded = True
 
     def claim_new_pilot_if_allowed(self) -> Optional[Pilot]:
         if self.pilot_limits_enabled:

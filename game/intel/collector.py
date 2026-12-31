@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -22,11 +22,13 @@ from game.theater.theatergroundobject import (
 )
 from game.utils import Distance, meters, nautical_miles
 from .knowledge import fog_is_on, site_of
-from .report import IntelLevel, IntelSource
+from .photos import camera_range, flown_before_mission, photo_run
+from .report import BaseReport, IntelLevel, IntelReport, IntelSource
 
 if TYPE_CHECKING:
     from game import Game
     from game.ato import Flight
+    from game.ato.flightwaypoint import FlightWaypoint
     from game.coalition import Coalition
     from game.debriefing import Debriefing
     from game.theater import ControlPoint
@@ -146,11 +148,19 @@ class IntelCollector:
         if not fog_is_on(self.game):
             return
         turn = self.game.turn + 1
+        # The mission says which pictures came home, if it had the scripts for that.
+        photos_reported = "recon" in debriefing.state_data.reckoning.working_modules
         for coalition in self.game.coalitions:
             for package in coalition.ato.packages:
                 for flight in package.flights:
                     if debriefing.air_losses.surviving_flight_members(flight) > 0:
                         self._debrief(coalition, flight, turn)
+                        run = (
+                            flown_before_mission(flight)
+                            if photos_reported
+                            else photo_run(flight)
+                        )
+                        self._develop(coalition, flight, run, turn)
             for prisoner in debriefing.captured_pilots_for(coalition.player.opponent):
                 self._interrogate(coalition, prisoner.squadron, turn)
         for capture in debriefing.base_captures:
@@ -164,6 +174,32 @@ class IntelCollector:
                     self._observe(captor, tgo, level, IntelSource.CAPTURED_BASE, turn)
 
         self._file_live_reports(debriefing, turn)
+        for coalition in self.game.coalitions:
+            self._announce_pictures(coalition, turn)
+
+    def _announce_pictures(self, coalition: Coalition, turn: int) -> None:
+        def is_new(report: IntelReport | BaseReport | None) -> bool:
+            if report is None or report.source is not IntelSource.PHOTO:
+                return False
+            return report.turn == turn
+
+        intel = coalition.intel
+        names = [
+            tgo.name
+            for tgo in self._enemy_sites(coalition)
+            if is_new(intel.sites.get(tgo.id))
+        ]
+        names += [
+            cp.name
+            for cp in self._enemy_bases(coalition)
+            if is_new(intel.bases.get(cp.id))
+        ]
+        if names:
+            self.game.message(
+                "Reconnaissance pictures",
+                "New pictures of: " + ", ".join(sorted(names)),
+                side=coalition.player,
+            )
 
     def _file_live_reports(self, debriefing: Debriefing, turn: int) -> None:
         """Files what the live battlefield modules found out during the mission."""
@@ -171,7 +207,16 @@ class IntelCollector:
             coalition.player: {tgo.id: tgo for tgo in self._enemy_sites(coalition)}
             for coalition in (self.game.blue, self.game.red)
         }
+        bases = {
+            coalition.player: {cp.id: cp for cp in self._enemy_bases(coalition)}
+            for coalition in (self.game.blue, self.game.red)
+        }
         for report in debriefing.state_data.reckoning.intel:
+            if (cp := bases[report.side].get(report.site)) is not None:
+                self.game.coalition_for(report.side).intel.observe_base(
+                    cp, report.source, turn
+                )
+                continue
             tgo = sites[report.side].get(report.site)
             if tgo is None:
                 # The site changed hands, or was never the enemy's.
@@ -183,6 +228,32 @@ class IntelCollector:
                 report.source,
                 turn,
             )
+
+    def _develop(
+        self,
+        coalition: Coalition,
+        flight: Flight,
+        run: Sequence[FlightWaypoint],
+        turn: int,
+    ) -> None:
+        """Files the pictures that were taken between some points."""
+        if not run:
+            return
+        points = [ShapelyPoint(w.position.x, w.position.y) for w in run]
+        path = LineString(points) if len(points) > 1 else points[0]
+        reach = camera_range(flight.is_helo)
+        source = IntelSource.PHOTO
+
+        def in_view(position: Point) -> bool:
+            distance = path.distance(ShapelyPoint(position.x, position.y))
+            return meters(distance) <= reach
+
+        for tgo in self._enemy_sites(coalition):
+            if in_view(tgo.position):
+                self._observe(coalition, tgo, IntelLevel.ASSESSED, source, turn)
+        for cp in self._enemy_bases(coalition):
+            if in_view(cp.position):
+                coalition.intel.observe_base(cp, source, turn)
 
     def _debrief(self, coalition: Coalition, flight: Flight, turn: int) -> None:
         points = [

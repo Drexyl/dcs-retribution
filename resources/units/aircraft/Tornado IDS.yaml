@@ -15,6 +15,7 @@ variants:
 tasks:
   Anti-ship: 80
   DEAD: 330
+  Recon: 650
   SEAD: 200
   SEAD Escort: 210
   Strike: 430

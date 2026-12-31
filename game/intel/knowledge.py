@@ -65,6 +65,21 @@ _GROUND_FORCES = (
 )
 
 
+def _kind_of(tgo: TheaterGroundObject) -> tuple[str, str, SymbolSet, Entity]:
+    if isinstance(tgo, IadsGroundObject):
+        return _AIR_DEFENSE
+    if isinstance(tgo, NavalGroundObject):
+        return _SHIPS
+    if isinstance(tgo, (BuildingGroundObject, MotorpoolGroundObject)):
+        return _BUILDINGS
+    return _GROUND_FORCES
+
+
+def general_kind(tgo: TheaterGroundObject) -> str:
+    """What a site looks like from far away, such as "air defenses"."""
+    return _kind_of(tgo)[1]
+
+
 @dataclass(frozen=True)
 class Knowledge:
     """What a side currently knows about one enemy site."""
@@ -98,13 +113,7 @@ class Knowledge:
 
     @property
     def _kind(self) -> tuple[str, str, SymbolSet, Entity]:
-        if isinstance(self.tgo, IadsGroundObject):
-            return _AIR_DEFENSE
-        if isinstance(self.tgo, NavalGroundObject):
-            return _SHIPS
-        if isinstance(self.tgo, (BuildingGroundObject, MotorpoolGroundObject)):
-            return _BUILDINGS
-        return _GROUND_FORCES
+        return _kind_of(self.tgo)
 
     @property
     def category(self) -> str:

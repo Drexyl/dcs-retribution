@@ -26,6 +26,7 @@ gunfighter: true
 variants:
   F-8E Crusader: {}
 tasks:    # defined in flighttype.py
+  Recon: 500
   Strike: 100
   Escort: 300
   Fighter sweep: 300

@@ -19,4 +19,5 @@ tasks:
   DEAD: 150
   OCA/Aircraft: 350
   OCA/Runway: 600
+  Recon: 500
   Strike: 600

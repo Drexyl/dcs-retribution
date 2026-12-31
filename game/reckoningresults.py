@@ -26,6 +26,7 @@ SUPPORTED_VERSION = 1
 @dataclass(frozen=True)
 class ReportedIntel:
     side: Player
+    #: Of a ground object or of a base.
     site: UUID
     level: IntelLevel
     source: IntelSource
@@ -72,6 +73,8 @@ class ReckoningResults:
     stock: tuple[StockLevel, ...] = ()
     deliveries: tuple[Delivery, ...] = ()
     tasks: tuple[TaskResult, ...] = ()
+    #: Modules that ran until the end.
+    working_modules: tuple[str, ...] = ()
     #: Modules that were switched off because of errors.
     failed_modules: tuple[str, ...] = ()
     #: Groups that should have been created by script, but weren't. Their units never
@@ -96,6 +99,7 @@ class ReckoningResults:
             stock=_read(data, "stock", _stock),
             deliveries=_read(data, "deliveries", _delivery),
             tasks=_read(data, "tasks", _task),
+            working_modules=_read(data, "modules", _working_module),
             failed_modules=_read(data, "modules", _failed_module),
             missing_groups=tuple(str(name) for name in _entries(missing)),
         )
@@ -174,6 +178,10 @@ def _task(entry: Any) -> TaskResult:
     if entry["result"] not in ("success", "partial", "failed"):
         raise ValueError("Unknown result")
     return TaskResult(str(entry["id"]), entry["result"], str(entry.get("detail", "")))
+
+
+def _working_module(entry: Any) -> Optional[str]:
+    return str(entry["name"]) if entry["state"] == "running" else None
 
 
 def _failed_module(entry: Any) -> Optional[str]:

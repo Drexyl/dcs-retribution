@@ -11,7 +11,8 @@ from uuid import UUID, uuid5
 
 from game.commands.errors import InvalidCommandError, NotAllowedError, NotFoundError
 from game.db import Database
-from game.intel.knowledge import can_target, is_known, sees_everything
+from game.intel.knowledge import is_known, sees_everything
+from game.intel.searcharea import target_as_known
 from game.viewer import Viewer
 
 if TYPE_CHECKING:
@@ -103,11 +104,10 @@ def find_target(
         case TargetKind.CONTROL_POINT:
             target = find_control_point(game, viewer, target_id)
     side = viewer.intel_side
-    if side is not None and not can_target(game.coalition_for(side), target):
-        raise InvalidCommandError(
-            "We don't know exactly where that is, so it can't be attacked yet."
-        )
-    return target
+    if side is None:
+        return target
+    # Something that is only suspected can be searched for, but not attacked.
+    return target_as_known(game.coalition_for(side), target)
 
 
 def transport_id(transport: MultiGroupTransport) -> UUID:

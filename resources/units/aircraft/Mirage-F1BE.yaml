@@ -28,5 +28,6 @@ tasks:
   Intercept: 320
   OCA/Aircraft: 330
   OCA/Runway: 300
+  Recon: 620
   Strike: 300
   TARCAP: 320

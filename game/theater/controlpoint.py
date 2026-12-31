@@ -1359,6 +1359,13 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
     @abstractmethod
     def status(self) -> ControlPointStatus: ...
 
+    def mission_types(self, for_player: Player) -> Iterator[FlightType]:
+        from game.ato import FlightType
+
+        yield from super().mission_types(for_player)
+        if not self.is_friendly(for_player):
+            yield FlightType.RECON
+
 
 class Airfield(ControlPoint, CTLD):
     def __init__(

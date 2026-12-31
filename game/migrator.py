@@ -232,6 +232,8 @@ class Migrator:
                 if not s.csar_auto_assign_seeded:
                     s.enable_csar_if_capable()
                     s.csar_auto_assign_seeded = True
+                if not s.recon_auto_assign_seeded:
+                    s.enable_recon_if_capable()
         # SquadronDefs
         for coa in self.game.coalitions:
             for ac, sdefs in coa.air_wing.squadron_defs.items():

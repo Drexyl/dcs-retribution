@@ -15,8 +15,11 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
     squadrons   by id: name, side, base, type, owned, idle, tasks
     pools       by id: side, kind ("aircraft" or "vehicle"), type, base, count. What
                 modules may spawn. See reckoning_reserves.lua
-    flights     by group name: side, task, frequency, package_frequency
-    sites       by id: name, side, category, base, x, y, groups
+    flights     by group name: side, task, frequency, package_frequency, drone, players
+                (whether any of its aircraft are for players), and for reconnaissance
+                recon: range of the camera (m) and points, between which it is on
+    sites       by id: name, side, category, kind (what it looks like from far away),
+                base, x, y, groups, statics (unit names)
     intel       by side, only with fog: by site id: level, x, y, radius, age. A module
                 must not tell a side about any other enemy site
     movers      by group name: kind ("convoy", "cargo ship" or "fleet"), side, speed
@@ -31,13 +34,18 @@ from typing import Any, TYPE_CHECKING
 
 from dcs import Point
 
+from game.ato.flighttype import FlightType
+from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.units import UnitClass
 from game.ground_forces.ai_ground_planner import reserve_armor_for
-from game.intel.knowledge import enemy_knowledge, fog_is_on
+from game.intel.collector import DRONES
+from game.intel.knowledge import enemy_knowledge, fog_is_on, general_kind
+from game.intel.photos import camera_range
 from game.missiongenerator.luatables import lua_table
 from game.radio.radios import RadioFrequency, RadioRegistry
 from game.reservepools import aircraft_pool_id, vehicle_pool_id
 from game.theater import Player
+from game.theater.theatergroup import SceneryUnit
 
 if TYPE_CHECKING:
     from game import Game
@@ -200,7 +208,20 @@ class ReckoningData:
                 "side": side_id(flight.friendly),
                 "task": flight.flight_type.value,
                 "frequency": flight.intra_flight_channel.mhz,
+                "players": bool(flight.client_units),
             }
+            if flight.aircraft_type.dcs_unit_type.id in DRONES:
+                data["drone"] = True
+            run = [
+                self._position(w.position)
+                for w in flight.waypoints
+                if w.waypoint_type is FlightWaypointType.TARGET_GROUP_LOC
+            ]
+            if flight.flight_type is FlightType.RECON and run:
+                data["recon"] = {
+                    "range": camera_range(flight.aircraft_type.helicopter).meters,
+                    "points": run,
+                }
             if flight.package.frequency is not None:
                 data["package_frequency"] = flight.package.frequency.mhz
             flights[flight.group_name] = data
@@ -214,8 +235,14 @@ class ReckoningData:
                     "name": tgo.name,
                     "side": side_id(cp.captured),
                     "category": tgo.category,
+                    "kind": general_kind(tgo),
                     "base": str(cp.id),
                     "groups": [g.group_name for g in tgo.groups],
+                    "statics": [
+                        u.unit_name
+                        for u in tgo.units
+                        if u.is_static and not isinstance(u, SceneryUnit)
+                    ],
                     **self._position(tgo.position),
                 }
         return sites

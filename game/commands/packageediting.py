@@ -49,6 +49,7 @@ PRIMARY_TASKS = frozenset(
         FlightType.BAI,
         FlightType.CAS,
         FlightType.ARMED_RECON,
+        FlightType.RECON,
         FlightType.AIR_ASSAULT,
     }
 )
@@ -61,6 +62,7 @@ SUPPORT_TASKS = (
     FlightType.SEAD,
     FlightType.SEAD_SWEEP,
     FlightType.ARMED_RECON,
+    FlightType.RECON,
     FlightType.REFUELING,
     FlightType.RECOVERY,
 )

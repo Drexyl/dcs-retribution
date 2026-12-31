@@ -34,6 +34,26 @@
             "defaultValue": true
         },
         {
+            "nameInUI": "Report and mark what aircraft find (fog of war)",
+            "mnemonic": "liveIntel",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Players can report what they see (fog of war)",
+            "mnemonic": "pilotReports",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Reconnaissance cameras of players",
+            "mnemonic": "cameras",
+            "defaultValue": "Worked by the pilot on reconnaissance flights",
+            "choices": [
+                "Worked by the pilot on reconnaissance flights",
+                "Worked by the pilot in any suitable aircraft",
+                "Automatic"
+            ]
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -89,6 +109,18 @@
         {
             "file": "reckoning_movement.lua",
             "mnemonic": "reckoning_movement"
+        },
+        {
+            "file": "reckoning_intel.lua",
+            "mnemonic": "reckoning_intel"
+        },
+        {
+            "file": "reckoning_recon.lua",
+            "mnemonic": "reckoning_recon"
+        },
+        {
+            "file": "reckoning_spotting.lua",
+            "mnemonic": "reckoning_spotting"
         }
     ],
     "configurationWorkOrders": [

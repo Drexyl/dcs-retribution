@@ -259,6 +259,7 @@ class WaypointBuilder:
             FlightWaypointType.INGRESS_CAS,
             FlightWaypointType.INGRESS_OCA_AIRCRAFT,
             FlightWaypointType.INGRESS_ARMED_RECON,
+            FlightWaypointType.INGRESS_RECON,
         ]:
             alt = self._adjust_altitude_for_clouds(alt)
 
@@ -382,6 +383,24 @@ class WaypointBuilder:
             alt_type=alt_type,
             flyover=True,
         )
+
+    def photo_point(self, position: Point, name: str) -> FlightWaypoint:
+        # The camera can't see through an overcast, so stay below it.
+        alt = self._adjust_altitude_for_clouds(self.get_combat_altitude)
+        alt_type: AltitudeReference = "BARO"
+        if self.is_helo or alt.feet <= AGL_TRANSITION_ALT:
+            alt_type = "RADIO"
+        waypoint = FlightWaypoint(
+            name,
+            FlightWaypointType.TARGET_GROUP_LOC,
+            position,
+            alt,
+            alt_type,
+            description=name,
+            pretty_name=name,
+        )
+        waypoint.flyover = True
+        return waypoint
 
     def oca_strike_area(self, target: MissionTarget) -> FlightWaypoint:
         return self._target_area(

@@ -17,7 +17,7 @@ from dcs.countries import Russia, USA
 from dcs.helicopters import UH_1H
 from dcs.lua.serialize import dumps
 from dcs.mapping import LatLng, Vector2
-from dcs.planes import A_10A, C_17A, F_15C
+from dcs.planes import A_10A, C_17A, F_14B, F_15C, MQ_9_Reaper
 from dcs.point import MovingPoint, PointAction
 from dcs.ships import Dry_cargo_ship_1, PERRY
 from dcs.statics import Warehouse
@@ -29,6 +29,8 @@ from dcs.task import (
     EscortTaskAction,
     GroundAttack,
     Hold,
+    Reconnaissance,
+    AFAC,
     OptROE,
     OptVerticalTakeoffLanding,
     Transport,
@@ -537,6 +539,106 @@ def make_movement_mission(folder: Path) -> Path:
     return path
 
 
+def make_recon_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    senaki, batumi = test.airport("Senaki-Kolkhi"), test.airport("Batumi")
+    sukhumi = test.airport("Sukhumi-Babushara")
+    # Open fields, as seen in the other missions, and airfields.
+    places = {
+        "depot": test.point(senaki.x + 9000, senaki.y),
+        "wayside": test.point(senaki.x - 9000, senaki.y + 4000),
+        "camp": test.airport("Gudauta"),
+        "column": sukhumi,
+        "hidden": test.airport("Sochi-Adler"),
+        "visible": test.point(batumi.x + 300, batumi.y + 300),
+    }
+    sites = {}
+    for name, position in places.items():
+        trucks = mission.vehicle_group(
+            test.russia,
+            name.capitalize(),
+            Unarmed.Ural_375,
+            position,
+            group_size=1 if name == "visible" else 4,
+        )
+        test.rename_units(trucks)
+        sites[name] = {
+            "name": name.capitalize(),
+            "side": 1,
+            "kind": "ground forces",
+            "groups": [trucks.name],
+            "statics": [],
+            "x": position.x,
+            "y": position.y,
+        }
+
+    target = places["depot"]
+    run_in = target.point_from_heading(180, 45000)
+    flights: dict[str, Any] = {}
+    for name in ("Photo flight", "Camera"):
+        start = run_in.point_from_heading(270, 0 if name == "Photo flight" else 4000)
+        jets = mission.flight_group_inflight(
+            test.usa, name, F_14B, start, 5000, 750, Reconnaissance, group_size=1
+        )
+        test.rename_units(jets)
+        jets.units[0].load_pylon(
+            F_14B.Pylon6.Tactical_Airborne_Reconnaissance_Pod_System
+        )
+        photo = jets.add_waypoint(target, 5000, 750)
+        photo.name = "PHOTO"
+        jets.add_waypoint(target.point_from_heading(20, 15000), 4000, 750)
+        jets.land_at(mission.terrain.airports["Senaki-Kolkhi"])
+        flights[name] = {
+            "side": 2,
+            "task": "Recon",
+            "players": name == "Camera",
+            "recon": {"range": 9260, "points": [{"x": target.x, "y": target.y}]},
+        }
+        if name == "Camera":
+            jets.set_client()
+
+    drone = mission.flight_group_inflight(
+        test.usa,
+        "Drone",
+        MQ_9_Reaper,
+        places["camp"].point_from_heading(200, 12000),
+        4000,
+        300,
+        AFAC,
+    )
+    drone.add_waypoint(places["camp"], 4000, 300)
+    drone.add_waypoint(places["camp"].point_from_heading(20, 20000), 4000, 300)
+    attackers = mission.flight_group_inflight(
+        test.usa,
+        "Attackers",
+        A_10A,
+        places["column"].point_from_heading(150, 20000),
+        1500,
+        500,
+        GroundAttack,
+    )
+    attackers.points[0].tasks.append(OptROE(OptROE.Values.WeaponHold))
+    attackers.add_waypoint(places["column"], 1000, 450)
+    attackers.add_waypoint(places["column"].point_from_heading(150, 30000), 1500, 500)
+    flights["Drone"] = {"side": 2, "task": "BAI", "players": False, "drone": True}
+    flights["Attackers"] = {"side": 2, "task": "BAI", "players": False}
+
+    path = folder / "reckoning-test-6-recon.miz"
+    test.save(
+        path,
+        "recon.lua",
+        before="\n".join(
+            [
+                lua_table(flights, "dcsRetribution.Reckoning.flights"),
+                lua_table(sites, "dcsRetribution.Reckoning.sites"),
+                "dcsRetribution.Reckoning.intel = { [1] = {}, [2] = {} }",
+            ]
+        ),
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
@@ -544,6 +646,7 @@ def main(folder: Path = OUTPUT) -> None:
         make_placement_mission,
         make_pickups_mission,
         make_movement_mission,
+        make_recon_mission,
     ):
         print(make(folder))
 

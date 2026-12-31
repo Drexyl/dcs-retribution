@@ -299,6 +299,8 @@ class Loadout:
         # Sweep and escort can fall back to TARCAP.
         loadout_names[FlightType.ESCORT].extend(loadout_names[FlightType.TARCAP])
         loadout_names[FlightType.SWEEP].extend(loadout_names[FlightType.TARCAP])
+        # Reconnaissance flights only carry something to defend themselves with.
+        loadout_names[FlightType.RECON].extend(loadout_names[FlightType.TARCAP])
         # Intercept can fall back to BARCAP.
         loadout_names[FlightType.INTERCEPTION].extend(loadout_names[FlightType.BARCAP])
         # OCA/Aircraft falls back to BAI, which falls back to CAS.

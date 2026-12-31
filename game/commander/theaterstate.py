@@ -67,6 +67,9 @@ class TheaterState(WorldState["TheaterState"]):
     #: a pilot the planner *couldn't* reach (no aircraft, or a live SAM ring) does
     #: not consume one of the slots.
     csar_flights_planned: int
+    #: What is worth photographing, best first.
+    recon_targets: list[MissionTarget]
+    recon_flights_planned: int
     enemy_air_defenses: list[IadsGroundObject]
     threatening_air_defenses: list[Union[IadsGroundObject, NavalGroundObject]]
     detecting_air_defenses: list[Union[IadsGroundObject, NavalGroundObject]]
@@ -143,6 +146,8 @@ class TheaterState(WorldState["TheaterState"]):
             recovery_targets=dict(self.recovery_targets),
             csar_targets=list(self.csar_targets),
             csar_flights_planned=self.csar_flights_planned,
+            recon_targets=list(self.recon_targets),
+            recon_flights_planned=self.recon_flights_planned,
             enemy_air_defenses=list(self.enemy_air_defenses),
             enemy_convoys=list(self.enemy_convoys),
             enemy_shipping=list(self.enemy_shipping),
@@ -222,6 +227,8 @@ class TheaterState(WorldState["TheaterState"]):
             recovery_targets={cp: 0 for cp in finder.friendly_naval_control_points()},
             csar_targets=list(finder.downed_pilots()),
             csar_flights_planned=0,
+            recon_targets=list(finder.recon_targets()),
+            recon_flights_planned=0,
             enemy_air_defenses=list(finder.enemy_air_defenses()),
             threatening_air_defenses=[],
             detecting_air_defenses=[],

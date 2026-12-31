@@ -21,7 +21,15 @@ from game.theater import (
     TheaterGroundObject,
 )
 from game.ground_forces.ai_ground_planner import reserve_armor_for
-from game.intel.knowledge import can_target, planner_is_limited, seems_dead
+from game.intel import IntelLevel, knowledge_of
+from game.intel.knowledge import (
+    can_target,
+    fog_is_on,
+    planner_is_limited,
+    seems_dead,
+)
+from game.intel.photos import CAMERA_RANGE
+from game.intel.searcharea import SearchArea
 from game.squadrons.downedpilot import DownedPilot
 from game.theater.theatergroundobject import (
     BuildingGroundObject,
@@ -35,6 +43,11 @@ from game.utils import meters, nautical_miles
 if TYPE_CHECKING:
     from game import Game
     from game.transfers import CargoShip, Convoy
+
+#: How many places are considered for reconnaissance.
+MAX_RECON_TARGETS = 10
+#: Pictures older than this many turns are worth taking again.
+OLD_PICTURES = 2
 
 MissionTargetType = TypeVar("MissionTargetType", bound=MissionTarget)
 
@@ -264,6 +277,47 @@ class ObjectiveFinder:
             if count >= min_aircraft:
                 airfields.append(control_point)
         return self._targets_by_range(airfields)
+
+    def recon_targets(self) -> list[MissionTarget]:
+        """What is worth photographing, best first. Nothing without fog of war."""
+        if not fog_is_on(self.game):
+            return []
+        # How interesting something is, as the detour in nautical miles it is worth.
+        candidates: list[tuple[MissionTarget, int]] = []
+        for cp in self.enemy_control_points():
+            for tgo in cp.ground_objects:
+                known = knowledge_of(self.coalition, tgo)
+                if known is None or known.was_destroyed:
+                    continue
+                if known.level is IntelLevel.SUSPECTED:
+                    candidates.append((SearchArea(self.coalition, tgo), 60))
+                elif known.level is IntelLevel.LOCATED:
+                    candidates.append((tgo, 30))
+                elif known.age >= OLD_PICTURES:
+                    candidates.append((tgo, 0))
+            report = self.coalition.intel.bases.get(cp.id)
+            if can_target(self.coalition, cp) and (
+                report is None or self.game.turn - report.turn >= OLD_PICTURES
+            ):
+                candidates.append((cp, 30))
+
+        bases = list(self.friendly_control_points())
+
+        def cost(candidate: tuple[MissionTarget, int]) -> float:
+            target, worth = candidate
+            distance = min(
+                meters(target.distance_to(cp)).nautical_miles for cp in bases
+            )
+            return distance - worth
+
+        chosen: list[MissionTarget] = []
+        for target, _ in sorted(candidates, key=cost) if bases else []:
+            # One flight gets everything close together.
+            if all(target.distance_to(c) > CAMERA_RANGE.meters for c in chosen):
+                chosen.append(target)
+            if len(chosen) == MAX_RECON_TARGETS:
+                break
+        return chosen
 
     def convoys(self) -> Iterator[Convoy]:
         if self.game.settings.perf_disable_convoys:

@@ -230,6 +230,18 @@ class Settings:
         default=False,
         detail="Only matters with fog of war. Otherwise they are always shown.",
     )
+    max_recon_flights: int = bounded_int_option(
+        "Maximum reconnaissance missions planned per side each turn",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        default=2,
+        min=0,
+        max=10,
+        detail=(
+            "Only planned with fog of war. They look for suspected sites, and take "
+            "new pictures of what was last seen a while ago."
+        ),
+    )
     # Mission Restrictions
     labels: str = choices_option(
         "In game labels",

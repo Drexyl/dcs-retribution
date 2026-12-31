@@ -3,4 +3,5 @@ price: 15
 variants:
   An-30M: null
 tasks:
+  Recon: 300
   Transport: 150

@@ -74,8 +74,9 @@ class ObjectiveDistanceCache:
         if cls.theater is None:
             raise RuntimeError("Call ObjectiveDistanceCache.set_theater before using")
 
-        if location.name not in cls.closest_airfields:
-            cls.closest_airfields[location.name] = ClosestAirfields(
+        key = location.distance_key
+        if key not in cls.closest_airfields:
+            cls.closest_airfields[key] = ClosestAirfields(
                 location, cls.theater.controlpoints
             )
-        return cls.closest_airfields[location.name]
+        return cls.closest_airfields[key]

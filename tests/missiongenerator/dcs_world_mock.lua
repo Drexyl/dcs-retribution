@@ -10,6 +10,11 @@
 --   mock.refuse_groups[name]    true: addGroup returns nil for this group
 --   mock.obstacles              trees and buildings: { { x =, y =, r = }, ... }
 --   mock.surface                function(x, y) returning a land.SurfaceType
+--   mock.detected[group_name]   names of the units that a group's sensors pick up
+--   mock.hidden                 function(from, to) returning true if terrain is between
+--
+-- A test can set these fields of a unit: x, y, alt, heading, speed (m/s), player_name and
+-- on_ground (aircraft fly otherwise).
 --
 -- It proves that scripts run and call DCS in the right way. It can't prove how DCS
 -- behaves: that needs a mission in the simulator.
@@ -21,6 +26,7 @@ mock = {
     refuse_groups = {},
     add_group_calls = {},
     commands = {},
+    detected = {},
 }
 
 local function noop() end
@@ -136,7 +142,23 @@ world = {
     getAirbases = function() return mock.airbases or {} end,
     getMarkPanels = function() return {} end,
     getPlayer = noop,
-    searchObjects = function() return 0 end,
+    -- Knows spheres only.
+    searchObjects = function(categories, volume, found)
+        local center, count = volume.params.point, 0
+        if volume.id ~= world.VolumeType.SPHERE then return 0 end
+        if type(categories) ~= "table" then categories = { categories } end
+        local lists = { [Object.Category.UNIT] = mock.units, [Object.Category.STATIC] = mock.statics }
+        for _, category in ipairs(categories) do
+            for _, object in pairs(lists[category] or {}) do
+                local dx, dy = object.x - center.x, object.y - center.z
+                if dx * dx + dy * dy <= volume.params.radius ^ 2 then
+                    count = count + 1
+                    found(object)
+                end
+            end
+        end
+        return count
+    end,
     onEvent = noop,
 }
 
@@ -187,7 +209,16 @@ local function new_controller(group)
             group.commands[#group.commands + 1] = command
         end,
         hasTask = function() return group.current_task ~= nil end,
-        getDetectedTargets = function() return {} end,
+        getDetectedTargets = function()
+            local targets = {}
+            for _, name in ipairs(mock.detected[group.name] or {}) do
+                if units[name] then
+                    targets[#targets + 1] =
+                        { object = units[name], visible = true, type = true, distance = true }
+                end
+            end
+            return targets
+        end,
         isTargetDetected = function() return false end,
     }, controller_mt)
 end
@@ -216,14 +247,17 @@ function Unit:getGroup() return self.group end
 function Unit:getCallsign() return self.name end
 function Unit:getController() return self.group:getController() end
 function Unit:isActive() return self.group.active end
-function Unit:inAir() return self.group.category <= 1 end
+function Unit:inAir() return self.group.category <= 1 and not self.on_ground end
 function Unit:getLife() return self.life end
 function Unit:getLife0() return 10 end
 function Unit:getFuel() return 1 end
 function Unit:getAmmo() return nil end
 function Unit:getPlayerName() return self.player_name end
 function Unit:getPoint() return { x = self.x, y = self.alt, z = self.y } end
-function Unit:getVelocity() return { x = 0, y = 0, z = 0 } end
+function Unit:getVelocity()
+    local speed = self.speed or 0
+    return { x = speed * math.cos(self.heading), y = 0, z = speed * math.sin(self.heading) }
+end
 function Unit:getPosition()
     local c, s = math.cos(self.heading), math.sin(self.heading)
     return {
@@ -460,7 +494,15 @@ coalition = {
         end
         return found
     end,
-    getPlayers = function() return {} end,
+    getPlayers = function(side)
+        local players = {}
+        for _, unit in pairs(units) do
+            if unit.player_name and unit.group.side == side then
+                players[#players + 1] = unit
+            end
+        end
+        return players
+    end,
     getServiceProviders = function() return {} end,
     getMainRefPoint = function() return { x = 0, y = 0, z = 0 } end,
     getRefPoints = function() return {} end,
@@ -586,7 +628,9 @@ land = {
         return mock.surface and mock.surface(point.x, point.y) or 1
     end,
     getSurfaceHeightWithSeabed = function() return 0, 0 end,
-    isVisible = function() return true end,
+    isVisible = function(from, to)
+        return not (mock.hidden and mock.hidden(from, to))
+    end,
     getIP = noop,
     profile = function() return {} end,
     getClosestPointOnRoads = function(_, x, y) return x, y end,
@@ -658,7 +702,9 @@ AI = {
     Task = setmetatable({}, { __index = function(t, key) local v = enums() rawset(t, key, v) return v end }),
 }
 radio = { modulation = { AM = 0, FM = 1 } }
-net = setmetatable({}, { __index = function() return noop end })
+net = setmetatable({
+    get_player_list = function() return {} end,
+}, { __index = function() return noop end })
 VoiceChat = setmetatable({ Side = enums(), RoomType = enums() }, { __index = function() return noop end })
 
 ---------------------------------------------------------------------------

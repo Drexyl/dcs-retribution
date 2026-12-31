@@ -35,6 +35,7 @@ tasks:    # defined in flighttype.py
   CAS: 100
   OCA/Aircraft: 100
   OCA/Runway: 100
+  Recon: 640
   Strike: 100
   Escort: 300
   Fighter sweep: 300

@@ -36,6 +36,7 @@ class IntelSource(Enum):
     SPECIAL_FORCES = "Special forces"
     PRISONER = "Captured pilot"
     CAPTURED_BASE = "Captured base"
+    PHOTO = "Reconnaissance photos"
 
 
 @dataclass(frozen=True)

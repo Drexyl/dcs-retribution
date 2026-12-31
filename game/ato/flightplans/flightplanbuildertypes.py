@@ -22,6 +22,7 @@ from .ocarunway import OcaRunwayFlightPlan
 from .packagerefueling import PackageRefuelingFlightPlan
 from .planningerror import PlanningError
 from .pretensecargo import PretenseCargoFlightPlan
+from .recon import ReconFlightPlan
 from .sead import SeadFlightPlan
 from .seadsweep import SeadSweepFlightPlan
 from .shiprecoverytanker import RecoveryTankerFlightPlan
@@ -68,6 +69,7 @@ class FlightPlanBuilderTypes:
             FlightType.CSAR: CsarFlightPlan.builder_type(),
             FlightType.PRETENSE_CARGO: PretenseCargoFlightPlan.builder_type(),
             FlightType.ARMED_RECON: ArmedReconFlightPlan.builder_type(),
+            FlightType.RECON: ReconFlightPlan.builder_type(),
             FlightType.RECOVERY: RecoveryTankerFlightPlan.builder_type(),
         }
         try:

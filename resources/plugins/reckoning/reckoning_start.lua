@@ -49,6 +49,9 @@ RECKONING.module({
 })
 
 RECKONING.data = dcsRetribution and dcsRetribution.Reckoning or {}
+RECKONING.guard("Loading the sites", function()
+    RECKONING.intel:load(RECKONING.data.sites)
+end)
 RECKONING.guard("Loading the reserves", function()
     RECKONING.reserves:load(RECKONING.data.pools)
 end)

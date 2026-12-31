@@ -19,6 +19,7 @@ from .make_missions import (
     make_movement_mission,
     make_pickups_mission,
     make_placement_mission,
+    make_recon_mission,
     make_scripted_groups_mission,
 )
 
@@ -110,6 +111,30 @@ def test_movement_mission(tmp_path: Path) -> None:
     assert "1 new routes" in " ".join(world.lines_with("held convoy")) or "2 new" in (
         " ".join(world.lines_with("held convoy"))
     )
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_recon_mission(tmp_path: Path) -> None:
+    before = """
+        mock.detected["Drone"] = { "Camp-1", "Camp-2" }
+        mock.detected["Attackers"] = { "Column-1" }
+    """
+    world = DcsWorld(make_recon_mission(tmp_path), tmp_path, before)
+    world.advance(60)
+    world.execute("""
+        local jet, depot = Unit.getByName("Photo flight-1"), Unit.getByName("Depot-1")
+        jet.x, jet.y = depot.x, depot.y
+    """)
+    world.advance(60)
+    world.execute("""
+        local jet = Unit.getByName("Photo flight-1")
+        jet.on_ground = true
+        mock.event({ id = world.event.S_EVENT_LAND, initiator = jet })
+    """)
+    world.advance(1400)
+    passed = results(world)
+    assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
+    assert len(passed) == 10
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 

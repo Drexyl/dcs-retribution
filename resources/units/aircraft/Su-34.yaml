@@ -27,6 +27,7 @@ tasks:
   DEAD: 310
   OCA/Aircraft: 800
   OCA/Runway: 470
+  Recon: 350
   SEAD: 30
   SEAD Escort: 30
   Strike: 470

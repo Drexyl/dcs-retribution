@@ -25,6 +25,7 @@ from dcs.task import (
     OptJettisonEmptyTanks,
     MainTask,
     PinpointStrike,
+    Reconnaissance,
     AFAC,
     SetUnlimitedFuelCommand,
     OptNoReportWaypointPass,
@@ -76,6 +77,8 @@ class AircraftBehavior:
             self.configure_cas(group, flight)
         elif self.task == FlightType.ARMED_RECON:
             self.configure_armed_recon(group, flight)
+        elif self.task == FlightType.RECON:
+            self.configure_recon(group, flight)
         elif self.task == FlightType.DEAD:
             self.configure_dead(group, flight)
         elif self.task in [FlightType.SEAD, FlightType.SEAD_SWEEP]:
@@ -234,6 +237,19 @@ class AircraftBehavior:
             react_on_threat=OptReactOnThreat.Values.EvadeFire,
             roe=OptROE.Values.OpenFire,
             rtb_winchester=OptRTBOnOutOfAmmo.Values.All,
+            restrict_jettison=True,
+        )
+
+    def configure_recon(self, group: FlyingGroup[Any], flight: Flight) -> None:
+        self.configure_task(
+            flight, group, Reconnaissance, [GroundAttack, CAS, AFAC, FighterSweep]
+        )
+        self.configure_behavior(
+            flight,
+            group,
+            react_on_threat=OptReactOnThreat.Values.EvadeFire,
+            # They only have weapons to defend themselves.
+            roe=OptROE.Values.ReturnFire,
             restrict_jettison=True,
         )
 

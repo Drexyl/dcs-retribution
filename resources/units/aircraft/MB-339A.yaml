@@ -32,4 +32,5 @@ tasks:
   CAS: 240
   OCA/Aircraft: 240
   OCA/Runway: 200
+  Recon: 300
   Strike: 180

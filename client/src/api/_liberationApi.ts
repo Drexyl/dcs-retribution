@@ -2191,7 +2191,8 @@ export type FlightType =
   | "Cargo Transport"
   | "Armed Recon"
   | "Recovery"
-  | "CSAR";
+  | "CSAR"
+  | "Recon";
 export type SquadronTask = {
   task: FlightType;
   auto: boolean;

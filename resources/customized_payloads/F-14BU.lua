@@ -840,6 +840,42 @@ local unitPayloads = {
 				[1] = 10,
 			},
 		},
+		[12] = {
+			["name"] = "Retribution Recon",
+			["pylons"] = {
+				[1] = {
+					["CLSID"] = "{LAU-138 wtip - AIM-9M}",
+					["num"] = 10,
+				},
+				[2] = {
+					["CLSID"] = "{SHOULDER AIM-7MH}",
+					["num"] = 9,
+				},
+				[3] = {
+					["CLSID"] = "{F14-300gal}",
+					["num"] = 8,
+				},
+				[4] = {
+					["CLSID"] = "{F14-TARPS}",
+					["num"] = 6,
+				},
+				[5] = {
+					["CLSID"] = "{F14-300gal}",
+					["num"] = 3,
+				},
+				[6] = {
+					["CLSID"] = "{SHOULDER AIM-7MH}",
+					["num"] = 2,
+				},
+				[7] = {
+					["CLSID"] = "{LAU-138 wtip - AIM-9M}",
+					["num"] = 1,
+				},
+			},
+			["tasks"] = {
+				[1] = 17,
+			},
+		},
 	},
 	["unitType"] = "F-14BU",
 }

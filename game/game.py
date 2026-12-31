@@ -26,6 +26,7 @@ from game.ato.flightwaypointtype import FlightWaypointType
 from game.ground_forces.ai_ground_planner import GroundPlanner
 from game.intel.collector import IntelCollector
 from game.intel.knowledge import fog_is_on
+from game.intel.searcharea import SearchArea
 from game.models.game_stats import GameStats
 from game.plugins import LuaPluginManager
 from game.squadrons.csarservice import CapturedPilot
@@ -749,6 +750,9 @@ class Game:
                 # FlightType.AEWC & FlightType.REFUELING mission targets.
                 continue
             zones.append(package.target.position)
+            if isinstance(package.target, SearchArea):
+                # What they are looking for has to be there.
+                zones.append(package.target.site.position)
 
         self.__culling_zones = zones
         events.update_unculled_zones(zones)

@@ -20,6 +20,11 @@ class MissionTarget:
         self.name = name
         self.position = position
 
+    @property
+    def distance_key(self) -> str:
+        """What the distances from here to the airfields are remembered under."""
+        return self.name
+
     def distance_to(self, other: MissionTarget) -> float:
         """Computes the distance to the given mission target."""
         return self.position.distance_to_point(other.position)
@@ -43,7 +48,6 @@ class MissionTarget:
                 FlightType.SWEEP,
                 # TODO: FlightType.ELINT,
                 # TODO: FlightType.EWAR,
-                # TODO: FlightType.RECON,
             ]
 
     @property

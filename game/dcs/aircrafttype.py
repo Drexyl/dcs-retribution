@@ -283,6 +283,15 @@ class AircraftType(UnitType[Type[FlyingType]]):
             ):
                 enrich[FlightType.ARMED_RECON] = value
 
+        if FlightType.RECON not in self.task_priorities and not self.helicopter:
+            fights = {FlightType.BARCAP, FlightType.TARCAP, FlightType.ESCORT}
+            attacks = {FlightType.CAS, FlightType.BAI, FlightType.STRIKE}
+            capable = self.task_priorities.keys()
+            if fights & capable and attacks & capable:
+                # Most multirole fighters can carry a camera pod. Every aircraft that
+                # is better at it says so in its own file.
+                enrich[FlightType.RECON] = 50
+
         if FlightType.RECOVERY not in self.task_priorities:
             if (
                 value := self.task_priorities.get(FlightType.REFUELING)

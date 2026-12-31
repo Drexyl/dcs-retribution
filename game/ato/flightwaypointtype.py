@@ -55,3 +55,4 @@ class FlightWaypointType(IntEnum):
     RECOVERY_TANKER = 35  # Tanker recovery point
     INGRESS_CSAR = 36  # Ingress to a CSAR pickup
     CSAR_PICKUP = 37  # Downed-pilot pickup point for CSAR
+    INGRESS_RECON = 38  # Start of a photo run
