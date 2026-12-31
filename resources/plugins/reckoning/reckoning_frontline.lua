@@ -17,6 +17,7 @@ local frontline = RECKONING.frontline
 local STEP = 40 -- between two places that are checked
 local MARGIN = 30 -- on both sides of the group
 local NARROW = 40 -- what a column needs
+local MOST_WATERS = 10 -- on one leg
 local SHORE = 100 -- how far from the water to stop
 local WIDEST = 250
 local SAME_WATER = 300 -- a shorter dry stretch than this doesn't count
@@ -175,11 +176,19 @@ function frontline:keep_dry(name, points, half_width)
             b.action = "Off Road"
             changed = true
         end
-        for _, water in ipairs(waters) do
-            local way = way_around(a, b, water, half_width)
-                or way_around(a, b, water, NARROW)
-            if not way and #water_between(a, b, 0) > 0 then
-                way = { shore(a, b, water) }
+        -- One water after the other. The next one is looked for from where the last way
+        -- around ended, so that nobody turns back.
+        local here = a
+        for _ = 1, MOST_WATERS do
+            local water = water_between(here, b, half_width)[1]
+            if b.action == "On Road" or not water then
+                break
+            end
+            local way = way_around(here, b, water, half_width)
+                or way_around(here, b, water, NARROW)
+            local behind = along(here, b, math.min(distance(here, b), water.to + STEP))
+            if not way and #water_between(here, behind, 0) > 0 then
+                way = { shore(here, b, water) }
                 blocked = true
             end
             for _, place in ipairs(way or {}) do
@@ -198,7 +207,8 @@ function frontline:keep_dry(name, points, half_width)
                     task = { id = "ComboTask", params = { tasks = {} } },
                 }
             end
-            if blocked then
+            here = way and way[#way] or behind
+            if blocked or distance(here, b) < 1 then
                 break
             end
         end

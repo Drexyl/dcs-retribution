@@ -97,6 +97,32 @@ def test_attack_goes_around_a_lake(tmp_path: Path) -> None:
     assert world.errors == []
 
 
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ((1976, 126, 581, 411), (3955, -487, 623, 2980)),
+        ((2000, 0, 500, 400), (4200, 300, 500, 2500)),
+        ((1500, -200, 400, 1500), (3000, 200, 400, 1500)),
+    ],
+)
+def test_attack_goes_around_two_lakes(
+    tmp_path: Path,
+    first: tuple[int, int, int, int],
+    second: tuple[int, int, int, int],
+) -> None:
+    lakes = " or ".join(
+        f"((x - {x}) / {length}) ^ 2 + ((y - {y}) / {width}) ^ 2 < 1"
+        for x, y, length, width in (first, second)
+    )
+    goals = [(50.0, 0.0), (9000.0, 0.0), (-2500.0, 0.0)]
+    world = begin(tmp_path, f"({lakes}) and 3 or 1", goals)
+    points: Any = world.eval("points()")
+    order = list(world.eval("way()").values())
+    assert order[:2] == [1, 2] and order[-1] == 3
+    assert is_dry(world, [(points[i].x, points[i].y) for i in order])
+    assert world.errors == []
+
+
 def test_attack_stops_at_a_river(tmp_path: Path) -> None:
     world = begin(tmp_path, "x > 2000 and x < 2300 and 3 or 1", GOALS)
     points: Any = world.eval("points()")
