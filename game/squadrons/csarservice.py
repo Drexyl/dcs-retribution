@@ -8,6 +8,7 @@ from typing import Optional, TYPE_CHECKING
 
 from dcs.mapping import Point
 
+from game.intel.knowledge import knows_composition
 from game.squadrons.csarplacement import find_downed_pilot_position
 from game.squadrons.downedpilot import DownedPilot
 from game.utils import nautical_miles
@@ -225,10 +226,12 @@ class CsarService:
             )
         else:
             pilot.go_mia()
+            ships = "enemy ships"
+            if knows_composition(self.game.coalition_for(player), control_point):
+                ships = f"the enemy ships of {control_point.name}"
             self.game.message(
                 "Pilot missing in action",
-                f"{pilot.name} was lost near the enemy ships of "
-                f"{control_point.name} and is now missing in action.",
+                f"{pilot.name} was lost near {ships} and is now missing in action.",
                 side=player,
             )
 

@@ -18,8 +18,10 @@ from game.theater import (
     ParkingType,
     NavalControlPoint,
     Player,
+    TheaterGroundObject,
 )
 from game.ground_forces.ai_ground_planner import reserve_armor_for
+from game.intel.knowledge import can_target, planner_is_limited, seems_dead
 from game.squadrons.downedpilot import DownedPilot
 from game.theater.theatergroundobject import (
     BuildingGroundObject,
@@ -43,15 +45,26 @@ class ObjectiveFinder:
     def __init__(self, game: Game, is_player: Player) -> None:
         self.game = game
         self.is_player = is_player
+        self.coalition = game.coalition_for(is_player)
+        self.limited = planner_is_limited(self.coalition)
+
+    def knows(self, target: MissionTarget) -> bool:
+        """True if the planner may use this target."""
+        return not self.limited or can_target(self.coalition, target)
+
+    def can_attack(self, tgo: TheaterGroundObject) -> bool:
+        """True if the planner may attack a site, and has a reason to."""
+        if self.limited:
+            return self.knows(tgo) and not seems_dead(self.coalition, tgo)
+        return not tgo.is_dead
 
     def enemy_air_defenses(self) -> Iterator[IadsGroundObject]:
         """Iterates over all enemy SAM sites."""
         for cp in self.enemy_control_points():
             for ground_object in cp.ground_objects:
-                if ground_object.is_dead:
-                    continue
-
-                if isinstance(ground_object, IadsGroundObject):
+                if isinstance(ground_object, IadsGroundObject) and self.can_attack(
+                    ground_object
+                ):
                     yield ground_object
 
     def enemy_ships(self) -> Iterator[NavalGroundObject]:
@@ -60,7 +73,7 @@ class ObjectiveFinder:
                 if not isinstance(ground_object, NavalGroundObject):
                     continue
 
-                if ground_object.is_dead:
+                if not self.can_attack(ground_object):
                     continue
 
                 yield ground_object
@@ -126,7 +139,7 @@ class ObjectiveFinder:
                     # are disabled as they do not serve any purpose
                     continue
 
-                if ground_object.is_dead:
+                if not self.can_attack(ground_object):
                     continue
                 if ground_object.name in found_targets:
                     continue
@@ -173,7 +186,7 @@ class ObjectiveFinder:
             projected_counts = projected_motorpool_counts(motorpools, cap)
             for motorpool in motorpools:
                 count = projected_counts.get(motorpool.id, 0)
-                if count > 0:
+                if count > 0 and self.knows(motorpool):
                     candidates[motorpool] = count
         return {t: candidates[t] for t in self._targets_by_range(candidates)}
 
@@ -227,7 +240,7 @@ class ObjectiveFinder:
                 )
             )
             for airfield in airfields_in_threat_range:
-                if not airfield.is_friendly(self.is_player):
+                if not airfield.is_friendly(self.is_player) and self.knows(airfield):
                     yield cp
                     break
 
@@ -243,10 +256,12 @@ class ObjectiveFinder:
                 control_point, Fob
             ):
                 continue
-            if (
-                control_point.allocated_aircraft(parking_type).total_present
-                >= min_aircraft
-            ):
+            if self.limited:
+                report = self.coalition.intel.bases.get(control_point.id)
+                count = 0 if report is None else report.aircraft_count
+            else:
+                count = control_point.allocated_aircraft(parking_type).total_present
+            if count >= min_aircraft:
                 airfields.append(control_point)
         return self._targets_by_range(airfields)
 
@@ -276,7 +291,7 @@ class ObjectiveFinder:
 
     def farthest_friendly_control_point(self) -> ControlPoint:
         """Finds the friendly control point that is farthest from any threats."""
-        threat_zones = self.game.threat_zone_for(self.is_player.opponent)
+        threat_zones = self.game.known_threat_zone_for(self.is_player.opponent)
 
         farthest = None
         max_distance = meters(0)
@@ -294,7 +309,7 @@ class ObjectiveFinder:
 
     def closest_friendly_control_point(self) -> ControlPoint:
         """Finds the friendly control point that is closest to any threats."""
-        threat_zones = self.game.threat_zone_for(self.is_player.opponent)
+        threat_zones = self.game.known_threat_zone_for(self.is_player.opponent)
 
         closest = None
         min_distance = meters(math.inf)

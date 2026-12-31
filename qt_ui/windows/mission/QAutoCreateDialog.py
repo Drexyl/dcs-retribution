@@ -16,6 +16,7 @@ from game import Game
 from game.ato import FlightType
 from game.commander.missionproposals import ProposedFlight, ProposedMission
 from game.commander.packagefulfiller import PackageFulfiller
+from game.intel.knowledge import known_targets
 from game.profiling import MultiEventTracer
 from game.theater.player import Player
 from qt_ui.models import PackageModel
@@ -54,7 +55,12 @@ class QAutoCreateDialog(QDialog):
         self.primary_combobox.setFixedWidth(100)
         self.primary_count = _spinbox_template()
         self.primary_type = QComboBox()
-        nr_targets = len(self.package.target.strike_targets)
+        nr_targets = len(
+            known_targets(
+                game.coalition_for(Player.BLUE if is_ownfor else Player.RED),
+                self.package.target,
+            )
+        )
         count = max(1, min(4, nr_targets // 2) + nr_targets % 1) if nr_targets else 4
         self.primary_count.setValue(count)
         hbox.addWidget(self.primary_combobox)

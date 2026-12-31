@@ -179,7 +179,7 @@ class IadsNetwork:
                         events.update_iads_node(node)
                     else:
                         to_delete.append(cID)
-                        events.delete_iads_connection(cID)
+                        events.delete_iads_connection(cID, tgo.control_point.captured)
             for cID in to_delete:
                 del node.connections[cID]
         if not self.iads_config:
@@ -194,7 +194,7 @@ class IadsNetwork:
             if cn.group.ground_object == tgo:
                 self.nodes.remove(cn)
                 for cID in cn.connections:
-                    events.delete_iads_connection(cID)
+                    events.delete_iads_connection(cID, tgo.control_point.captured)
 
         node = self.node_for_tgo(tgo)
         if node is None:

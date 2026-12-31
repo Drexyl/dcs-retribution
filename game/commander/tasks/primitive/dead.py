@@ -6,6 +6,7 @@ from game.ato.flighttype import FlightType
 from game.commander.missionproposals import EscortType
 from game.commander.tasks.packageplanningtask import PackagePlanningTask
 from game.commander.theaterstate import TheaterState
+from game.intel.knowledge import expected_units
 from game.theater.theatergroundobject import IadsGroundObject
 
 
@@ -26,7 +27,7 @@ class PlanDead(PackagePlanningTask[IadsGroundObject]):
         super().apply_effects(state)
 
     def propose_flights(self) -> None:
-        tgt_count = self.target.alive_unit_count
+        tgt_count = expected_units(self.target.coalition.opponent, self.target)
         self.propose_flight(FlightType.DEAD, min(4, (tgt_count // 2) + 1))
 
         # Only include SEAD against SAMs that still have emitters. No need to

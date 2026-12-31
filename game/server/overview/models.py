@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from game.balance import BalanceOfPower
 from game.income import Income
+from game.intel.knowledge import fog_is_on
 from game.theater import Player
 from game.viewer import Viewer
 from game.weather.forecast import Forecast
@@ -68,6 +69,9 @@ class OverviewJs(BaseModel):
     ready: list[ReadyJs]
     #: Planning is closed because the mission is being flown.
     in_mission: bool
+    fog_of_war: bool
+    #: Whose intelligence is shown, or null if nothing is hidden.
+    intel_side: Player | None
     #: Changes when there are new messages to fetch.
     message_count: int
 
@@ -81,7 +85,7 @@ class OverviewJs(BaseModel):
         side = Player.BLUE if viewer.side is None else viewer.side
         coalition = game.coalition_for(side)
         forecast = Forecast.for_conditions(game.conditions)
-        balance = BalanceOfPower.for_side(game, side)
+        balance = BalanceOfPower.as_seen_by(game, side, viewer)
         clouds = game.conditions.weather.clouds
         return OverviewJs(
             campaign=game.campaign_name,
@@ -113,6 +117,8 @@ class OverviewJs(BaseModel):
                 if viewer.on_side(c.player)
             ],
             in_mission=in_mission,
+            fog_of_war=fog_is_on(game),
+            intel_side=viewer.intel_side,
             message_count=len(MessageJs.visible(game, viewer)),
         )
 

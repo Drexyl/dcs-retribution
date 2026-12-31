@@ -50,8 +50,8 @@ class GameJs(BaseModel):
             supply_routes=SupplyRouteJs.all_in_game(game, viewer),
             front_lines=FrontLineJs.all_in_game(game),
             flights=FlightJs.all_in_game(game, True, viewer),
-            iads_network=IadsNetworkJs.from_network(game.theater.iads_network),
-            threat_zones=ThreatZoneContainerJs.for_game(game),
+            iads_network=IadsNetworkJs.from_network(game.theater.iads_network, viewer),
+            threat_zones=ThreatZoneContainerJs.for_game(game, viewer),
             navmeshes=NavMeshesJs.from_game(game, viewer),
             map_center=LeafletPoint.from_latlng(
                 game.theater.terrain.map_view_default.position.latlng()

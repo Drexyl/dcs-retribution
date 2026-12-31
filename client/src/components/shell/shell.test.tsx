@@ -19,6 +19,7 @@ import { LAYERS } from "../liberationmap/layers";
 import Shell from "./Shell";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -105,6 +106,8 @@ const OVERVIEW: Overview = {
   ready: [{ side: "Blue", ready: false }],
   in_mission: false,
   message_count: 0,
+  fog_of_war: false,
+  intel_side: null,
 };
 
 let requests: {
@@ -432,4 +435,29 @@ test("the map layers are listed and can be switched", () => {
   expect(layers.getByLabelText("All red flight plans")).toBeChecked();
   click(screen.getByRole("button", { name: "Map layers" }));
   expect(screen.queryByRole("region", { name: "Map Layers" })).toBeNull();
+});
+
+test("only the admin can choose whose intelligence is shown", () => {
+  const foggy: Overview = { ...OVERVIEW, fog_of_war: true, intel_side: "Blue" };
+  start(session([]), [BLUE], foggy);
+  expect(screen.queryByLabelText("What Red knows")).toBeNull();
+  cleanup();
+
+  start(session(["administer"]), [BLUE]);
+  expect(screen.queryByLabelText("What Red knows")).toBeNull();
+  cleanup();
+
+  start(session(["administer"]), [BLUE], foggy);
+  const layers = panel("Map Layers");
+  expect(layers.getByLabelText("What Blue knows")).toBeChecked();
+  click(layers.getByLabelText("Everything"));
+  return waitFor(() =>
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        path: "/intel-picture",
+        method: "PUT",
+        body: { side: null },
+      }),
+    ),
+  );
 });

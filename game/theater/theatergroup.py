@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Container
 from dataclasses import dataclass
-from typing import Any, Optional, TYPE_CHECKING, Type
+from typing import Any, Literal, Optional, TYPE_CHECKING, Type
 
 from dcs import Point
 from dcs.triggers import TriggerZone
@@ -113,6 +114,11 @@ class TheaterUnit:
         return f"{str(self.id).zfill(4)} | {unit_label}{dead_label}"
 
     @property
+    def type_name(self) -> str:
+        """What it is, without saying which one or whether it is alive."""
+        return str(self.unit_type or self.type.name or self.name)
+
+    @property
     def short_name(self) -> str:
         dead_label = " [DEAD]" if not self.alive else ""
         return f"<b>{self.type.id[0:18]}</b> {dead_label}"
@@ -147,13 +153,15 @@ class TheaterUnit:
 
     @property
     def detection_range(self) -> Distance:
-        unit_range = getattr(self.type, "detection_range", None)
-        return meters(unit_range if unit_range is not None and self.alive else 0)
+        return self.type_range("detection_range") if self.alive else meters(0)
 
     @property
     def threat_range(self) -> Distance:
-        unit_range = getattr(self.type, "threat_range", None)
-        return meters(unit_range if unit_range is not None and self.alive else 0)
+        return self.type_range("threat_range") if self.alive else meters(0)
+
+    def type_range(self, kind: Literal["detection_range", "threat_range"]) -> Distance:
+        """The range of this type of unit when it works."""
+        return meters(getattr(self.type, kind, None) or 0)
 
     def rotate_heading_clockwise(self, rotation: Heading) -> None:
         if self.fixed_hdg:
@@ -176,6 +184,10 @@ class SceneryUnit(TheaterUnit):
     def display_name(self) -> str:
         dead_label = " [DEAD]" if not self.alive else ""
         return f"{str(self.id).zfill(4)} | {self.name}{dead_label}"
+
+    @property
+    def type_name(self) -> str:
+        return self.name
 
     @property
     def short_name(self) -> str:
@@ -233,14 +245,26 @@ class TheaterGroup:
     def alive_units(self) -> int:
         return sum(unit.alive for unit in self.units)
 
-    def max_detection_range(self) -> Distance:
-        """Calculate the maximum detection range of the TheaterGroup"""
-        ranges = (u.detection_range for u in self.units if u.is_anti_air)
+    def max_detection_range(self, working: Container[int] | None = None) -> Distance:
+        """Calculate the maximum detection range of the TheaterGroup
+
+        See max_threat_range for what "working" means.
+        """
+        ranges = (
+            u.type_range("detection_range")
+            for u in self.units
+            if u.is_anti_air and (u.alive if working is None else u.id in working)
+        )
         return max(ranges, default=meters(0))
 
-    def max_threat_range(self, radar_only: bool = False) -> Distance:
+    def max_threat_range(
+        self, radar_only: bool = False, working: Container[int] | None = None
+    ) -> Distance:
         """Calculate the maximum threat range of the TheaterGroup.
         This also checks for Launcher and Tracker Pairs and if they are functioning or not. Allows to also use only radar emitting units for the calculation with the parameter.
+
+        The IDs of the units to count as alive can be given, for somebody who doesn't
+        know which really are.
         """
         max_non_radar = meters(0)
         max_telar_range = meters(0)
@@ -248,19 +272,21 @@ class TheaterGroup:
         live_trs = set()
         launchers: dict[Type[VehicleType], Distance] = {}
         for unit in self.units:
-            if not unit.alive or not unit.is_anti_air:
+            alive = unit.alive if working is None else unit.id in working
+            if not alive or not unit.is_anti_air:
                 continue
+            unit_range = unit.type_range("threat_range")
             if unit.type in TRACK_RADARS:
                 live_trs.add(unit.type)
             elif unit.type in TELARS:
-                max_telar_range = max(max_telar_range, unit.threat_range)
+                max_telar_range = max(max_telar_range, unit_range)
             elif (
                 issubclass(unit.type, VehicleType)
                 and unit.type in LAUNCHER_TRACKER_PAIRS
             ):
-                launchers[unit.type] = unit.threat_range
+                launchers[unit.type] = unit_range
             else:
-                max_non_radar = max(max_non_radar, unit.threat_range)
+                max_non_radar = max(max_non_radar, unit_range)
         for launcher, threat_range in launchers.items():
             for tr in LAUNCHER_TRACKER_PAIRS[launcher]:
                 if tr in live_trs:

@@ -16,6 +16,7 @@ from shapely.ops import nearest_points, unary_union
 from game.ato import Flight, FlightWaypoint
 from game.ato.closestairfields import ObjectiveDistanceCache
 from game.data.doctrine import Doctrine
+from game.intel.knowledge import can_target, knowledge_of
 from game.theater import (
     ConflictTheater,
     ControlPoint,
@@ -26,6 +27,7 @@ from game.utils import Distance, meters, nautical_miles
 
 if TYPE_CHECKING:
     from game import Game
+    from game.coalition import Coalition
     from game.theater.player import Player
 
 
@@ -47,6 +49,9 @@ class ThreatZones:
         self.all = unary_union([airbases, air_defenses])
 
     def closest_boundary(self, point: DcsPoint) -> DcsPoint:
+        if self.all.is_empty:
+            # No threat is known, so it must be a long way off.
+            return point.point_from_heading(0, nautical_miles(200).meters)
         boundary, _ = nearest_points(
             self.all.boundary, self.dcs_to_shapely_point(point)
         )
@@ -188,13 +193,16 @@ class ThreatZones:
         return min(cap_threat_range, max_distance)
 
     @classmethod
-    def for_faction(cls, game: Game, player: Player) -> ThreatZones:
+    def for_faction(
+        cls, game: Game, player: Player, known_to: Coalition | None = None
+    ) -> ThreatZones:
         """Generates the threat zones projected by the given coalition.
 
         Args:
             game: The game to generate the threat zone for.
             player: True if the coalition projecting the threat zone belongs to
             the player.
+            known_to: Only include what this enemy of the player knows about.
 
         Returns:
             The threat zones projected by the given coalition. If the threat
@@ -204,11 +212,20 @@ class ThreatZones:
         air_threats = []
         air_defenses = []
         for cp in game.theater.control_points_for(player):
-            air_threats.append(cp)
-            air_defenses.extend([go for go in cp.ground_objects if go.has_aa])
+            if known_to is None:
+                air_threats.append(cp)
+                air_defenses.extend([go for go in cp.ground_objects if go.has_aa])
+                continue
+            if can_target(known_to, cp):
+                air_threats.append(cp)
+            air_defenses.extend(cp.ground_objects)
 
         return cls.for_threats(
-            game.theater, game.faction_for(player).doctrine, air_threats, air_defenses
+            game.theater,
+            game.faction_for(player).doctrine,
+            air_threats,
+            air_defenses,
+            known_to,
         )
 
     @classmethod
@@ -218,6 +235,7 @@ class ThreatZones:
         doctrine: Doctrine,
         barcap_locations: Iterable[ControlPoint],
         air_defenses: Iterable[TheaterGroundObject],
+        known_to: Coalition | None = None,
     ) -> ThreatZones:
         """Generates the threat zones projected by the given locations.
 
@@ -226,6 +244,7 @@ class ThreatZones:
             doctrine: The doctrine of the owning coalition.
             barcap_locations: The locations that will be considered for BARCAP planning.
             air_defenses: TGOs that may have air defenses.
+            known_to: Judge the air defenses by what this side knows about them.
 
         Returns:
             The threat zones projected by the given locations. If the threat zone
@@ -242,20 +261,18 @@ class ThreatZones:
 
         settings = theater.controlpoints[0].coalition.game.settings
         for tgo in air_defenses:
-            for group in tgo.groups:
+            position, ranges = cls._position_and_ranges(tgo, known_to)
+            for any_range, radar_threat_range in ranges:
                 # cap threat-range, otherwise it can cause issues wrt NavMesh calculations
-                threat_range = min(
-                    group.max_threat_range(), nautical_miles(settings.max_threat_range)
-                )
+                threat_range = min(any_range, nautical_miles(settings.max_threat_range))
                 # Any system with a shorter range than this is not worth
                 # even avoiding.
                 if threat_range > nautical_miles(3):
-                    point = ShapelyPoint(tgo.position.x, tgo.position.y)
+                    point = ShapelyPoint(position.x, position.y)
                     threat_zone = point.buffer(threat_range.meters)
                     air_defense_threats.append(threat_zone)
-                radar_threat_range = group.max_threat_range(radar_only=True)
                 if radar_threat_range > nautical_miles(3):
-                    point = ShapelyPoint(tgo.position.x, tgo.position.y)
+                    point = ShapelyPoint(position.x, position.y)
                     threat_zone = point.buffer(radar_threat_range.meters)
                     radar_sam_threats.append(threat_zone)
 
@@ -265,6 +282,23 @@ class ThreatZones:
             air_defenses=unary_union(air_defense_threats),
             radar_sam_threats=unary_union(radar_sam_threats),
         )
+
+    @staticmethod
+    def _position_and_ranges(
+        tgo: TheaterGroundObject, known_to: Coalition | None
+    ) -> tuple[DcsPoint, list[tuple[Distance, Distance]]]:
+        """The threat range of each group from any weapon, and from radar SAMs."""
+        if known_to is None:
+            return tgo.position, [
+                (g.max_threat_range(), g.max_threat_range(radar_only=True))
+                for g in tgo.groups
+            ]
+        known = knowledge_of(known_to, tgo)
+        if known is None:
+            return tgo.position, []
+        return known.position, [
+            (meters(threat), meters(radar)) for threat, radar in known.ranges_to_avoid
+        ]
 
     @staticmethod
     def dcs_to_shapely_point(point: DcsPoint) -> ShapelyPoint:

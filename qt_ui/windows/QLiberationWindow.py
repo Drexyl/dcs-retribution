@@ -22,6 +22,7 @@ from game import APP_NAME, Game, VERSION, persistency, Migrator
 from game.ato import Flight, Package
 from game.debriefing import Debriefing
 from game.game import TurnState
+from game.intel.knowledge import sees_everything
 from game.layout import LAYOUTS
 from game.persistency import pre_pretense_backups_dir
 from game.pretense.pretensemissiongenerator import PretenseMissionGenerator
@@ -33,6 +34,7 @@ from game.sim import GameUpdateEvents
 from game.sim.simspeedsetting import SimSpeedSetting
 from game.theater import ControlPoint, MissionTarget, Player, TheaterGroundObject
 from game.theater.controlpoint import motorpools_inside_capture_zone
+from game.viewer import ADMIN_VIEWER
 from qt_ui import liberation_install
 from qt_ui.dialogs import Dialog
 from qt_ui.gameowner import QtGameOwner
@@ -47,6 +49,7 @@ from qt_ui.widgets.ato import QAirTaskingOrderPanel
 from qt_ui.widgets.map.QLiberationMap import QLiberationMap
 from qt_ui.windows.GameUpdateSignal import GameUpdateSignal
 from qt_ui.windows.QDebriefingWindow import QDebriefingWindow
+from qt_ui.windows.QIntelReport import QBaseReport, QSiteReport
 from qt_ui.windows.basemenu.QBaseMenu2 import QBaseMenu2
 from qt_ui.windows.groundobject.QGroundObjectMenu import QGroundObjectMenu
 from qt_ui.windows.infos.QInfoPanel import QInfoPanel
@@ -703,9 +706,17 @@ class QLiberationWindow(QMainWindow):
         self.game_model.init_comms_registry()
 
     def open_tgo_info_dialog(self, tgo: TheaterGroundObject) -> None:
+        if not sees_everything(
+            self.game, ADMIN_VIEWER.intel_side, tgo.control_point.captured
+        ):
+            QSiteReport(self, self.game, tgo).show()
+            return
         QGroundObjectMenu(self, tgo, tgo.control_point, self.game_model).show()
 
     def open_control_point_info_dialog(self, cp: ControlPoint) -> None:
+        if not sees_everything(self.game, ADMIN_VIEWER.intel_side, cp.captured):
+            QBaseReport(self, self.game, cp).show()
+            return
         self._cp_dialog = QBaseMenu2(None, cp, self.game_model)
         self._cp_dialog.show()
 

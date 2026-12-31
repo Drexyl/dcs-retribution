@@ -5,6 +5,7 @@ from typing import Any, TYPE_CHECKING
 from dcs import Point
 from pydantic import BaseModel
 
+from game.intel.knowledge import sees_everything
 from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint
 
@@ -120,10 +121,17 @@ class SupplyRouteJs(BaseModel):
     def all_in_game(game: Game, viewer: Viewer) -> list[SupplyRouteJs]:
         seen = set()
         routes = []
+        hidden = {
+            cp
+            for cp in game.theater.controlpoints
+            if cp.is_fleet and not sees_everything(game, viewer.intel_side, cp.captured)
+        }
         for control_point in game.theater.controlpoints:
             seen.add(control_point)
+            if control_point in hidden:
+                continue
             for destination, route in control_point.convoy_routes.items():
-                if destination in seen:
+                if destination in seen or destination in hidden:
                     continue
                 routes.append(
                     SupplyRouteJs.for_link(
@@ -131,7 +139,7 @@ class SupplyRouteJs(BaseModel):
                     )
                 )
             for destination, route in control_point.shipping_lanes.items():
-                if destination in seen:
+                if destination in seen or destination in hidden:
                     continue
                 if not destination.is_friendly_to(control_point):
                     continue

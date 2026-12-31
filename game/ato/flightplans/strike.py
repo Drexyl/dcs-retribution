@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Type
 
+from game.intel.knowledge import known_targets
 from game.theater import TheaterGroundObject
 from .formationattack import (
     FormationAttackBuilder,
@@ -28,7 +29,7 @@ class Builder(FormationAttackBuilder[StrikeFlightPlan, FormationAttackLayout]):
             raise InvalidObjectiveLocation(self.flight.flight_type, location)
 
         targets: list[StrikeTarget] = []
-        for idx, unit in enumerate(location.strike_targets):
+        for idx, unit in enumerate(known_targets(self.coalition, location)):
             name = unit.type.id
             if isinstance(unit, SceneryUnit):
                 name = unit.name

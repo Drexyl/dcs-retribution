@@ -37,7 +37,9 @@ def get_control_point(
     game: Game = Depends(GameContext.require),
     viewer: Viewer = Depends(current_viewer),
 ) -> ControlPointJs:
-    return ControlPointJs.for_control_point(find_control_point(game, cp_id), viewer)
+    seen = ControlPointJs.for_viewer(find_control_point(game, viewer, cp_id), viewer)
+    assert seen is not None
+    return seen
 
 
 @router.get(
@@ -52,7 +54,7 @@ def destination_in_range(
     game: Game = Depends(GameContext.require),
     viewer: Viewer = Depends(current_viewer),
 ) -> bool:
-    cp = find_control_point(game, cp_id)
+    cp = find_control_point(game, viewer, cp_id)
     if not viewer.may(Permission.COMMAND_SIDE, cp.captured):
         raise NotAllowedError(f"{cp} is not on your side")
     point = LeafletPoint(lat=lat, lng=lng).to_point(game.theater.terrain)
@@ -69,10 +71,12 @@ def set_destination(
     cp_id: UUID,
     destination: LeafletPoint = Body(..., title="destination"),
     commands: CommandRunner = Depends(command_runner),
+    viewer: Viewer = Depends(current_viewer),
 ) -> None:
     commands.run(
         lambda game: SetControlPointDestination(
-            find_control_point(game, cp_id), destination.to_point(game.theater.terrain)
+            find_control_point(game, viewer, cp_id),
+            destination.to_point(game.theater.terrain),
         )
     )
 
@@ -84,8 +88,12 @@ def set_destination(
     response_class=Response,
 )
 def cancel_travel(
-    cp_id: UUID, commands: CommandRunner = Depends(command_runner)
+    cp_id: UUID,
+    commands: CommandRunner = Depends(command_runner),
+    viewer: Viewer = Depends(current_viewer),
 ) -> None:
     commands.run(
-        lambda game: ClearControlPointDestination(find_control_point(game, cp_id))
+        lambda game: ClearControlPointDestination(
+            find_control_point(game, viewer, cp_id)
+        )
     )

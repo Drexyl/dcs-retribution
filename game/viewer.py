@@ -53,6 +53,17 @@ class AccountId(Enum):
     RED_OFFICER = "red-officer"
 
 
+class AdminPicture:
+    """Whose intelligence the admin is shown.
+
+    The admin is usually also a player, so by default they get the same picture as
+    their own side. It isn't saved, so nobody finds everything revealed after a
+    restart.
+    """
+
+    side: Player | None = Player.BLUE
+
+
 @dataclass(frozen=True)
 class Viewer:
     """The identity that data is filtered for and commands are checked against."""
@@ -65,6 +76,11 @@ class Viewer:
     @property
     def is_admin(self) -> bool:
         return self.role is Role.ADMIN
+
+    @property
+    def intel_side(self) -> Player | None:
+        """The side whose knowledge of its enemy applies, or None to hide nothing."""
+        return AdminPicture.side if self.is_admin else self.side
 
     def has(self, permission: Permission) -> bool:
         return permission in ROLE_PERMISSIONS[self.role]

@@ -4,6 +4,9 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QGridLayout
 
 from game import Game
+from game.intel.knowledge import knows_strength
+from game.theater import Player
+from game.viewer import ADMIN_VIEWER
 
 
 class QArmorChart(QFrame):
@@ -36,9 +39,15 @@ class QArmorChart(QFrame):
         for a, i in enumerate(self.enemyArmor):
             self.enemyArmorSerie.append(QPoint(a, i))
 
+        side = ADMIN_VIEWER.intel_side
+        show_all = knows_strength(self.game, side)
+        show_allied = show_all or side is Player.BLUE
+        show_enemy = show_all or side is Player.RED
         self.chart = QtCharts.QChart()
-        self.chart.addSeries(self.alliedArmorSerie)
-        self.chart.addSeries(self.enemyArmorSerie)
+        if show_allied:
+            self.chart.addSeries(self.alliedArmorSerie)
+        if show_enemy:
+            self.chart.addSeries(self.enemyArmorSerie)
         self.chart.setTitle("Combat vehicles over time")
 
         self.chart.createDefaultAxes()
@@ -49,7 +58,12 @@ class QArmorChart(QFrame):
 
         self.chart.axisY().setLabelFormat("%i")
         self.chart.axisY().setRange(
-            0, max(max(self.alliedArmor), max(self.enemyArmor)) + 10
+            0,
+            max(
+                (self.alliedArmor if show_allied else [])
+                + (self.enemyArmor if show_enemy else [])
+            )
+            + 10,
         )
         self.chart.axisY().applyNiceNumbers()
 

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint, LeafletPoly, ShapelyUtil
+from game.server.tgos.models import TgoJs
 from game.sim.combat import FrozenCombat
 from game.sim.combat.aircombat import AirCombat
 from game.sim.combat.atip import AtIp
@@ -28,7 +29,9 @@ class FrozenCombatJs(BaseModel):
         return any(viewer.on_side(f.blue) for f in combat.iter_flights())
 
     @staticmethod
-    def for_combat(combat: FrozenCombat, theater: ConflictTheater) -> FrozenCombatJs:
+    def for_combat(
+        combat: FrozenCombat, theater: ConflictTheater, viewer: Viewer
+    ) -> FrozenCombatJs:
         if isinstance(combat, AirCombat):
             return FrozenCombatJs(
                 id=combat.id,
@@ -47,7 +50,13 @@ class FrozenCombatJs(BaseModel):
             return FrozenCombatJs(
                 id=combat.id,
                 flight_position=combat.flight.position().latlng(),
-                target_positions=[sam.position.latlng() for sam in combat.air_defenses],
+                target_positions=[
+                    # Being shot at doesn't say from exactly where.
+                    seen.position
+                    for sam in combat.air_defenses
+                    if (seen := TgoJs.for_viewer(sam, viewer)) is not None
+                    and (seen.intel is None or not seen.intel.area_radius)
+                ],
                 footprint=None,
             )
         raise NotImplementedError(f"Unhandled FrozenCombat type: {combat.__class__}")

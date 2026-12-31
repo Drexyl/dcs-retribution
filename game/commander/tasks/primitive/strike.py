@@ -6,6 +6,7 @@ from game.ato.flighttype import FlightType
 from game.commander.missionproposals import EscortType
 from game.commander.tasks.packageplanningtask import PackagePlanningTask
 from game.commander.theaterstate import TheaterState
+from game.intel.knowledge import expected_units
 from game.theater.theatergroundobject import TheaterGroundObject
 
 
@@ -23,7 +24,7 @@ class PlanStrike(PackagePlanningTask[TheaterGroundObject]):
         super().apply_effects(state)
 
     def propose_flights(self) -> None:
-        tgt_count = self.target.alive_unit_count
+        tgt_count = expected_units(self.target.coalition.opponent, self.target)
         self.propose_flight(FlightType.STRIKE, min(4, (tgt_count // 2) + tgt_count % 2))
         self.propose_common_escorts()
         if self.target.coalition.game.settings.autoplan_tankers_for_strike:

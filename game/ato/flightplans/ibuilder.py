@@ -80,4 +80,4 @@ class IBuilder(ABC, Generic[FlightPlanT, LayoutT]):
 
     @property
     def threat_zones(self) -> ThreatZones:
-        return self.coalition.opponent.threat_zone
+        return self.coalition.opponent.known_threat_zone

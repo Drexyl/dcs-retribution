@@ -14,6 +14,7 @@ from dcs.triggers import TriggerStart
 from game.ato import FlightType
 from game.data.units import UnitClass
 from game.dcs.aircrafttype import AircraftType
+from game.intel.knowledge import enemy_knowledge, fog_is_on
 from game.missiongenerator.aircraft.waypoints.csarpickup import (
     HOVER_ALTITUDE,
     HOVER_DURATION_SECONDS,
@@ -214,15 +215,19 @@ class LuaGenerator:
                 else lua_data.get_or_create_item("RedAA")
             )
             for ground_object in cp.ground_objects:
-                for g in ground_object.groups:
-                    threat_range = g.max_threat_range()
-
+                if fog_is_on(self.game) and not cp.captured.is_neutral:
+                    # The list is shown to the other side.
+                    known = enemy_knowledge(ground_object)
+                    ranges = [] if known is None else list(known.threat_ranges)
+                else:
+                    ranges = [g.max_threat_range().meters for g in ground_object.groups]
+                for threat_range in ranges:
                     if not threat_range:
                         continue
 
                     aa_item = coalition_object.add_item()
                     aa_item.add_key_value("name", ground_object.name)
-                    aa_item.add_key_value("range", str(threat_range.meters))
+                    aa_item.add_key_value("range", str(threat_range))
                     aa_item.add_key_value("positionX", str(ground_object.position.x))
                     aa_item.add_key_value("positionY", str(ground_object.position.y))
 

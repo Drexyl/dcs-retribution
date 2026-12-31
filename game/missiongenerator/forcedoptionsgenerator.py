@@ -6,6 +6,7 @@ import dcs.lua
 from dcs.forcedoptions import ForcedOptions
 from dcs.mission import Mission
 
+from game.intel.knowledge import fog_is_on
 from game.persistency import forced_options_path
 
 if TYPE_CHECKING:
@@ -19,6 +20,9 @@ class ForcedOptionsGenerator:
 
     def _set_options_view(self) -> None:
         value = self.game.settings.map_coalition_visibility
+        if fog_is_on(self.game) and value is ForcedOptions.Views.All:
+            # Would show every unit on the F10 map.
+            value = ForcedOptions.Views.Allies
         self.mission.forced_options.options_view = value
 
     def _set_external_views(self) -> None:

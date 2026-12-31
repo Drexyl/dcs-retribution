@@ -3,11 +3,15 @@ from pydantic import BaseModel
 from starlette.responses import Response
 
 from game import Game
+from game.commands.errors import InvalidCommandError
 from game.commands.turn import SetSideReady
 from game.server.auth import Viewer, current_viewer
 from game.server.commands import CommandRunner, command_runner
 from game.server.dependencies import GameContext
+from game.server.eventstream import EventStream
+from game.sim.gameupdateevents import GameUpdateEvents
 from game.theater import Player
+from game.viewer import AdminPicture
 from .models import MessageJs, OverviewJs
 
 router: APIRouter = APIRouter()
@@ -38,6 +42,25 @@ def messages(
     viewer: Viewer = Depends(current_viewer),
 ) -> list[MessageJs]:
     return [] if game is None else MessageJs.latest(game, viewer, MAX_MESSAGES)
+
+
+class IntelPictureRequest(BaseModel):
+    #: Null to hide nothing.
+    side: Player | None
+
+
+@router.put(
+    "/intel-picture",
+    operation_id="set_intel_picture",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+)
+def set_intel_picture(body: IntelPictureRequest) -> None:
+    """Chooses whose knowledge of the enemy the admin is shown."""
+    if body.side is Player.NEUTRAL:
+        raise InvalidCommandError("Neutral has no intelligence.")
+    AdminPicture.side = body.side
+    EventStream.put_nowait(GameUpdateEvents(admin_picture_changed=True))
 
 
 class SideReadyRequest(BaseModel):

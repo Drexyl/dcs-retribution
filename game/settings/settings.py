@@ -10,6 +10,7 @@ from .booleanoption import boolean_option
 from .boundedfloatoption import bounded_float_option
 from .boundedintoption import bounded_int_option
 from .choicesoption import choices_option
+from .fog import FogOfWar, IntelAgeing
 from .minutesoption import minutes_option
 from .optiondescription import OptionDescription, SETTING_DESCRIPTION_KEY
 from .skilloption import skill_option
@@ -63,6 +64,7 @@ class DefaultPlayerLaserCode(Enum):
 DIFFICULTY_PAGE = "Difficulty"
 
 AI_DIFFICULTY_SECTION = "AI Difficulty"
+FOG_OF_WAR_SECTION = "Fog of War"
 MISSION_DIFFICULTY_SECTION = "Mission Difficulty"
 MISSION_RESTRICTIONS_SECTION = "Mission Restrictions"
 
@@ -157,6 +159,76 @@ class Settings:
             "Only generate night missions": NightMissions.OnlyNight,
         },
         default=NightMissions.DayAndNight,
+    )
+    # Fog of War
+    fog_of_war: FogOfWar = choices_option(
+        "Fog of war",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        choices={
+            "Off": FogOfWar.OFF,
+            "Simple": FogOfWar.SIMPLE,
+            "Full": FogOfWar.FULL,
+        },
+        default=FogOfWar.OFF,
+        detail=(
+            "Each side only sees the enemy sites that it has found. With Simple, a "
+            "site is either known completely or not at all. With Full, knowledge has "
+            "grades from Suspected to Assessed. Anyone who opens the generated "
+            "mission in the mission editor can still see everything in it."
+        ),
+    )
+    starting_intel_percent: int = bounded_int_option(
+        "Enemy sites known at the start (%)",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        default=50,
+        min=0,
+        max=100,
+        detail=(
+            "Used once, when a campaign first has fog of war. In Full, half of the "
+            "other sites are suspected."
+        ),
+    )
+    intel_ageing: IntelAgeing = choices_option(
+        "How fast intelligence goes stale (Full)",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        choices={
+            "Slow": IntelAgeing.SLOW,
+            "Normal": IntelAgeing.NORMAL,
+            "Fast": IntelAgeing.FAST,
+        },
+        default=IntelAgeing.NORMAL,
+        detail=(
+            "Ships are lost track of after a turn, mobile units after a few. "
+            "Buildings are never lost."
+        ),
+    )
+    intel_lifetime: int = bounded_int_option(
+        "Turns until intelligence expires (Simple)",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        default=4,
+        min=1,
+        max=20,
+    )
+    intel_limits_planner: bool = boolean_option(
+        "Automatic planning only uses known targets",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        default=True,
+        detail=(
+            "Applies to both sides. If this is off, the planner knows everything, and "
+            "the packages that it makes can give away hidden sites."
+        ),
+    )
+    enemy_strength_visible: bool = boolean_option(
+        "Show the enemy's economy and air strength",
+        page=DIFFICULTY_PAGE,
+        section=FOG_OF_WAR_SECTION,
+        default=False,
+        detail="Only matters with fog of war. Otherwise they are always shown.",
     )
     # Mission Restrictions
     labels: str = choices_option(

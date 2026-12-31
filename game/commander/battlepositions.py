@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from game.theater import ControlPoint
+from game.theater import ControlPoint, TheaterGroundObject
 from game.theater.theatergroundobject import VehicleGroupGroundObject
 from game.utils import meters
 
@@ -28,7 +28,11 @@ class BattlePositions:
         return item in self.in_priority_order
 
     @classmethod
-    def for_control_point(cls, control_point: ControlPoint) -> BattlePositions:
+    def for_control_point(
+        cls,
+        control_point: ControlPoint,
+        can_attack: Callable[[TheaterGroundObject], bool],
+    ) -> BattlePositions:
         """Categorize battle position groups based on target priority.
 
         Any battle positions blocking base capture are the highest priority.
@@ -38,7 +42,7 @@ class BattlePositions:
         battle_positions = [
             tgo
             for tgo in control_point.ground_objects
-            if isinstance(tgo, VehicleGroupGroundObject) and not tgo.is_dead
+            if isinstance(tgo, VehicleGroupGroundObject) and can_attack(tgo)
         ]
         for battle_position in battle_positions:
             if (

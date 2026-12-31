@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Type
 
+from game.intel.knowledge import knows_composition
 from game.theater import NavalControlPoint
 from game.theater.theatergroundobject import NavalGroundObject
 from .formationattack import (
@@ -35,6 +36,8 @@ class Builder(FormationAttackBuilder[AntiShipFlightPlan, FormationAttackLayout])
         else:
             raise InvalidObjectiveLocation(self.flight.flight_type, location)
 
+        if not knows_composition(self.coalition, location):
+            targets = []
         return self._build(FlightWaypointType.INGRESS_ANTI_SHIP, targets)
 
     @staticmethod

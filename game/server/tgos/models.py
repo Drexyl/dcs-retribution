@@ -12,6 +12,7 @@ from game.missiongenerator.motorpoolpopulator import (
     select_capped,
 )
 from game.commands.revisions import REVISIONS
+from game.intel.knowledge import Knowledge, knowledge_of, sees_everything
 from game.viewer import Permission, Viewer
 from game.server.leaflet import LeafletPoint
 from game.theater.theatergroundobject import MotorpoolGroundObject, ShipGroundObject
@@ -21,10 +22,31 @@ if TYPE_CHECKING:
     from game.theater import TheaterGroundObject
 
 
+def sees_site(tgo: TheaterGroundObject, viewer: Viewer) -> bool:
+    """True if the viewer can look at a site, rather than rely on intelligence."""
+    cp = tgo.control_point
+    return sees_everything(cp.coalition.game, viewer.intel_side, cp.captured)
+
+
 class AggregateGroundUnitEntry(BaseModel):
     unit_type: str
     display_name: str
     count: int
+
+
+class IntelJs(BaseModel):
+    """How good an enemy site's description is."""
+
+    #: From 1 (suspected) to 4 (assessed).
+    level: int
+    label: str
+    source: str
+    age_turns: int
+    #: The site is somewhere this close to the position, in meters. 0 if it is exact.
+    area_radius: float
+
+    class Config:
+        title = "Intel"
 
 
 class TgoJs(BaseModel):
@@ -48,6 +70,8 @@ class TgoJs(BaseModel):
     mobile: bool
     destination: Optional[LeafletPoint]
     revision: str
+    #: Null if the viewer simply sees the site.
+    intel: Optional[IntelJs]
 
     class Config:
         title = "Tgo"
@@ -69,7 +93,54 @@ class TgoJs(BaseModel):
         ]
 
     @staticmethod
-    def for_tgo(tgo: TheaterGroundObject, viewer: Viewer) -> TgoJs:
+    def for_viewer(tgo: TheaterGroundObject, viewer: Viewer) -> TgoJs | None:
+        """Describes a site as the viewer knows it, or None if they don't know it."""
+        if sees_site(tgo, viewer):
+            return TgoJs._for_tgo(tgo, viewer)
+        assert viewer.intel_side is not None
+        coalition = tgo.control_point.coalition.game.coalition_for(viewer.intel_side)
+        known = knowledge_of(coalition, tgo)
+        return None if known is None else TgoJs._for_knowledge(known)
+
+    @staticmethod
+    def _for_knowledge(known: Knowledge) -> TgoJs:
+        tgo = known.tgo
+        return TgoJs(
+            id=tgo.id,
+            name=known.name,
+            control_point_name=known.base_name,
+            category=known.category,
+            blue=tgo.control_point.captured.is_blue,
+            position=known.position.latlng(),
+            units=[u.name + ("" if u.alive else " [DEAD]") for u in known.units],
+            reserve_units=[],
+            expected_inventory=None,
+            unrendered_reserve=None,
+            in_transit_units=None,
+            inbound_units=None,
+            threat_ranges=list(known.threat_ranges),
+            detection_ranges=list(known.detection_ranges),
+            dead=known.is_destroyed,
+            sidc=str(known.sidc),
+            task=(
+                (tgo.task.description, tgo.task.role.value)
+                if tgo.task is not None and known.is_identified
+                else None
+            ),
+            mobile=False,
+            destination=None,
+            revision="",
+            intel=IntelJs(
+                level=known.level,
+                label=known.level.label,
+                source=known.report.source.value,
+                age_turns=known.age,
+                area_radius=known.area_radius,
+            ),
+        )
+
+    @staticmethod
+    def _for_tgo(tgo: TheaterGroundObject, viewer: Viewer) -> TgoJs:
         # Must be read before anything else. See RevisionTracker.of.
         owner = tgo.control_point.captured
         owned = viewer.on_side(owner)
@@ -159,6 +230,7 @@ class TgoJs(BaseModel):
             mobile=mobile,
             destination=destination,
             revision=revision,
+            intel=None,
         )
 
     @staticmethod
@@ -166,6 +238,8 @@ class TgoJs(BaseModel):
         tgos = []
         for control_point in game.theater.controlpoints:
             for tgo in control_point.connected_objectives:
-                if not tgo.is_control_point:
-                    tgos.append(TgoJs.for_tgo(tgo, viewer))
+                if tgo.is_control_point:
+                    continue
+                if (seen := TgoJs.for_viewer(tgo, viewer)) is not None:
+                    tgos.append(seen)
         return tgos

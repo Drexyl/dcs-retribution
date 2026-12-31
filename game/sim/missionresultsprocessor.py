@@ -8,6 +8,7 @@ from uuid import UUID
 from game.ato.flighttype import FlightType
 from game.debriefing import Debriefing
 from game.ground_forces.combat_stance import CombatStance
+from game.intel.collector import IntelCollector
 from game.profiling import logged_duration
 from game.squadrons import Pilot
 from game.squadrons.csarservice import CsarService
@@ -69,6 +70,8 @@ class MissionResultsProcessor:
                 self.commit_front_line_battle_impact(debriefing, events)
             with logged_duration("commit_captures"):
                 self.commit_captures(debriefing, events)
+            with logged_duration("collect_intel"):
+                IntelCollector(self.game).after_mission(debriefing)
             with logged_duration("record_carcasses"):
                 self.record_carcasses(debriefing)
 

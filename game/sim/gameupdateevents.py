@@ -48,11 +48,14 @@ class GameUpdateEvents:
         default_factory=set
     )
     updated_iads: set[IadsNetworkNode] = field(default_factory=set)
-    deleted_iads_connections: set[UUID] = field(default_factory=set)
+    #: By the side that they belonged to.
+    deleted_iads_connections: dict[UUID, Player] = field(default_factory=dict)
     updated_supply_routes: bool = False
     reset_on_map_center: LatLng | None = None
     game_unloaded: bool = False
     new_turn: bool = False
+    #: The admin chose to see another side's intelligence.
+    admin_picture_changed: bool = False
     shutting_down: bool = False
 
     @property
@@ -196,8 +199,10 @@ class GameUpdateEvents:
         self.updated_iads.add(iads_node)
         return self
 
-    def delete_iads_connection(self, connection_id: UUID) -> GameUpdateEvents:
-        self.deleted_iads_connections.add(connection_id)
+    def delete_iads_connection(
+        self, connection_id: UUID, owner: Player
+    ) -> GameUpdateEvents:
+        self.deleted_iads_connections[connection_id] = owner
         return self.update_supply_routes()
 
     def update_supply_routes(self) -> GameUpdateEvents:

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
+from game.intel.knowledge import sees_everything
 from game.viewer import Viewer
 from game.server.leaflet import LeafletPoint, LeafletPoly, ShapelyUtil
 from game.theater import ConflictTheater, Player
@@ -47,8 +48,11 @@ class UnculledZoneJs(BaseModel):
 
     @staticmethod
     def from_game(game: Game, viewer: Viewer) -> list[UnculledZoneJs]:
-        if not viewer.is_admin:
-            # These are drawn around both sides' targets.
+        side = viewer.intel_side
+        if not viewer.is_admin or (
+            side is not None and not sees_everything(game, side, side.opponent)
+        ):
+            # These are drawn around both sides' targets and fleets.
             return []
         return [
             UnculledZoneJs(
@@ -69,6 +73,14 @@ class ThreatZonesJs(BaseModel):
         title = "ThreatZones"
 
     @classmethod
+    def for_side(cls, game: Game, side: Player, viewer: Viewer) -> ThreatZonesJs:
+        """The zones a side projects, as far as the viewer knows."""
+        coalition = game.coalition_for(side)
+        if sees_everything(game, viewer.intel_side, side):
+            return cls.from_zones(coalition.threat_zone, game.theater)
+        return cls.from_zones(coalition.known_threat_zone, game.theater)
+
+    @classmethod
     def from_zones(cls, zones: ThreatZones, theater: ConflictTheater) -> ThreatZonesJs:
         return ThreatZonesJs(
             full=ShapelyUtil.polys_to_leaflet(zones.all, theater),
@@ -86,12 +98,8 @@ class ThreatZoneContainerJs(BaseModel):
         title = "ThreatZoneContainer"
 
     @staticmethod
-    def for_game(game: Game) -> ThreatZoneContainerJs:
+    def for_game(game: Game, viewer: Viewer) -> ThreatZoneContainerJs:
         return ThreatZoneContainerJs(
-            blue=ThreatZonesJs.from_zones(
-                game.threat_zone_for(player=Player.BLUE), game.theater
-            ),
-            red=ThreatZonesJs.from_zones(
-                game.threat_zone_for(player=Player.RED), game.theater
-            ),
+            blue=ThreatZonesJs.for_side(game, Player.BLUE, viewer),
+            red=ThreatZonesJs.for_side(game, Player.RED, viewer),
         )

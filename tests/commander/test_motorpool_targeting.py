@@ -17,6 +17,7 @@ from game.data.groups import GroupTask
 from game.dcs.groundunittype import GroundUnitType
 from game.theater.controlpoint import ControlPoint
 from game.theater.player import Player
+from game.settings.fog import FogOfWar
 from game.theater.presetlocation import PresetLocation
 from game.theater.theatergroundobject import MotorpoolGroundObject
 from game.utils import Heading
@@ -50,10 +51,16 @@ def _motorpool_cp(
 def _game(
     controlpoints: list[ControlPoint], cap: int = 10, enabled: bool = True
 ) -> object:
-    return SimpleNamespace(
+    game = SimpleNamespace(
         theater=SimpleNamespace(controlpoints=controlpoints),
-        settings=SimpleNamespace(motorpool_enabled=enabled, motorpool_spawn_cap=cap),
+        settings=SimpleNamespace(
+            motorpool_enabled=enabled,
+            motorpool_spawn_cap=cap,
+            fog_of_war=FogOfWar.OFF,
+        ),
     )
+    game.coalition_for = lambda player: SimpleNamespace(player=player, game=game)
+    return game
 
 
 def _friendly_cp() -> ControlPoint:

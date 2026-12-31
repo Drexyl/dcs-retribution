@@ -10,6 +10,7 @@ from uuid import UUID
 
 from game.commands.errors import NotFoundError
 from game.db import Database
+from game.intel.knowledge import is_known
 from game.viewer import Viewer
 
 if TYPE_CHECKING:
@@ -54,16 +55,22 @@ def find_downed_pilot(game: Game, viewer: Viewer, pilot_id: UUID) -> DownedPilot
     return pilot
 
 
-def find_tgo(game: Game, tgo_id: UUID) -> TheaterGroundObject:
-    return _get(game.db.tgos, tgo_id, "ground object")
+def find_tgo(game: Game, viewer: Viewer, tgo_id: UUID) -> TheaterGroundObject:
+    tgo = _get(game.db.tgos, tgo_id, "ground object")
+    if not is_known(game, viewer.intel_side, tgo):
+        raise NotFoundError(f"Game has no ground object with ID {tgo_id}")
+    return tgo
 
 
 def find_front_line(game: Game, front_line_id: UUID) -> FrontLine:
     return _get(game.db.front_lines, front_line_id, "front line")
 
 
-def find_control_point(game: Game, cp_id: UUID) -> ControlPoint:
+def find_control_point(game: Game, viewer: Viewer, cp_id: UUID) -> ControlPoint:
     try:
-        return game.theater.find_control_point_by_id(cp_id)
+        cp = game.theater.find_control_point_by_id(cp_id)
     except KeyError:
         raise NotFoundError(f"Game has no control point with ID {cp_id}")
+    if not is_known(game, viewer.intel_side, cp):
+        raise NotFoundError(f"Game has no control point with ID {cp_id}")
+    return cp

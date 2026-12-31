@@ -21,14 +21,17 @@ from PySide6.QtWidgets import (
 from game.armedforces.armedforces import ArmedForces
 from game.ato.flight import Flight
 from game.factions import Faction
+from game.intel.knowledge import knows_strength
 from game.server import EventStream
 from game.sim import GameUpdateEvents
 from game.squadrons import Squadron
 from game.theater import ConflictTheater, Player
+from game.viewer import ADMIN_VIEWER
 from qt_ui.delegates import TwoColumnRowDelegate
 from qt_ui.models import AirWingModel, AtoModel, GameModel, SquadronModel
 from qt_ui.simcontroller import SimController
 from qt_ui.windows.AirWingConfigurationDialog import AirWingConfigurationDialog
+from qt_ui.windows.QIntelReport import HIDDEN_BY_FOG
 from qt_ui.windows.SquadronDialog import SquadronDialog
 from qt_ui.windows.newgame.WizardPages.QFactionSelection import QFactionUnits
 
@@ -179,7 +182,11 @@ class AirInventoryView(QWidget):
         self.game_model = game_model
 
         self.only_unallocated = False
-        self.enemy_info = False
+        # With fog of war, only the side whose picture is shown can be looked at.
+        self.enemy_info = (
+            not knows_strength(game_model.game, ADMIN_VIEWER.intel_side)
+            and ADMIN_VIEWER.intel_side is Player.RED
+        )
 
         layout = QVBoxLayout()
         self.setLayout(layout)
@@ -193,6 +200,9 @@ class AirInventoryView(QWidget):
 
         self.enemy_info_cb = QCheckBox("Show enemy info")
         self.enemy_info_cb.toggled.connect(self.set_enemy_info)
+        if not knows_strength(game_model.game, ADMIN_VIEWER.intel_side):
+            self.enemy_info_cb.setEnabled(False)
+            self.enemy_info_cb.setToolTip(HIDDEN_BY_FOG)
         checkbox_row.addWidget(self.enemy_info_cb)
 
         checkbox_row.addStretch()
@@ -203,6 +213,8 @@ class AirInventoryView(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         self.set_only_unallocated(False)
+        # Signals only work once the table exists.
+        self.enemy_info_cb.setChecked(self.enemy_info)
 
     def set_only_unallocated(self, value: bool) -> None:
         self.only_unallocated = value

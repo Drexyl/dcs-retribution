@@ -40,7 +40,7 @@ class JoinZoneGeometry:
         # * A minimum distance from the IP.
         # * Not too sharp a turn at the ingress point.
         self.ip = ShapelyPoint(ip.x, ip.y)
-        self.threat_zone = coalition.opponent.threat_zone.all
+        self.threat_zone = coalition.opponent.known_threat_zone.all
         self.home = ShapelyPoint(home.x, home.y)
 
         # Randomize join distance between 25% and 40% of the home-to-target leg.

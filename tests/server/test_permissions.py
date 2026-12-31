@@ -78,6 +78,7 @@ EXPECTED = {
     "clone_flight": PLANNERS,
     "cancel_flight": PLANNERS,
     "set_side_ready": COMMANDERS,
+    "set_intel_picture": {AccountId.ADMIN},
     "control_point_destination_in_range": COMMANDERS,
     "set_control_point_destination": COMMANDERS,
     "clear_control_point_destination": COMMANDERS,

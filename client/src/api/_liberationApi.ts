@@ -282,6 +282,16 @@ const injectedRtkApi = api.injectEndpoints({
     listMessages: build.query<ListMessagesApiResponse, ListMessagesApiArg>({
       query: () => ({ url: `/messages` }),
     }),
+    setIntelPicture: build.mutation<
+      SetIntelPictureApiResponse,
+      SetIntelPictureApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/intel-picture`,
+        method: "PUT",
+        body: queryArg.intelPictureRequest,
+      }),
+    }),
     setSideReady: build.mutation<SetSideReadyApiResponse, SetSideReadyApiArg>({
       query: (queryArg) => ({
         url: `/sides/${queryArg.side}/ready`,
@@ -656,6 +666,11 @@ export type GetOverviewApiArg = void;
 export type ListMessagesApiResponse =
   /** status 200 Successful Response */ Message[];
 export type ListMessagesApiArg = void;
+export type SetIntelPictureApiResponse =
+  /** status 204 Successful Response */ void;
+export type SetIntelPictureApiArg = {
+  intelPictureRequest: IntelPictureRequest;
+};
 export type SetSideReadyApiResponse =
   /** status 204 Successful Response */ void;
 export type SetSideReadyApiArg = {
@@ -909,6 +924,7 @@ export type ControlPoint = {
   destination: LatLng | null;
   sidc: string;
   revision: string;
+  area_radius: number;
 };
 export type HoldZones = {
   homeBubble: LatLng[][];
@@ -963,6 +979,13 @@ export type AggregateGroundUnitEntry = {
   display_name: string;
   count: number;
 };
+export type Intel = {
+  level: number;
+  label: string;
+  source: string;
+  age_turns: number;
+  area_radius: number;
+};
 export type Tgo = {
   id: string;
   name: string;
@@ -984,6 +1007,7 @@ export type Tgo = {
   mobile: boolean;
   destination: LatLng | null;
   revision: string;
+  intel: Intel | null;
 };
 export type SupplyRoute = {
   id: string;
@@ -1083,6 +1107,8 @@ export type Overview = {
   economy: string;
   ready: SideReady[];
   in_mission: boolean;
+  fog_of_war: boolean;
+  intel_side: Player | null;
   message_count: number;
 };
 export type Message = {
@@ -1090,6 +1116,9 @@ export type Message = {
   text: string;
   turn: number;
   time: string | null;
+};
+export type IntelPictureRequest = {
+  side: Player | null;
 };
 export type SideReadyRequest = {
   ready: boolean;
@@ -1169,6 +1198,7 @@ export const {
   useGetNavmeshQuery,
   useGetOverviewQuery,
   useListMessagesQuery,
+  useSetIntelPictureMutation,
   useSetSideReadyMutation,
   useOpenNewFrontLinePackageDialogMutation,
   useOpenNewTgoPackageDialogMutation,

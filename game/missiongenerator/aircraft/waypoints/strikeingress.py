@@ -15,7 +15,19 @@ class StrikeIngressBuilder(PydcsWaypointBuilder):
     _special_wpts_injected: bool = False
 
     def add_tasks(self, waypoint: MovingPoint) -> None:
-        if not self.waypoint.targets:
+        target = self.package.target
+        if not self.waypoint.targets and any(u.alive for u in target.strike_targets):
+            # The flight wasn't told what is there, only where it is.
+            waypoint.tasks.append(
+                Bombing(
+                    target.position,
+                    weapon_type=WeaponType.Auto,
+                    expend=Expend.All,
+                    group_attack=True,
+                    altitude=waypoint.alt,
+                )
+            )
+        elif not self.waypoint.targets:
             logging.warning(
                 "Strike flight %s has no live targets at %s; it will not bomb anything.",
                 self.flight,

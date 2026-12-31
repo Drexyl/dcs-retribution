@@ -1,4 +1,6 @@
-import { selectIsRedSide } from "../../api/sessionSlice";
+import { selectOverview } from "../../api/campaignSlice";
+import { useSetIntelPictureMutation } from "../../api/liberationApi";
+import { selectCan, selectIsRedSide } from "../../api/sessionSlice";
 import {
   Basemap,
   basemapChosen,
@@ -72,6 +74,36 @@ function LayerSwitch(props: { layer: Layer }) {
   );
 }
 
+/** Lets the admin choose whose knowledge of the enemy the map shows. */
+function IntelPicture() {
+  const overview = useAppSelector(selectOverview);
+  const isAdmin = useAppSelector(selectCan("administer"));
+  const [setPicture] = useSetIntelPictureMutation();
+  if (!isAdmin || !overview?.fog_of_war) {
+    return null;
+  }
+  return (
+    <fieldset>
+      <legend>Fog of war</legend>
+      {[
+        { label: "What Blue knows", side: "Blue" as const },
+        { label: "What Red knows", side: "Red" as const },
+        { label: "Everything", side: null },
+      ].map(({ label, side }) => (
+        <label key={label} className="check">
+          <input
+            type="radio"
+            name="intel-picture"
+            checked={overview.intel_side === side}
+            onChange={() => setPicture({ intelPictureRequest: { side } })}
+          />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function LayersPanel() {
   const dispatch = useAppDispatch();
   const { basemap, layersOpen } = useAppSelector(selectUi);
@@ -94,6 +126,7 @@ export function LayersPanel() {
             </label>
           ))}
         </fieldset>
+        <IntelPicture />
         {LAYERS.filter((layer) => !layer.planning).map((layer) => (
           <LayerSwitch key={layer.name} layer={layer} />
         ))}

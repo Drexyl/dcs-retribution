@@ -7,7 +7,9 @@ from dcs import Point
 from dcs.action import (
     ClearFlag,
     DoScript,
+    Coalition as MarkCoalition,
     MarkToAll,
+    MarkToCoalition,
     SetFlag,
     RemoveSceneObjects,
     RemoveSceneObjectsMask,
@@ -27,7 +29,8 @@ from dcs.translation import String
 from dcs.triggers import Event, TriggerCondition, TriggerOnce
 from dcs.unit import Skill
 
-from game.theater import Airfield
+from game.intel.knowledge import enemy_knowledge, fog_is_on
+from game.theater import Airfield, TheaterGroundObject
 from game.theater.controlpoint import Fob, TRIGGER_RADIUS_CAPTURE
 
 if TYPE_CHECKING:
@@ -137,6 +140,9 @@ class TriggerGenerator:
                         continue
 
                     seen.add(ground_object.obj_name)
+                    if fog_is_on(self.game) and not cp.captured.is_neutral:
+                        v = self._mark_with_fog(mark_trigger, ground_object, v)
+                        continue
                     for location in ground_object.mark_locations:
                         zone = self.mission.triggers.add_triggerzone(
                             location, radius=10, hidden=True, name="MARK"
@@ -148,6 +154,33 @@ class TriggerGenerator:
                         mark_trigger.add_action(MarkToAll(v, zone.id, String(name)))
                         v += 1
             self.mission.triggerrules.triggers.append(mark_trigger)
+
+    def _mark_with_fog(
+        self, trigger: TriggerOnce, tgo: TheaterGroundObject, value: int
+    ) -> int:
+        """Marks a site for its owner, and for the enemy if they know where it is.
+
+        Returns the next free mark number.
+        """
+        owner = tgo.control_point.captured
+        marks = [(owner, location, "[ALLY]") for location in tgo.mark_locations]
+        known = enemy_knowledge(tgo)
+        if known is not None and known.is_exact:
+            marks.append((owner.opponent, known.position, "[ENEMY]"))
+        for side, location, label in marks:
+            zone = self.mission.triggers.add_triggerzone(
+                location, radius=10, hidden=True, name="MARK"
+            )
+            trigger.add_action(
+                MarkToCoalition(
+                    value,
+                    zone.id,
+                    MarkCoalition.Blue if side.is_blue else MarkCoalition.Red,
+                    String(f"{tgo.obj_name} {label}"),
+                )
+            )
+            value += 1
+        return value
 
     def _generate_clear_statics_trigger(self, scenery_clear_zones: List[Point]) -> None:
         for zone_center in scenery_clear_zones:

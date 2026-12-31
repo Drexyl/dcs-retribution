@@ -18,6 +18,7 @@ from dcs.unitgroup import Group
 from game.atcdata import AtcData
 from game.dcs.beacons import Beacons
 from game.dcs.helpers import unit_type_from_name
+from game.intel.knowledge import fog_is_on
 from game.missiongenerator.aircraft.aircraftgenerator import (
     AircraftGenerator,
 )
@@ -395,8 +396,13 @@ class MissionGenerator:
             KneeboardGenerator(self.mission, self.game),
             BriefingGenerator(self.mission, self.game),
         ]
+        runways = mission_data.runways
+        if fog_is_on(self.game):
+            # The briefing is Blue's, and these include the enemy's fleets.
+            own = {cp.name for cp in self.game.theater.player_points()}
+            runways = [r for r in runways if r.airfield_name in own]
         for gen in gens:
-            for dynamic_runway in mission_data.runways:
+            for dynamic_runway in runways:
                 gen.add_dynamic_runway(dynamic_runway)
 
             for tanker in mission_data.tankers:

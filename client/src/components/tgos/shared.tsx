@@ -1,11 +1,12 @@
 import {
   AggregateGroundUnitEntry,
+  Intel,
   Tgo as TgoModel,
 } from "../../api/liberationApi";
 import SplitLines from "../splitlines/SplitLines";
-import { Icon, Point } from "leaflet";
+import { Icon, LatLngLiteral, Point } from "leaflet";
 import ms from "milsymbol";
-import { Tooltip } from "react-leaflet";
+import { Circle, Tooltip } from "react-leaflet";
 
 export function iconForTgo(tgo: TgoModel) {
   const symbol = new ms.Symbol(tgo.sidc, { size: 24 });
@@ -46,15 +47,53 @@ function InventorySection(props: { label: string; inventory: string }) {
   );
 }
 
+function IntelLine(props: { intel: Intel }) {
+  const { age_turns: age, label, source } = props.intel;
+  const when =
+    age === 0 ? "this turn" : `${age} ${age === 1 ? "turn" : "turns"} old`;
+  return <em>{`${label}, ${when} (${source})`}</em>;
+}
+
+/** Marks where something is suspected, without hiding what is underneath. */
+export function SuspectedArea(props: {
+  position: LatLngLiteral;
+  radius: number;
+  blue: boolean;
+}) {
+  if (!props.radius) {
+    return null;
+  }
+  return (
+    <Circle
+      center={props.position}
+      radius={props.radius}
+      pathOptions={{
+        color: props.blue ? "#0084ff" : "#c85050",
+        weight: 1,
+        dashArray: "6 6",
+        fillOpacity: 0.08,
+      }}
+      interactive={false}
+    />
+  );
+}
+
 export function TgoTooltipContent(props: { tgo: TgoModel }) {
   const reserve = formatInventory(props.tgo.reserve_units ?? []);
   const units = props.tgo.units;
+  const { intel, name, control_point_name } = props.tgo;
 
   return (
     <>
-      {`${props.tgo.name} (${props.tgo.control_point_name})`}
+      {control_point_name ? `${name} (${control_point_name})` : name}
       <br />
-      {props.tgo.category === "motorpool" ? (
+      {intel && (
+        <>
+          <IntelLine intel={intel} />
+          <br />
+        </>
+      )}
+      {props.tgo.category === "motorpool" && !intel ? (
         <>
           <InventorySection label="Motorpool reserve" inventory={reserve} />
           {/* Hidden enemy inventories arrive as null; omit those sections

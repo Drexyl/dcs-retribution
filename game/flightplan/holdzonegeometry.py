@@ -47,7 +47,7 @@ class HoldZoneGeometry:
         #    the join point to place the hold point, but the turn angle limit restricts
         #    the maximum distance of the backtrack while maintaining the direction of
         #    the flight plan.
-        self.threat_zone = coalition.opponent.threat_zone.all
+        self.threat_zone = coalition.opponent.known_threat_zone.all
         self.home = ShapelyPoint(home.x, home.y)
 
         self.join = ShapelyPoint(join.x, join.y)

@@ -10,7 +10,7 @@ import {
 } from "../../api/mapSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import MobileTgo from "./MobileTgo";
-import { TgoTooltip, iconForTgo } from "./shared";
+import { SuspectedArea, TgoTooltip, iconForTgo } from "./shared";
 import { Marker } from "react-leaflet";
 
 interface TgoProps {
@@ -54,5 +54,14 @@ export default function Tgo(props: TgoProps) {
   if (props.tgo.mobile) {
     return <MobileTgo tgo={props.tgo} />;
   }
-  return <StaticTgo tgo={props.tgo} />;
+  return (
+    <>
+      <SuspectedArea
+        position={props.tgo.position}
+        radius={props.tgo.intel?.area_radius ?? 0}
+        blue={props.tgo.blue}
+      />
+      <StaticTgo tgo={props.tgo} />
+    </>
+  );
 }

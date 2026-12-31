@@ -7,6 +7,7 @@ from typing import Any, TYPE_CHECKING, TypeVar
 from dcs import Point
 from shapely.geometry import Point as ShapelyPoint
 
+from game.intel.knowledge import can_target, fog_is_on
 from game.utils import Heading, meters, nautical_miles
 from .flightplan import FlightPlan
 from .patrolling import PatrollingLayout
@@ -27,23 +28,29 @@ class CapBuilder(IBuilder[FlightPlanT, LayoutT], ABC):
     ) -> tuple[Point, Point]:
         closest_cache = ObjectiveDistanceCache.get_closest_airfields(location)
         for airfield in closest_cache.operational_airfields:
+            if not can_target(self.coalition, airfield):
+                continue
             # If the mission is a BARCAP of an enemy airfield, find the *next*
             # closest enemy airfield.
             if airfield == self.package.target:
                 continue
             if airfield.captured != self.is_player:
-                closest_airfield = airfield
+                enemy_position = airfield.position
                 break
         else:
             for airfield in closest_cache.closest_airfields:
+                if not can_target(self.coalition, airfield):
+                    continue
                 if airfield.captured != self.is_player:
-                    closest_airfield = airfield
+                    enemy_position = airfield.position
                     break
             else:
-                raise PlanningError("Could not find any enemy airfields")
+                if not fog_is_on(self.coalition.game):
+                    raise PlanningError("Could not find any enemy airfields")
+                enemy_position = self._guess_enemy_position(location)
 
         heading = Heading.from_degrees(
-            location.position.heading_between_point(closest_airfield.position)
+            location.position.heading_between_point(enemy_position)
         )
 
         position = ShapelyPoint(
@@ -69,9 +76,7 @@ class CapBuilder(IBuilder[FlightPlanT, LayoutT], ABC):
                 self.coalition.game.settings.tarcap_threat_buffer_min_distance
             )
             distance_to_airfield = meters(
-                closest_airfield.position.distance_to_point(
-                    self.package.target.position
-                )
+                enemy_position.distance_to_point(self.package.target.position)
             )
             distance_to_no_fly = distance_to_airfield - min_distance_from_enemy
 
@@ -98,3 +103,21 @@ class CapBuilder(IBuilder[FlightPlanT, LayoutT], ABC):
         )
         start = end.point_from_heading(heading.opposite.degrees, track_length)
         return start, end
+
+    def _guess_enemy_position(self, location: MissionTarget) -> Point:
+        """Somewhere away from the side's own bases, if no enemy base is known."""
+        own = [
+            cp.position
+            for cp in self.coalition.game.theater.control_points_for(
+                self.coalition.player
+            )
+        ]
+        heading = 0.0
+        if own:
+            middle = Point(
+                sum(p.x for p in own) / len(own),
+                sum(p.y for p in own) / len(own),
+                location.position._terrain,
+            )
+            heading = middle.heading_between_point(location.position)
+        return location.position.point_from_heading(heading, nautical_miles(200).meters)

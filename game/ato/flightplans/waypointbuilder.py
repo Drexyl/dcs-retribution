@@ -19,6 +19,7 @@ from dcs.mapping import Point, Vector2
 from game.ato.flightwaypoint import AltitudeReference, FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.weapons import WeaponType
+from game.intel.knowledge import known_targets
 from game.theater import (
     ControlPoint,
     MissionTarget,
@@ -51,7 +52,7 @@ class WaypointBuilder:
         coalition = flight.coalition
         self.flight = flight
         self.doctrine = coalition.doctrine
-        self.threat_zones = coalition.opponent.threat_zone
+        self.threat_zones = coalition.opponent.known_threat_zone
         self.navmesh = coalition.nav_mesh
         self.targets = targets
         self._bullseye = coalition.bullseye
@@ -283,7 +284,7 @@ class WaypointBuilder:
             alt_type,
             description=f"INGRESS on {objective.name}",
             pretty_name=f"INGRESS on {objective.name}",
-            targets=objective.strike_targets,
+            targets=known_targets(self.flight.coalition, objective),
         )
 
     def _adjust_altitude_for_clouds(self, alt: Distance) -> Distance:
@@ -558,14 +559,15 @@ class WaypointBuilder:
         threat_range = nautical_miles(
             self.flight.coalition.game.settings.sead_threat_buffer_min_distance
         ).meters
-        if target.strike_targets:
+        targets = known_targets(self.flight.coalition, target)
+        if targets:
             factor = (
                 0.8
                 if self.flight.any_member_has_weapon_of_type(WeaponType.ARM)
                 else 1.1
             )
             threat_range = (
-                factor * max([x.threat_range for x in target.strike_targets]).meters
+                factor * max(x.type_range("threat_range") for x in targets).meters
             )
         hdg = target.position.heading_between_point(ingress)
         hold = target.position.point_from_heading(

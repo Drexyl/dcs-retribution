@@ -61,7 +61,7 @@ class PackageFulfiller:
 
     @property
     def threat_zones(self) -> ThreatZones:
-        return self.coalition.opponent.threat_zone
+        return self.coalition.opponent.known_threat_zone
 
     def add_procurement_request(self, request: AircraftProcurementRequest) -> None:
         self.coalition.add_procurement_request(request)

@@ -57,6 +57,7 @@ from dcs.unitgroup import MovingGroup, ShipGroup, StaticGroup, VehicleGroup
 from dcs.unittype import ShipType, VehicleType
 from dcs.vehicles import vehicle_map, Unarmed, Fortification as VehicleFortification
 
+from game.intel.knowledge import is_hidden_from_enemy
 from game.missiongenerator.groundforcepainter import (
     NavalForcePainter,
     GroundForcePainter,
@@ -358,7 +359,7 @@ class GroundObjectGenerator:
             self._register_theater_unit(unit, vehicle_group.units[-1])
         if vehicle_group is None:
             raise RuntimeError(f"Error creating VehicleGroup for {group_name}")
-        vehicle_group.hidden_on_mfd = self.ground_object.hide_on_mfd
+        self.hide_from_enemy(vehicle_group)
         return vehicle_group
 
     def create_ship_group(
@@ -396,8 +397,24 @@ class GroundObjectGenerator:
             self._register_theater_unit(unit, ship_group.units[-1])
         if ship_group is None:
             raise RuntimeError(f"Error creating ShipGroup for {group_name}")
-        ship_group.hidden_on_mfd = self.ground_object.hide_on_mfd
+        self.hide_from_enemy(ship_group)
         return ship_group
+
+    def hide_from_enemy(self, group: VehicleGroup | ShipGroup | StaticGroup) -> None:
+        """Keeps DCS from drawing sites that the other side hasn't identified.
+
+        DCS then hides them from their owner too, so it is only done if somebody could
+        be flying for the other side.
+        """
+        enemy = self.ground_object.control_point.coalition.opponent
+        has_pilots = self.game.settings.dynamic_slots or any(
+            f.client_count > 0 for p in enemy.ato.packages for f in p.flights
+        )
+        hidden = has_pilots and is_hidden_from_enemy(self.ground_object)
+        group.hidden_on_planner = hidden
+        group.hidden_on_mfd = hidden
+        if not isinstance(group, StaticGroup):
+            group.hidden_on_mfd |= self.ground_object.hide_on_mfd
 
     def sail_to_destination(self, destination: Point, group: ShipGroup) -> Heading:
         """Add an in-mission waypoint sailing the ship toward its campaign
@@ -421,6 +438,7 @@ class GroundObjectGenerator:
             heading=unit.position.heading.degrees,
             dead=not unit.alive,
         )
+        self.hide_from_enemy(static_group)
         self._register_theater_unit(unit, static_group.units[0])
 
     def enable_eplrs(self, group: VehicleGroup, unit_type: Type[VehicleType]) -> None:

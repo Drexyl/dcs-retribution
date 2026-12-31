@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Type
 
+from game.intel.knowledge import knows_composition
 from game.theater.theatergroundobject import TheaterGroundObject
 from .formationattack import (
     FormationAttackBuilder,
@@ -27,7 +28,11 @@ class Builder(FormationAttackBuilder[BaiFlightPlan, FormationAttackLayout]):
 
         targets: list[StrikeTarget] = []
         if isinstance(location, TheaterGroundObject):
-            for group in location.groups:
+            # Without targets, the plan is drawn to the area.
+            groups = (
+                location.groups if knows_composition(self.coalition, location) else []
+            )
+            for group in groups:
                 if group.units:
                     targets.append(
                         StrikeTarget(f"{group.group_name} at {location.name}", group)

@@ -42,6 +42,7 @@ from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.alic import AlicCodes
 from game.dcs.aircrafttype import AircraftType
+from game.intel.knowledge import known_targets
 from game.radio.radios import RadioFrequency
 from game.runways import RunwayData
 from game.theater import TheaterGroundObject, TheaterUnit
@@ -713,7 +714,9 @@ class SeadTaskPage(KneeboardPage):
     @property
     def target_units(self) -> Iterator[TheaterUnit]:
         if isinstance(self.flight.package.target, TheaterGroundObject):
-            yield from self.flight.package.target.strike_targets
+            yield from known_targets(
+                self.flight.squadron.coalition, self.flight.package.target
+            )
 
     @staticmethod
     def alic_for(unit: TheaterUnit) -> str:

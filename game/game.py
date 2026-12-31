@@ -22,7 +22,10 @@ from dcs.task import CAP, CAS, PinpointStrike
 from dcs.vehicles import AirDefence
 
 from game.ato.closestairfields import ObjectiveDistanceCache
+from game.ato.flightwaypointtype import FlightWaypointType
 from game.ground_forces.ai_ground_planner import GroundPlanner
+from game.intel.collector import IntelCollector
+from game.intel.knowledge import fog_is_on
 from game.models.game_stats import GameStats
 from game.plugins import LuaPluginManager
 from game.squadrons.csarservice import CapturedPilot
@@ -371,6 +374,7 @@ class Game:
         from game.theater.shipmovement import move_and_reparent_ships
 
         move_and_reparent_ships(self.theater.controlpoints)
+        IntelCollector(self).after_movement()
 
         if not skipped:
             for cp in self.theater.player_points():
@@ -453,9 +457,16 @@ class Game:
         return TurnState.CONTINUE
 
     def set_bullseye(self) -> None:
-        player_cp, enemy_cp = self.theater.closest_opposing_control_points()
-        self.blue.bullseye = Bullseye(enemy_cp.position)
-        self.red.bullseye = Bullseye(player_cp.position)
+        # Each side is told its bullseye, so it mustn't be on a hidden fleet. A side
+        # whose enemy has nothing but fleets gets one of its own bases instead.
+        foggy = fog_is_on(self)
+        player_cp, enemy_cp = self.theater.closest_opposing_control_points(
+            prefer_fixed=foggy
+        )
+        for_blue = player_cp if foggy and enemy_cp.is_fleet else enemy_cp
+        for_red = enemy_cp if foggy and player_cp.is_fleet else player_cp
+        self.blue.bullseye = Bullseye(for_blue.position)
+        self.red.bullseye = Bullseye(for_red.position)
 
     def initialize_turn(
         self,
@@ -511,6 +522,7 @@ class Game:
         self.game_stats.update(self)
 
         # Plan flights & combat for next turn
+        IntelCollector(self).begin()
         with logged_duration("Threat zone computation"):
             self.compute_threat_zones(events)
 
@@ -642,8 +654,31 @@ class Game:
         self.blue.compute_nav_meshes(events)
         self.red.compute_nav_meshes(events)
 
+    def refresh_intel(self, events: GameUpdateEvents) -> None:
+        """Applies a change to the fog of war settings."""
+        IntelCollector(self).begin()
+        if self.check_win_loss() is TurnState.CONTINUE:
+            self._refresh_bullseyes()
+        self.compute_threat_zones(events)
+        # Everybody may see something else now, so have them fetch it all again.
+        events.begin_new_turn()
+
+    def _refresh_bullseyes(self) -> None:
+        self.set_bullseye()
+        for coalition in self.coalitions:
+            # Missions that are already planned may point at a fleet that is now hidden.
+            for package in coalition.ato.packages:
+                for flight in package.flights:
+                    for waypoint in flight.flight_plan.waypoints:
+                        if waypoint.waypoint_type is FlightWaypointType.BULLSEYE:
+                            waypoint.position = coalition.bullseye.position
+
     def threat_zone_for(self, player: Player) -> ThreatZones:
         return self.coalition_for(player).threat_zone
+
+    def known_threat_zone_for(self, player: Player) -> ThreatZones:
+        """The player's threat zone as far as their enemy knows about it."""
+        return self.coalition_for(player).known_threat_zone
 
     def navmesh_for(self, player: Player) -> NavMesh:
         return self.coalition_for(player).nav_mesh

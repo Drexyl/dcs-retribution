@@ -7,6 +7,7 @@ from itertools import chain
 from typing import TYPE_CHECKING, Any
 
 from dcs.countries import countries_by_name
+from dcs.planes import Tu_160
 from dcs.terrain import Airport, Terrain
 
 from game.ato import FlightType
@@ -44,6 +45,7 @@ class Migrator:
         self._update_flights()
         self._update_squadrons()
         self._update_transfers()
+        self._limit_tu160_to_strike()
         self._release_untasked_flights()
         self._update_weather()
         self._update_tgos()
@@ -235,6 +237,25 @@ class Migrator:
             for ac, sdefs in coa.air_wing.squadron_defs.items():
                 for sdef in sdefs:
                     try_set_attr(sdef, "radio_presets", {})
+
+    def _limit_tu160_to_strike(self) -> None:
+        """Drops the tasks that DCS can't generate a Tu-160 for."""
+        removed = {FlightType.ARMED_RECON, FlightType.BAI, FlightType.DEAD}
+        for coalition in self.game.coalitions:
+            for squadron in coalition.air_wing.iter_squadrons():
+                if squadron.aircraft.dcs_unit_type is Tu_160:
+                    squadron.auto_assignable_mission_types -= removed
+            for package in list(coalition.ato.packages):
+                bad = [
+                    f
+                    for f in package.flights
+                    if f.unit_type.dcs_unit_type is Tu_160 and f.flight_type in removed
+                ]
+                if package.primary_flight in bad:
+                    coalition.ato.remove_package(package)
+                    continue
+                for flight in bad:
+                    package.remove_flight(flight)
 
     def _update_transfers(self) -> None:
         # Transfers are owned by the coalition whose collections hold them.

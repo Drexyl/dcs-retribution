@@ -98,6 +98,7 @@ POLICY: dict[str, Access] = {
     "clone_flight": PLAN,
     "cancel_flight": PLAN,
     "set_side_ready": READY,
+    "set_intel_picture": ADMIN,
     "control_point_destination_in_range": COMMAND,
     "set_control_point_destination": COMMAND,
     "clear_control_point_destination": COMMAND,

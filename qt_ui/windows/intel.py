@@ -17,8 +17,11 @@ from PySide6.QtWidgets import (
 )
 
 from game.game import Game
+from game.intel.knowledge import knows_strength
 from game.theater import ParkingType, Player
+from game.viewer import ADMIN_VIEWER
 from qt_ui.uiconstants import ICONS
+from qt_ui.windows.QIntelReport import HIDDEN_BY_FOG
 from qt_ui.windows.finances.QFinancesMenu import FinancesLayout
 
 
@@ -151,6 +154,8 @@ class IntelWindow(QDialog):
 
         self.game = game
         self.player = Player.BLUE
+        if not knows_strength(game, ADMIN_VIEWER.intel_side):
+            self.player = ADMIN_VIEWER.intel_side or Player.BLUE
         self.setModal(True)
         self.setWindowTitle("Intelligence")
         self.setWindowIcon(ICONS["Statistics"])
@@ -176,6 +181,9 @@ class IntelWindow(QDialog):
         own_faction = QCheckBox("Enemy Info")
         own_faction.setChecked(self.player.is_red)
         own_faction.stateChanged.connect(self.on_faction_changed)
+        if not knows_strength(self.game, ADMIN_VIEWER.intel_side):
+            own_faction.setEnabled(False)
+            own_faction.setToolTip(HIDDEN_BY_FOG)
 
         intel_tabs = IntelTabs(self.game, self.player)
         intel_tabs.currentChanged.connect(self.on_tab_changed)

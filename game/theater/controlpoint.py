@@ -1053,7 +1053,10 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
 
     # TODO: Should be Airbase specific.
     def capture(self, game: Game, events: GameUpdateEvents, for_player: Player) -> None:
+        from game.intel.collector import IntelCollector
+
         new_coalition = game.coalition_for(for_player)
+        former = self.coalition
         self.ground_unit_orders.refund_all(self.coalition)
         self.retreat_ground_units(game)
         self.retreat_air_units(game)
@@ -1076,6 +1079,7 @@ class ControlPoint(MissionTarget, SidcDescribable, ABC):
                 tgo.rotate(conflict_heading or tgo.heading)
             if not tgo.is_control_point:
                 events.update_tgo(tgo)
+        IntelCollector(game).base_lost(self, former)
 
     @property
     def required_aircraft_start_type(self) -> Optional[StartType]:

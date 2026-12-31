@@ -9,6 +9,8 @@ from game.campaignloader.defaultsquadronassigner import DefaultSquadronAssigner
 from game.commander import TheaterCommander
 from game.commander.missionscheduler import MissionScheduler
 from game.income import Income
+from game.intel.knowledge import sees_everything
+from game.intel.store import IntelStore
 from game.navmesh import NavMesh
 from game.orderedset import OrderedSet
 from game.procurement import AircraftProcurementRequest, ProcurementAi
@@ -50,6 +52,8 @@ class Coalition:
         self.downed_pilots: list[DownedPilot] = []
         #: The last turn this side's commander declared finished planning.
         self.ready_turn: int | None = None
+        #: What this side knows about its enemy. Only used with fog of war.
+        self.intel = IntelStore()
 
         # Late initialized because the two coalitions in the game are mutually
         # dependent, so must be both constructed before this property can be set.
@@ -63,6 +67,7 @@ class Coalition:
         # All of these are late-initialized, but will be non-None after the game has
         # finished loading.
         self._threat_zone: Optional[ThreatZones] = None
+        self._known_threat_zone: Optional[ThreatZones] = None
         self._navmesh: Optional[NavMesh] = None
 
     @property
@@ -93,6 +98,15 @@ class Coalition:
         return self._threat_zone
 
     @property
+    def known_threat_zone(self) -> ThreatZones:
+        """This side's threat zone as far as its enemy knows about it.
+
+        Anything planned or drawn for the enemy must use this instead of threat_zone.
+        """
+        assert self._known_threat_zone is not None
+        return self._known_threat_zone
+
+    @property
     def nav_mesh(self) -> NavMesh:
         assert self._navmesh is not None
         return self._navmesh
@@ -108,6 +122,7 @@ class Coalition:
         # TODO: Figure out why this is needed after adding neutral point support
         if state["player"] != Player.NEUTRAL:
             del state["_threat_zone"]
+            del state["_known_threat_zone"]
             del state["_navmesh"]
         return state
 
@@ -125,6 +140,8 @@ class Coalition:
         if "downed_pilots" not in state:
             state["downed_pilots"] = []
         state.setdefault("ready_turn", None)
+        if "intel" not in state:
+            state["intel"] = IntelStore()
 
         self.__dict__.update(state)
 
@@ -143,11 +160,16 @@ class Coalition:
 
     def compute_threat_zones(self, events: GameUpdateEvents) -> None:
         self._threat_zone = ThreatZones.for_faction(self.game, self.player)
+        self._known_threat_zone = self._threat_zone
+        if not sees_everything(self.game, self.opponent.player, self.player):
+            self._known_threat_zone = ThreatZones.for_faction(
+                self.game, self.player, known_to=self.opponent
+            )
         events.update_threat_zones(self.player, self._threat_zone)
 
     def compute_nav_meshes(self, events: GameUpdateEvents) -> None:
         self._navmesh = NavMesh.from_threat_zones(
-            self.opponent.threat_zone, self.game.theater
+            self.opponent.known_threat_zone, self.game.theater
         )
         events.update_navmesh(self.player, self._navmesh)
 

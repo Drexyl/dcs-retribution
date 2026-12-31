@@ -48,6 +48,16 @@ from qt_ui.windows.GameUpdateSignal import GameUpdateSignal
 from qt_ui.windows.settings.plugins import PluginOptionsPage, PluginsPage
 
 
+def fog_settings(settings: Settings) -> tuple[object, ...]:
+    """The settings that change what is shown as soon as they are changed."""
+    return (
+        settings.fog_of_war,
+        settings.intel_ageing,
+        settings.intel_lifetime,
+        settings.enemy_strength_visible,
+    )
+
+
 class CheatSettingsBox(QGroupBox):
     def __init__(
         self, sc: SettingsContainer, apply_settings: Callable[[], None]
@@ -366,6 +376,7 @@ class QSettingsWindow(QDialog):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self._handle_mod_settings()
+        self.settings_widget.apply_fog_of_war()
         super().closeEvent(event)
 
     def _handle_mod_settings(self) -> None:
@@ -385,6 +396,8 @@ class QSettingsWidget(QtWidgets.QWizardPage, SettingsContainer):
 
         self.settings = game.settings if game else settings
         self.game = game
+
+        self.applied_fog_settings = fog_settings(self.settings)
 
         self.pages: dict[str, AutoSettingsPage] = {}
         for page in Settings.pages():
@@ -527,6 +540,17 @@ class QSettingsWidget(QtWidgets.QWizardPage, SettingsContainer):
         # Announce successful completion exactly once. The ``updating_ui`` early
         # return above ensures programmatic refreshes never emit.
         self.settings_applied.emit()
+
+    def apply_fog_of_war(self) -> None:
+        """Shows the effect of changed fog of war settings, once."""
+        fog = fog_settings(self.settings)
+        if self.game is None or fog == self.applied_fog_settings:
+            return
+        self.applied_fog_settings = fog
+        events = GameUpdateEvents()
+        self.game.refresh_intel(events)
+        EventStream.put_nowait(events)
+        GameUpdateSignal.get_instance().updateGame(self.game)
 
     def _publish_settings_update(self) -> None:
         if self.game is None:

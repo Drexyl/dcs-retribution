@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 from game import Game
 from game.balance import BalanceOfPower
 from game.theater import Player
+from game.viewer import ADMIN_VIEWER
 from qt_ui.windows.intel import IntelWindow
 
 
@@ -66,7 +67,7 @@ class QIntelBox(QGroupBox):
             self.economic_strength.setText("no data")
             return
 
-        balance = BalanceOfPower.for_side(self.game, Player.BLUE)
+        balance = BalanceOfPower.as_seen_by(self.game, Player.BLUE, ADMIN_VIEWER)
         self.air_strength.setText(balance.air)
         self.ground_strength.setText(balance.ground)
         self.economic_strength.setText(balance.economy)

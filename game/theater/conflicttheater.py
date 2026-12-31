@@ -244,17 +244,25 @@ class ConflictTheater:
                 closest_distance = distance
         return closest
 
-    def closest_opposing_control_points(self) -> Tuple[ControlPoint, ControlPoint]:
+    def closest_opposing_control_points(
+        self, prefer_fixed: bool = False
+    ) -> Tuple[ControlPoint, ControlPoint]:
         """
         Returns a tuple of the two nearest opposing ControlPoints in theater.
         (player_cp, enemy_cp)
+
+        With prefer_fixed, fleets are only used for a side that has nothing else.
         """
+        blue_cps, red_cps = list(self.player_points()), list(self.enemy_points())
+        if prefer_fixed:
+            blue_cps = [cp for cp in blue_cps if not cp.is_fleet] or blue_cps
+            red_cps = [cp for cp in red_cps if not cp.is_fleet] or red_cps
         seen = set()
         min_distance = math.inf
         closest_blue = None
         closest_red = None
-        for blue_cp in self.player_points():
-            for red_cp in self.enemy_points():
+        for blue_cp in blue_cps:
+            for red_cp in red_cps:
                 if (blue_cp, red_cp) in seen:
                     continue
                 seen.add((blue_cp, red_cp))

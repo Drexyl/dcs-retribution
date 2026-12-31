@@ -31,7 +31,9 @@ def get_tgo(
     game: Game = Depends(GameContext.require),
     viewer: Viewer = Depends(current_viewer),
 ) -> TgoJs:
-    return TgoJs.for_tgo(find_tgo(game, tgo_id), viewer)
+    seen = TgoJs.for_viewer(find_tgo(game, viewer, tgo_id), viewer)
+    assert seen is not None
+    return seen
 
 
 @router.get(
@@ -46,7 +48,7 @@ def tgo_destination_in_range(
     game: Game = Depends(GameContext.require),
     viewer: Viewer = Depends(current_viewer),
 ) -> bool:
-    tgo = find_tgo(game, tgo_id)
+    tgo = find_tgo(game, viewer, tgo_id)
     if not viewer.may(Permission.COMMAND_SIDE, tgo.control_point.captured):
         raise NotAllowedError(f"{tgo} is not on your side")
     if not isinstance(tgo, ShipGroundObject):
@@ -65,10 +67,11 @@ def set_tgo_destination(
     tgo_id: UUID,
     destination: LeafletPoint = Body(..., title="destination"),
     commands: CommandRunner = Depends(command_runner),
+    viewer: Viewer = Depends(current_viewer),
 ) -> None:
     commands.run(
         lambda game: SetShipDestination(
-            find_tgo(game, tgo_id), destination.to_point(game.theater.terrain)
+            find_tgo(game, viewer, tgo_id), destination.to_point(game.theater.terrain)
         )
     )
 
@@ -80,6 +83,8 @@ def set_tgo_destination(
     response_class=Response,
 )
 def clear_tgo_destination(
-    tgo_id: UUID, commands: CommandRunner = Depends(command_runner)
+    tgo_id: UUID,
+    commands: CommandRunner = Depends(command_runner),
+    viewer: Viewer = Depends(current_viewer),
 ) -> None:
-    commands.run(lambda game: ClearShipDestination(find_tgo(game, tgo_id)))
+    commands.run(lambda game: ClearShipDestination(find_tgo(game, viewer, tgo_id)))

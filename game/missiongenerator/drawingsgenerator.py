@@ -4,6 +4,7 @@ from dcs.drawing.drawings import StandardLayer
 from dcs.mission import Mission
 
 from game import Game
+from game.intel.knowledge import can_target
 from game.missiongenerator.frontlineconflictdescription import (
     FrontLineConflictDescription,
 )
@@ -36,6 +37,8 @@ class DrawingsGenerator:
         Generate cps as circles
         """
         for cp in self.game.theater.controlpoints:
+            if not can_target(self.game.blue, cp):
+                continue
             if cp.captured.is_blue:
                 color = CP_BLUE
             elif cp.captured.is_red:

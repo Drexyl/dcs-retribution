@@ -7,6 +7,7 @@ import { formatInventory, TgoTooltip } from "./shared";
 
 const mockMarker = jest.fn((_props: any) => null);
 jest.mock("react-leaflet", () => ({
+  Circle: () => null,
   Marker: (props: any) => {
     mockMarker(props);
     return null;
@@ -50,6 +51,7 @@ const tgo = (overrides: Partial<TgoModel> = {}): TgoModel => ({
   task: null,
   destination: null,
   revision: "1.0",
+  intel: null,
   mobile: false,
   ...overrides,
 });
@@ -172,6 +174,28 @@ describe("TgoTooltip", () => {
         ),
       ).toBe(true);
     });
+  });
+
+  it("says how good the intelligence is", () => {
+    const { container } = render(
+      <TgoTooltip
+        tgo={tgo({
+          name: "Suspected air defenses",
+          control_point_name: "",
+          blue: false,
+          intel: {
+            level: 1,
+            label: "Suspected",
+            source: "Pilot report",
+            age_turns: 1,
+            area_radius: 9000,
+          },
+        })}
+      />,
+    );
+    expect(container.textContent).toBe(
+      "Suspected air defensesSuspected, 1 turn old (Pilot report)",
+    );
   });
 
   it("keeps legacy units for non-motorpool TGOs", () => {

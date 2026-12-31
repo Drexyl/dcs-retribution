@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from game.intel.knowledge import sees_everything
 from game.viewer import Viewer
 from game.server.combat.models import FrozenCombatJs
 from game.server.controlpoints.models import ControlPointJs
@@ -15,7 +16,7 @@ from game.server.leaflet import LeafletPoint
 from game.server.mapzones.models import ThreatZonesJs, UnculledZoneJs
 from game.server.navmesh.models import NavMeshJs
 from game.server.supplyroutes.models import SupplyRouteJs
-from game.server.tgos.models import TgoJs
+from game.server.tgos.models import TgoJs, sees_site
 from game.theater import Player
 from game.theater.theatergroundobject import MotorpoolGroundObject
 
@@ -76,12 +77,12 @@ class GameUpdateEventsJs(BaseModel):
         updated_front_lines = []
         if game is not None:
             new_combats = [
-                FrozenCombatJs.for_combat(c, game.theater)
+                FrozenCombatJs.for_combat(c, game.theater, viewer)
                 for c in events.new_combats
                 if FrozenCombatJs.visible_to(c, viewer)
             ]
             updated_combats = [
-                FrozenCombatJs.for_combat(c, game.theater)
+                FrozenCombatJs.for_combat(c, game.theater, viewer)
                 for c in events.updated_combats
                 if FrozenCombatJs.visible_to(c, viewer)
             ]
@@ -91,13 +92,16 @@ class GameUpdateEventsJs(BaseModel):
                 if viewer.on_side(player)
             }
             updated_threat_zones = {
-                player: ThreatZonesJs.from_zones(zones, game.theater)
-                for player, zones in events.threat_zones_updated.items()
+                player: ThreatZonesJs.for_side(game, player, viewer)
+                for player in events.threat_zones_updated
+                if sees_everything(game, viewer.intel_side, player)
             }
             if events.unculled_zones_updated:
                 updated_unculled_zones = UnculledZoneJs.from_game(game, viewer)
             for node in events.updated_iads:
-                updated_iads.extend(IadsConnectionJs.connections_for_node(node))
+                if not sees_site(node.group.ground_object, viewer):
+                    continue
+                updated_iads.extend(IadsConnectionJs.connections_for_node(node, viewer))
             if events.updated_supply_routes:
                 updated_supply_routes = SupplyRouteJs.all_in_game(game, viewer)
             for route in updated_supply_routes:
@@ -143,26 +147,39 @@ class GameUpdateEventsJs(BaseModel):
             updated_front_lines=updated_front_lines,
             deleted_front_lines=events.deleted_front_lines,
             updated_tgos=[
-                TgoJs.for_tgo(tgo, viewer)
+                seen
                 for tgo in sorted(events.updated_tgos, key=lambda tgo: tgo.id)
-                if viewer.is_admin
-                or viewer.on_side(tgo.control_point.captured)
-                or not (
-                    tgo in events.private_updates
-                    or isinstance(tgo, MotorpoolGroundObject)
+                # With fog of war, not even the fact that something changed may be
+                # passed on. New reports only come in between turns, when everything
+                # is loaded again.
+                if sees_site(tgo, viewer)
+                and (
+                    viewer.is_admin
+                    or viewer.on_side(tgo.control_point.captured)
+                    or not (
+                        tgo in events.private_updates
+                        or isinstance(tgo, MotorpoolGroundObject)
+                    )
                 )
+                and (seen := TgoJs.for_viewer(tgo, viewer)) is not None
             ],
             updated_control_points=[
-                ControlPointJs.for_control_point(cp, viewer)
+                known_cp
                 for cp in events.updated_control_points
-                if cp not in events.private_updates or viewer.on_side(cp.captured)
+                if (cp not in events.private_updates or viewer.on_side(cp.captured))
+                and (known_cp := ControlPointJs.for_viewer(cp, viewer)) is not None
             ],
             updated_iads=updated_iads,
-            deleted_iads=events.deleted_iads_connections,
+            deleted_iads={
+                connection
+                for connection, owner in events.deleted_iads_connections.items()
+                if game is None or sees_everything(game, viewer.intel_side, owner)
+            },
             updated_supply_routes=updated_supply_routes,
             reset_on_map_center=events.reset_on_map_center,
             game_unloaded=events.game_unloaded,
-            new_turn=events.new_turn,
+            new_turn=events.new_turn
+            or (events.admin_picture_changed and viewer.is_admin),
             ato_changed=any(viewer.on_side(s) for s in events.ato_changed),
             status_changed=any(viewer.on_side(s) for s in events.status_changed),
         )

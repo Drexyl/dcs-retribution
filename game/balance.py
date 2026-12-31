@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from game.income import Income
+from game.intel.knowledge import knows_strength
 from game.theater.player import Player
 
 if TYPE_CHECKING:
     from game import Game
+    from game.viewer import Viewer
 
 
 def _pick(own: float, enemy: float, words: tuple[str, str, str, str, str]) -> str:
@@ -57,6 +59,17 @@ class BalanceOfPower:
     air: str
     ground: str
     economy: str
+
+    @staticmethod
+    def as_seen_by(game: Game, player: Player, viewer: Viewer) -> BalanceOfPower:
+        """Leaves out what the viewer doesn't know about the player's enemy.
+
+        The troops at the front line can always judge what they are up against.
+        """
+        balance = BalanceOfPower.for_side(game, player)
+        if knows_strength(game, viewer.intel_side):
+            return balance
+        return replace(balance, air="unknown", economy="unknown")
 
     @staticmethod
     def for_side(game: Game, player: Player) -> BalanceOfPower:

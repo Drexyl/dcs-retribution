@@ -15,6 +15,7 @@ from game.server.leaflet import LeafletPoint
 from game.server.tgos.models import TgoJs
 from game.server.tgos.routes import tgo_destination_in_range
 from game.sim import GameUpdateEvents
+from game.settings.fog import FogOfWar
 from game.theater.base import Base
 from game.theater.controlpoint import ControlPoint, OffMapSpawn, Player
 from game.theater.presetlocation import PresetLocation
@@ -61,7 +62,8 @@ def _game(
         is_in_sea=lambda p: sea,
     )
     db = SimpleNamespace(tgos=SimpleNamespace(get=lambda _id: tgo))
-    return SimpleNamespace(theater=theater, db=db)
+    settings = SimpleNamespace(fog_of_war=FogOfWar.OFF)
+    return SimpleNamespace(theater=theater, db=db, settings=settings)
 
 
 def _patch_latlng(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -77,11 +79,11 @@ def _patch_latlng(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_for_tgo_mobile_and_destination(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_latlng(monkeypatch)
     ship = _ship(blue=True)
-    js = TgoJs.for_tgo(ship, ADMIN_VIEWER)
+    js = TgoJs._for_tgo(ship, ADMIN_VIEWER)
     assert js.mobile is True
     assert js.destination is None
     ship.target_position = Point(1000, 2000, None)  # type: ignore[arg-type]
-    js2 = TgoJs.for_tgo(ship, ADMIN_VIEWER)
+    js2 = TgoJs._for_tgo(ship, ADMIN_VIEWER)
     assert js2.destination is not None
 
 
@@ -89,11 +91,11 @@ def test_for_tgo_red_ship_not_mobile(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_latlng(monkeypatch)
     ship = _ship(blue=False)
     ship.target_position = Point(1000, 2000, None)  # type: ignore[arg-type]
-    js = TgoJs.for_tgo(ship, VIEWERS[AccountId.BLUE_COMMANDER])
+    js = TgoJs._for_tgo(ship, VIEWERS[AccountId.BLUE_COMMANDER])
     assert js.mobile is False
     # A red ship's queued destination must not leak to blue.
     assert js.destination is None
-    assert TgoJs.for_tgo(ship, VIEWERS[AccountId.RED_OFFICER]).destination is not None
+    assert TgoJs._for_tgo(ship, VIEWERS[AccountId.RED_OFFICER]).destination is not None
 
 
 def test_for_tgo_non_ship_not_mobile(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,7 +109,7 @@ def test_for_tgo_non_ship_not_mobile(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     cp._coalition = SimpleNamespace(player=player)  # type: ignore[assignment]
     sam = SamGroundObject(name="sam", location=location, control_point=cp, task=None)
-    assert TgoJs.for_tgo(sam, ADMIN_VIEWER).mobile is False
+    assert TgoJs._for_tgo(sam, ADMIN_VIEWER).mobile is False
 
 
 def _populated_motorpools(
@@ -157,7 +159,11 @@ def _populated_motorpools(
 
     game = SimpleNamespace(
         theater=SimpleNamespace(controlpoints=[cp]),
-        settings=SimpleNamespace(motorpool_enabled=True, motorpool_spawn_cap=cap),
+        settings=SimpleNamespace(
+            motorpool_enabled=True,
+            motorpool_spawn_cap=cap,
+            fog_of_war=FogOfWar.OFF,
+        ),
         next_unit_id=next_unit_id,
         next_group_id=next_group_id,
         coalitions=[coalition],
@@ -185,10 +191,10 @@ def test_motorpool_tgo_reserve_units_match_popup_display_names(
     motorpools, _ = _populated_motorpools({abrams: 3}, cap=3)
     tgo = motorpools[0]
 
-    assert TgoJs.for_tgo(tgo, ADMIN_VIEWER).reserve_units == [
+    assert TgoJs._for_tgo(tgo, ADMIN_VIEWER).reserve_units == [
         unit.display_name for unit in tgo.units
     ]
-    assert TgoJs.for_tgo(tgo, ADMIN_VIEWER).reserve_units[0].startswith("2228 |")
+    assert TgoJs._for_tgo(tgo, ADMIN_VIEWER).reserve_units[0].startswith("2228 |")
 
 
 def test_initial_tgo_serialization_does_not_reconcile_motorpools(
@@ -227,7 +233,7 @@ def test_motorpool_tgo_expected_inventory_includes_pending_orders(
         pending_orders=lambda unit_type: 2 if unit_type == abrams else -1,
     )
 
-    expected = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).expected_inventory
+    expected = TgoJs._for_tgo(motorpools[0], ADMIN_VIEWER).expected_inventory
 
     assert expected is not None
     assert [entry.dict() for entry in expected] == [
@@ -311,9 +317,16 @@ def test_event_serialization_sorts_updated_tgos_by_stable_id(
             mobile=False,
             destination=None,
             revision="1.0",
+            intel=None,
         )
 
-    monkeypatch.setattr("game.server.eventstream.models.TgoJs.for_tgo", serialize)
+    monkeypatch.setattr("game.server.eventstream.models.TgoJs.for_viewer", serialize)
+    monkeypatch.setattr(
+        "game.server.eventstream.models.sees_site", lambda _tgo, _viewer: True
+    )
+    monkeypatch.setattr(
+        "game.server.eventstream.models.sees_everything", lambda *_args: True
+    )
     monkeypatch.setattr(
         "game.server.eventstream.models.UnculledZoneJs.from_game",
         lambda _game, _viewer: [],
@@ -336,7 +349,7 @@ def test_same_cp_motorpool_payloads_are_disjoint(
     abrams = next(GroundUnitType.for_dcs_type(Armor.M_1_Abrams))
     motorpools, _ = _populated_motorpools({abrams: 6}, cap=6, count=2)
 
-    payloads = [TgoJs.for_tgo(tgo, ADMIN_VIEWER).reserve_units for tgo in motorpools]
+    payloads = [TgoJs._for_tgo(tgo, ADMIN_VIEWER).reserve_units for tgo in motorpools]
 
     assert payloads == [[unit.display_name for unit in tgo.units] for tgo in motorpools]
     assert set(payloads[0]).isdisjoint(payloads[1])
@@ -398,7 +411,7 @@ def test_motorpool_aggregate_inventory_uses_primary_marker_once(
         )
     ]
 
-    first, second = (TgoJs.for_tgo(tgo, ADMIN_VIEWER) for tgo in motorpools)
+    first, second = (TgoJs._for_tgo(tgo, ADMIN_VIEWER) for tgo in motorpools)
 
     assert first.unrendered_reserve is not None
     assert first.in_transit_units is not None
@@ -452,7 +465,7 @@ def test_motorpool_transfers_do_not_survive_origin_capture(
     blue_transfers.new_transfer(transfer, datetime.now())
 
     # Before the capture the staged transfer is the origin's outbound bucket.
-    transit = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units
+    transit = TgoJs._for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units
     assert transit is not None
     assert [(entry.unit_type, entry.count) for entry in transit] == [
         (abrams.variant_id, 1)
@@ -466,9 +479,9 @@ def test_motorpool_transfers_do_not_survive_origin_capture(
     # empty instead of disclosing the other side's units, and without the cheat
     # the detailed buckets are hidden entirely.
     origin.detailed_ground_inventory_visible = True
-    assert TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units == []
+    assert TgoJs._for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units == []
     origin.detailed_ground_inventory_visible = False
-    assert TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units is None
+    assert TgoJs._for_tgo(motorpools[0], ADMIN_VIEWER).in_transit_units is None
 
 
 def test_enemy_motorpool_hides_detailed_inventory_unless_cheat(
@@ -482,7 +495,7 @@ def test_enemy_motorpool_hides_detailed_inventory_unless_cheat(
     )
 
     cp.detailed_ground_inventory_visible = False
-    hidden = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER)
+    hidden = TgoJs._for_tgo(motorpools[0], ADMIN_VIEWER)
     assert hidden.reserve_units
     assert hidden.expected_inventory is None
     assert hidden.unrendered_reserve is None
@@ -490,7 +503,7 @@ def test_enemy_motorpool_hides_detailed_inventory_unless_cheat(
     assert hidden.inbound_units is None
 
     cp.detailed_ground_inventory_visible = True
-    visible = TgoJs.for_tgo(motorpools[0], ADMIN_VIEWER)
+    visible = TgoJs._for_tgo(motorpools[0], ADMIN_VIEWER)
     assert visible.expected_inventory is not None
     assert visible.unrendered_reserve is not None
     assert visible.in_transit_units == []

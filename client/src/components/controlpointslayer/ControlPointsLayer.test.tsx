@@ -30,6 +30,7 @@ describe("ControlPointsLayer", () => {
               sidc: "",
               destination: null,
               revision: "1.0",
+              area_radius: 0,
             },
             bar: {
               id: "bar",
@@ -40,6 +41,7 @@ describe("ControlPointsLayer", () => {
               sidc: "",
               destination: null,
               revision: "1.0",
+              area_radius: 0,
             },
           },
         },

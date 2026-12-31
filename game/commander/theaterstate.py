@@ -13,6 +13,7 @@ from game.commander.objectivefinder import ObjectiveFinder
 from game.db import GameDb
 from game.ground_forces.combat_stance import CombatStance
 from game.htn import WorldState
+from game.intel.knowledge import planner_is_limited
 from game.profiling import MultiEventTracer
 from game.settings import Settings
 from game.theater import (
@@ -89,6 +90,11 @@ class TheaterState(WorldState["TheaterState"]):
             self.context.coalition.opponent.doctrine,
             barcap_locations=self.enemy_barcaps,
             air_defenses=itertools.chain(self.enemy_air_defenses, self.enemy_ships),
+            known_to=(
+                self.context.coalition
+                if planner_is_limited(self.context.coalition)
+                else None
+            ),
         )
 
     def eliminate_air_defense(self, target: IadsGroundObject) -> None:
@@ -189,7 +195,7 @@ class TheaterState(WorldState["TheaterState"]):
         barcap_rounds = math.ceil(mission_duration / barcap_duration)
 
         battle_postitions: Dict[ControlPoint, BattlePositions] = {
-            cp: BattlePositions.for_control_point(cp)
+            cp: BattlePositions.for_control_point(cp, finder.can_attack)
             for cp in air_assault_capturable_points
         }
 
@@ -230,8 +236,16 @@ class TheaterState(WorldState["TheaterState"]):
             ),
             strike_targets=list(finder.strike_targets()),
             motorpool_targets=finder.motorpool_targets(),
-            enemy_barcaps=list(game.theater.control_points_for(player.opponent)),
-            threat_zones=game.threat_zone_for(player.opponent),
+            enemy_barcaps=[
+                cp
+                for cp in game.theater.control_points_for(player.opponent)
+                if finder.knows(cp)
+            ],
+            threat_zones=(
+                game.known_threat_zone_for(player.opponent)
+                if planner_is_limited(coalition)
+                else game.threat_zone_for(player.opponent)
+            ),
             vulnerable_control_points=vulnerable_control_points,
             control_point_priority_queue=ordered_capturable_points,
             priority_cp=(

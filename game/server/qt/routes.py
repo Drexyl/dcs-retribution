@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from game import Game
+from game.commands.errors import InvalidCommandError
+from game.intel.knowledge import can_target
 from game.sim.simspeedsetting import SimSpeedSetting
-from game.theater import Player
+from game.theater import MissionTarget, Player
 from ..auth import ADMIN_VIEWER
 from ..dependencies import GameContext, QtCallbacks, QtContext
 from ..desktop import DesktopAction, ENDS_THE_TURN, WITHOUT_A_GAME
@@ -19,6 +21,14 @@ from ..lookups import (
 )
 
 router: APIRouter = APIRouter(prefix="/qt")
+
+
+def require_targetable(game: Game, target: MissionTarget) -> None:
+    side = ADMIN_VIEWER.intel_side
+    if side is not None and not can_target(game.coalition_for(side), target):
+        raise InvalidCommandError(
+            "We don't know exactly where that is, so it can't be attacked yet."
+        )
 
 
 @router.post(
@@ -44,7 +54,9 @@ def new_tgo_package(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    qt.create_new_package(find_tgo(game, tgo_id))
+    tgo = find_tgo(game, ADMIN_VIEWER, tgo_id)
+    require_targetable(game, tgo)
+    qt.create_new_package(tgo)
 
 
 @router.post(
@@ -57,7 +69,7 @@ def show_tgo_info(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    qt.show_tgo_info(find_tgo(game, tgo_id))
+    qt.show_tgo_info(find_tgo(game, ADMIN_VIEWER, tgo_id))
 
 
 @router.post(
@@ -70,7 +82,8 @@ def new_cp_package(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    cp = find_control_point(game, cp_id)
+    cp = find_control_point(game, ADMIN_VIEWER, cp_id)
+    require_targetable(game, cp)
     qt.create_new_package(cp)
 
 
@@ -112,7 +125,7 @@ def show_control_point_info(
     game: Game = Depends(GameContext.require),
     qt: QtCallbacks = Depends(QtContext.get),
 ) -> None:
-    cp = find_control_point(game, cp_id)
+    cp = find_control_point(game, ADMIN_VIEWER, cp_id)
     qt.show_control_point_info(cp)
 
 

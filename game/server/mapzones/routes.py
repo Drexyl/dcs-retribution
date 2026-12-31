@@ -53,5 +53,6 @@ def get_unculled_zones(
 )
 def get_threat_zones(
     game: Game = Depends(GameContext.require),
+    viewer: Viewer = Depends(current_viewer),
 ) -> ThreatZoneContainerJs:
-    return ThreatZoneContainerJs.for_game(game)
+    return ThreatZoneContainerJs.for_game(game, viewer)

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from game.ato.flighttype import FlightType
 from game.commander.tasks.packageplanningtask import PackagePlanningTask
 from game.commander.theaterstate import TheaterState
+from game.intel.knowledge import expected_units
 from game.theater.theatergroundobject import VehicleGroupGroundObject
 
 
@@ -22,6 +23,6 @@ class PlanBai(PackagePlanningTask[VehicleGroupGroundObject]):
         super().apply_effects(state)
 
     def propose_flights(self) -> None:
-        tgt_count = self.target.alive_unit_count
+        tgt_count = expected_units(self.target.coalition.opponent, self.target)
         self.propose_flight(FlightType.BAI, min(4, (tgt_count // 4) + 1))
         self.propose_common_escorts()

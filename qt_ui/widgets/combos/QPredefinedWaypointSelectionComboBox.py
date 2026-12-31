@@ -3,12 +3,14 @@ from PySide6.QtGui import QStandardItem, QStandardItemModel
 from game import Game
 from game.ato.flightwaypoint import FlightWaypoint
 from game.ato.flightwaypointtype import FlightWaypointType
+from game.intel.knowledge import can_target, known_targets
 from game.missiongenerator.frontlineconflictdescription import (
     FrontLineConflictDescription,
 )
 from game.theater.player import Player
 from game.theater.controlpoint import ControlPointType
 from game.utils import Distance
+from game.viewer import ADMIN_VIEWER
 from qt_ui.widgets.combos.QFilteredComboBox import QFilteredComboBox
 
 
@@ -80,8 +82,13 @@ class QPredefinedWaypointSelectionComboBox(QFilteredComboBox):
                 wpt.description = "Frontline"
                 i = add_model_item(i, model, wpt.pretty_name, wpt)
 
+        side = ADMIN_VIEWER.intel_side
+        known_to = None if side is None else self.game.coalition_for(side)
         for tgo in self.game.theater.ground_objects:
-            for target_idx, target in enumerate(tgo.strike_targets):
+            targets = (
+                tgo.strike_targets if known_to is None else known_targets(known_to, tgo)
+            )
+            for target_idx, target in enumerate(targets):
                 wptname = f"[{tgo.obj_name}] : {target.name} #{target_idx}"
                 wpt = FlightWaypoint(
                     wptname,
@@ -103,6 +110,8 @@ class QPredefinedWaypointSelectionComboBox(QFilteredComboBox):
 
         if self.include_airbases:
             for cp in self.game.theater.controlpoints:
+                if known_to is not None and not can_target(known_to, cp):
+                    continue
                 if (self.include_enemy and cp.captured.is_red) or (
                     self.include_friendly and cp.captured.is_blue
                 ):
