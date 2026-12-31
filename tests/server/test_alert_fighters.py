@@ -459,8 +459,76 @@ def test_a_late_red_fighter_is_guided_too(mission: Mission) -> None:
     assert {e.f1Name for e in engagements(world)} == {first}
     world.eval("take_off")(second)
     world.advance(60)
-    pool = world.eval("RECKONING.redgci.dispatcher._pool")
-    assert second in {str(name) for name in pool}
+    # The raid has two aircraft, so both are needed.
+    assert {e.f1Name for e in engagements(world)} == {first, second}
+    assert script_errors(world) == []
+
+
+def test_blue_lets_a_raid_go_that_has_landed(mission: Mission) -> None:
+    world = mission.run()
+    for name in attack(mission, world, "Kutaisi", BLUE):
+        world.eval("take_off")(name)
+    world.advance(60)
+    world.execute("""
+        for _, unit in ipairs(Group.getByName("Raid").units) do unit.on_ground = true end
+    """)
+    world.advance(90)
+    assert world.eval("RECKONING.alert.sorties[2][1].jets[1].mission:IsOver()")
+    assert script_errors(world) == []
+
+
+RED_PLAYER = """
+    for _, candidate in pairs(RECKONING.data.bases) do
+        if string.find(candidate.name, "Anapa") then ANAPA = candidate end
+    end
+    for name, flight in pairs(RECKONING.data.flights) do
+        local group = Group.getByName(name)
+        if flight.side == 1 and group and group.category == 0
+            and #group.units > 1 and not RED_FLIGHT then
+            RED_FLIGHT, flight.task = name, "BARCAP"
+            for _, unit in ipairs(group.units) do
+                unit.on_ground, unit.alt = false, 5000
+                unit.x, unit.y = ANAPA.x + 5000, ANAPA.y
+            end
+            LEAD = group.units[1]
+            LEAD.player_name = "Ivan"
+            group:activate()
+        end
+    end
+"""
+
+
+def test_others_take_over_from_a_red_player_who_lands(mission: Mission) -> None:
+    world = mission.run()
+    world.execute(RED_PLAYER)
+    world.advance(65)
+    world.execute("raid('Raid', 9000, 2, ANAPA.x - 60000, ANAPA.y, watcher(1), 'E1')")
+    world.advance(90)
+    flight = world.eval("RED_FLIGHT")
+    assert [e.f1Name for e in engagements(world)] == [flight]
+    sent = started(world, RED)
+    assert len(sent) == 2
+    world.execute("LEAD.on_ground = true")
+    for name in sent:
+        world.eval("take_off")(name)
+    world.advance(120)
+    names = {n for e in engagements(world) for n in (e.f1Name, e.f2Name) if n}
+    assert names and names <= set(sent)
+    assert script_errors(world) == []
+
+
+def test_a_red_player_who_is_falling_does_no_harm(mission: Mission) -> None:
+    world = mission.run()
+    world.execute(RED_PLAYER)
+    world.advance(65)
+    # MOOSE has forgotten the aircraft, while DCS still knows it.
+    world.execute("_DATABASE.UNITS[LEAD:getName()] = nil")
+    world.advance(60)
+    assert script_errors(world) == []
+    for name in attack(mission, world, "Anapa", RED):
+        world.eval("take_off")(name)
+    world.advance(90)
+    assert len(engagements(world)) == 1
     assert script_errors(world) == []
 
 
@@ -469,26 +537,7 @@ def test_red_players_who_land_or_leave_are_not_sent(
     mission: Mission, leaves: bool
 ) -> None:
     world = mission.run()
-    world.execute("""
-        local base
-        for _, candidate in pairs(RECKONING.data.bases) do
-            if string.find(candidate.name, "Anapa") then base = candidate end
-        end
-        for name, flight in pairs(RECKONING.data.flights) do
-            local group = Group.getByName(name)
-            if flight.side == 1 and group and group.category == 0
-                and #group.units > 1 and not RED_FLIGHT then
-                RED_FLIGHT, flight.task = name, "BARCAP"
-                for _, unit in ipairs(group.units) do
-                    unit.on_ground, unit.alt = false, 5000
-                    unit.x, unit.y = base.x + 5000, base.y
-                end
-                LEAD = group.units[1]
-                LEAD.player_name = "Ivan"
-                group:activate()
-            end
-        end
-    """)
+    world.execute(RED_PLAYER)
     world.advance(65)
     entry = "RECKONING.redgci.dispatcher._pool[RED_FLIGHT]"
     assert world.eval(entry).isHuman

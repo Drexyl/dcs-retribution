@@ -97,41 +97,63 @@ local function adapt_guidance(guidance)
     end
 end
 
--- MOOSE asks this for the players that it may send. It takes a flight without a player in
--- the lead for AI, and would steer it away from what the campaign has planned for it.
+--- The groups that a player leads in the air, by name, with the player's unit. MOOSE takes
+--- a flight without a player in the lead for AI, and would steer it away from its plan.
+local function led_by_players()
+    local groups = {}
+    for _, unit in pairs(coalition.getPlayers(RED) or {}) do
+        local group = unit:getGroup()
+        local flight = group and RECKONING.data.flights[group:getName()]
+        local lead = group and group:getUnit(1)
+        if
+            unit:inAir()
+            and flight
+            and AIR_TO_AIR[flight.task]
+            and lead
+            and lead:getName() == unit:getName()
+        then
+            groups[group:getName()] = unit:getName()
+        end
+    end
+    return groups
+end
+
+-- MOOSE asks this for the players that it may send.
 local players = {
     ForEachClient = function(_, f)
-        for _, unit in pairs(coalition.getPlayers(RED) or {}) do
-            local group = unit:getGroup()
-            local flight = group and RECKONING.data.flights[group:getName()]
-            local lead = group and group:getUnit(1)
-            if
-                unit:inAir()
-                and flight
-                and AIR_TO_AIR[flight.task]
-                and lead
-                and lead:getName() == unit:getName()
-            then
-                f(UNIT:FindByName(unit:getName()))
+        for _, name in pairs(led_by_players()) do
+            -- MOOSE forgets an aircraft that is falling before DCS does.
+            local client = UNIT:FindByName(name)
+            if client then
+                f(client)
             end
         end
     end,
 }
 
---- Forgets flights whose player has landed or left, which MOOSE would still send.
-local function drop_absent_players(pool)
-    local present = {}
-    players:ForEachClient(function(client)
-        present[client:GetGroup():GetName()] = true
-    end)
-    for name, entry in pairs(pool) do
-        if
-            entry.isHuman
-            and not present[name]
-            and entry.state ~= REDGCIDISPATCHER.STATE_ENGAGED
-            and entry.state ~= REDGCIDISPATCHER.STATE_RTB
-        then
-            pool[name] = nil
+--- Ends the guidance of one fighter. Its partner carries on.
+local function release(dispatcher, entry)
+    local engagement = dispatcher._engagements[entry.engagement]
+    local guidance = engagement and engagement.gci2v2
+    if guidance and guidance.ClassName == "REDGCI2v2" then
+        guidance = engagement.f1Name == entry.groupName and guidance._gci1 or guidance._gci2
+    end
+    if guidance and not guidance:Is("Stopped") then
+        guidance:Stop()
+    end
+end
+
+--- Forgets flights whose player has landed or left. MOOSE would still send them, or wait
+--- for them to deal with a raid.
+local function drop_absent_players(dispatcher)
+    local present = led_by_players()
+    for name, entry in pairs(dispatcher._pool) do
+        if entry.isHuman and not present[name] then
+            if entry.state == REDGCIDISPATCHER.STATE_ENGAGED then
+                release(dispatcher, entry)
+            elseif entry.state ~= REDGCIDISPATCHER.STATE_RTB then
+                dispatcher._pool[name] = nil
+            end
         end
     end
 end
@@ -161,23 +183,34 @@ local raids = {
     end,
 }
 
---- MOOSE sends a single fighter only against a single aircraft. One that has lost its
---- partner would wait over its airfield, with its radar off and unable to shoot.
-local function send_lone_fighter(dispatcher)
-    local available = dispatcher:_AvailableFighters()
-    if #available ~= 1 or available[1].isHuman then
-        return
-    end
-    for _, cluster in ipairs(raids:GetClusterTable()) do
-        local prefix, engaged = dispatcher:_ClusterKey(cluster) .. "_P", false
-        for key in pairs(dispatcher._engagements) do
-            engaged = engaged or string.sub(key, 1, #prefix) == prefix
+--- How many fighters are after a raid.
+local function count_engaged(dispatcher, prefix)
+    local count = 0
+    for key, engagement in pairs(dispatcher._engagements) do
+        if string.sub(key, 1, #prefix) == prefix then
+            for _, name in pairs({ engagement.f1Name, engagement.f2Name }) do
+                count = count + (is_flying(name) and 1 or 0)
+            end
         end
-        if not engaged and dispatcher:_ClusterSize(cluster) > 1 then
-            dispatcher._engagement_counter = dispatcher._engagement_counter + 1
-            local key = prefix .. dispatcher._engagement_counter
-            dispatcher:_DispatchPair(available[1], nil, cluster, key)
-            return
+    end
+    return count
+end
+
+--- MOOSE sends pairs, and a single fighter only against a single aircraft. One that has
+--- lost its partner, or comes later, would wait over its airfield with its radar off and
+--- unable to shoot. It is sent if the raid has more aircraft than there are fighters after
+--- it. Players are only sent the way that MOOSE does it.
+local function send_lone_fighters(dispatcher)
+    for _, cluster in ipairs(raids:GetClusterTable()) do
+        local prefix = dispatcher:_ClusterKey(cluster) .. "_P"
+        local missing = dispatcher:_ClusterSize(cluster) - count_engaged(dispatcher, prefix)
+        for _, entry in ipairs(dispatcher:_AvailableFighters(cluster.coordinate)) do
+            if missing > 0 and not entry.isHuman then
+                dispatcher._engagement_counter = dispatcher._engagement_counter + 1
+                local key = prefix .. dispatcher._engagement_counter
+                dispatcher:_DispatchPair(entry, nil, cluster, key)
+                missing = missing - 1
+            end
         end
     end
 end
@@ -202,9 +235,10 @@ function redgci:create()
     use_our_radio(dispatcher)
 
     dispatcher.onafterStatus = function(this, ...)
-        drop_absent_players(this._pool)
+        -- An error must not keep MOOSE from asking for its next status.
+        RECKONING.guard("Red players", drop_absent_players, this)
         REDGCIDISPATCHER.onafterStatus(this, ...)
-        send_lone_fighter(this)
+        RECKONING.guard("Lone fighters", send_lone_fighters, this)
     end
 
     dispatcher._InitLocalization = function(this)

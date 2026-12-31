@@ -265,7 +265,7 @@ function alert:start_blue(sortie)
     end
 end
 
---- Calls Blue's pairs back from raids that have left.
+--- Calls Blue's pairs back from raids that have left or landed.
 function alert:end_pursuits()
     for _, sortie in ipairs(self.sorties[coalition.side.BLUE]) do
         local base = RECKONING.data.bases[sortie.jets[1].base]
@@ -275,8 +275,8 @@ function alert:end_pursuits()
             if unit then
                 local place = unit:getPoint()
                 any = true
-                near = near
-                    or (place.x - base.x) ^ 2 + (place.z - base.y) ^ 2 < PURSUIT_RANGE ^ 2
+                local distance = math.sqrt((place.x - base.x) ^ 2 + (place.z - base.y) ^ 2)
+                near = near or (unit:inAir() and distance < PURSUIT_RANGE)
             end
         end
         for _, jet in ipairs(sortie.jets) do
