@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import cast
 
 from dcs import Mission
@@ -11,6 +12,7 @@ from game.missiongenerator.luagenerator import LuaGenerator
 from game.missiongenerator.missiondata import MissionData
 from game.plugins import LuaPluginManager
 from game.radio.radios import RadioRegistry
+from game.settings import Settings
 
 
 def _base_work_order_files() -> list[str]:
@@ -37,9 +39,12 @@ def test_water_relocate_base_plugin_does_not_load_mist() -> None:
 def test_water_relocate_injected_as_doscriptfile() -> None:
     mission = Mission()
     # inject_plugins only touches self.mission and self.plugin_scripts, so the
-    # game and mission_data arguments are unused here.
+    # mission_data argument is unused here, and only the settings of the game are read.
     generator = LuaGenerator(
-        cast(Game, None), mission, cast(MissionData, None), RadioRegistry()
+        cast(Game, SimpleNamespace(settings=Settings())),
+        mission,
+        cast(MissionData, None),
+        RadioRegistry(),
     )
 
     generator.inject_plugins()

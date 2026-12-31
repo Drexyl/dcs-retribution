@@ -64,6 +64,7 @@ end
 -- call.modulation  radio.modulation; AM if omitted
 -- call.priority    1 to 100, higher goes first; 50 if omitted
 -- call.sound       a sound file in the mission, played if there is no voice
+-- call.voice_only  true if whoever makes the call shows the text
 function radio_calls:say(call)
     local command = (RECKONING.data.radio or {})[call.side] or {}
     local frequency = call.frequency or command.frequency
@@ -81,7 +82,7 @@ function radio_calls:say(call)
             )
         end)
     end
-    if not voice or RECKONING.option("textWithVoice") then
+    if not call.voice_only and (not voice or RECKONING.option("textWithVoice")) then
         show(call.side, frequency, call.from, call.text)
     end
     if call.sound and not voice then

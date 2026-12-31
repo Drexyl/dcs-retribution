@@ -68,6 +68,31 @@
             "defaultValue": false
         },
         {
+            "nameInUI": "Red ground control scrambles alert fighters and guides Red's players",
+            "mnemonic": "redGci",
+            "defaultValue": false
+        },
+        {
+            "nameInUI": "Blue alert fighters scramble against raids",
+            "mnemonic": "blueAlert",
+            "defaultValue": false
+        },
+        {
+            "nameInUI": "AWACS controller for Blue's players (check in, picture, tasking)",
+            "mnemonic": "blueAwacs",
+            "defaultValue": false
+        },
+        {
+            "nameInUI": "Alert fighters, from the idle aircraft of each airfield",
+            "mnemonic": "alertJets",
+            "defaultValue": "4 per base",
+            "choices": [
+                "2 per base",
+                "4 per base",
+                "8 per base"
+            ]
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -143,6 +168,18 @@
         {
             "file": "reckoning_airdefence.lua",
             "mnemonic": "reckoning_airdefence"
+        },
+        {
+            "file": "reckoning_alert.lua",
+            "mnemonic": "reckoning_alert"
+        },
+        {
+            "file": "reckoning_redgci.lua",
+            "mnemonic": "reckoning_redgci"
+        },
+        {
+            "file": "reckoning_awacs.lua",
+            "mnemonic": "reckoning_awacs"
         }
     ],
     "configurationWorkOrders": [

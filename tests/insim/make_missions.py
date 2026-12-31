@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from typing import Any, cast
 
 from dcs import Mission, Point
@@ -17,11 +18,14 @@ from dcs.countries import Russia, USA
 from dcs.helicopters import UH_1H
 from dcs.lua.serialize import dumps
 from dcs.mapping import LatLng, Vector2
-from dcs.planes import A_10A, C_17A, F_14B, F_15C, MQ_9_Reaper
+from dcs.planes import A_10A, C_17A, E_3A, F_14B, F_15C, MQ_9_Reaper, MiG_29A
 from dcs.point import MovingPoint, PointAction
 from dcs.ships import Dry_cargo_ship_1, PERRY
 from dcs.statics import Warehouse
 from dcs.task import (
+    AWACS,
+    AWACSTaskAction,
+    CAP,
     AttackGroup,
     Embarking,
     EmbarkToTransport,
@@ -32,6 +36,8 @@ from dcs.task import (
     Reconnaissance,
     AFAC,
     OptROE,
+    OrbitAction,
+    SetImmortalCommand,
     OptVerticalTakeoffLanding,
     Transport,
 )
@@ -40,10 +46,11 @@ from dcs.triggers import TriggerOnce, TriggerStart, Event
 from dcs.action import DoScript, DoScriptFile
 from dcs.translation import String
 from dcs.unitgroup import FlyingGroup, MovingGroup, VehicleGroup
-from dcs.vehicles import Armor, Infantry, Unarmed
+from dcs.vehicles import AirDefence, Armor, Infantry, Unarmed
 
 from game import Game
 from game.ground_forces.ai_ground_planner import CombatGroupRole
+from game.missiongenerator.airdefence import AirDefenceEngine
 from game.missiongenerator.formations import arrange
 from game.missiongenerator.luagenerator import LuaGenerator
 from game.missiongenerator.luatables import lua_table
@@ -70,7 +77,7 @@ _AIRPLANE, _GROUND, _SHIP = 0, 2, 3
 
 
 @contextmanager
-def only_reckoning(placement: str) -> Iterator[None]:
+def only_reckoning(options: dict[str, Any]) -> Iterator[Settings]:
     """Switches the other plugins off for a while.
 
     The plugins are shared by everything that runs in this process, such as other tests.
@@ -81,10 +88,11 @@ def only_reckoning(placement: str) -> Iterator[None]:
         if "." not in identifier:
             settings.plugins[identifier] = identifier in ("base", "reckoning")
     settings.plugins["reckoning.diagnostics"] = True
-    cast(dict[str, Any], settings.plugins)["reckoning.placement"] = placement
+    for name, value in options.items():
+        cast(dict[str, Any], settings.plugins)[f"reckoning.{name}"] = value
     LuaPluginManager.load_settings(settings)
     try:
-        yield
+        yield settings
     finally:
         LuaPluginManager.load_settings(Settings())
 
@@ -132,7 +140,12 @@ class TestMission:
         }
 
     def save(
-        self, path: Path, script: str, before: str = "", placement: str = "Off"
+        self,
+        path: Path,
+        script: str,
+        before: str = "",
+        placement: str = "Off",
+        options: dict[str, Any] | None = None,
     ) -> None:
         mission = self.mission
         # Something to get into, so that the mission can be started and watched.
@@ -142,13 +155,17 @@ class TestMission:
             A_10A,
             mission.terrain.airports["Batumi"],
         ).set_client()
-        with only_reckoning(placement):
-            self._save_with_plugins(path, script, before)
+        with only_reckoning({"placement": placement, **(options or {})}) as settings:
+            self._save_with_plugins(path, script, before, settings)
 
-    def _save_with_plugins(self, path: Path, script: str, before: str) -> None:
+    def _save_with_plugins(
+        self, path: Path, script: str, before: str, settings: Settings
+    ) -> None:
         mission = self.mission
+        # There is no campaign, but its settings say which air defence scripts run.
+        game = cast(Game, SimpleNamespace(settings=settings))
         generator = LuaGenerator(
-            cast(Game, None), mission, cast(MissionData, None), RadioRegistry()
+            game, mission, cast(MissionData, None), RadioRegistry()
         )
         generator.inject_lua_trigger(
             "-- Don't touch the results of a real mission.\n"
@@ -641,6 +658,214 @@ def make_recon_mission(folder: Path) -> Path:
     return path
 
 
+def _add_alert_jets(
+    test: TestMission, country: Country, name: str, kind: Any, base: str, towards: Point
+) -> list[str]:
+    """Parks two armed fighters, in the way the campaign does."""
+    airport = test.mission.terrain.airports[base]
+    names = []
+    for number in (1, 2):
+        jet = test.mission.flight_group_from_airport(
+            country, f"{name} {number}", kind, airport, CAP
+        )
+        jet.uncontrolled = True
+        for pylon in (kind.Pylon3, kind.Pylon5):
+            missile = (
+                pylon.AIM_120C_AMRAAM___Active_Radar_AAM
+                if kind is F_15C
+                else pylon.R_27R__AA_10_Alamo_A____Semi_Act_Rdr
+            )
+            jet.load_pylon(missile)
+        heading = airport.position.heading_between_point(towards)
+        jet.add_waypoint(airport.position.point_from_heading(heading, 15000), 3000, 700)
+        test.rename_units(jet)
+        names.append(jet.name)
+    return names
+
+
+def _add_raid(
+    test: TestMission, country: Country, name: str, kind: Any, start: Point, end: Point
+) -> str:
+    """Aircraft that don't shoot and can't be shot down, to and fro between two points."""
+    raid = test.mission.flight_group_inflight(
+        country, name, kind, start, 6000, 750, CAP, group_size=2
+    )
+    raid.points[0].tasks.clear()
+    raid.points[0].tasks.append(SetImmortalCommand(True))
+    raid.points[0].tasks.append(OptROE(OptROE.Values.WeaponHold))
+    for number in range(10):
+        raid.add_waypoint(start if number % 2 else end, 6000, 750)
+    test.rename_units(raid)
+    return name
+
+
+def make_air_defence_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    airports = mission.terrain.airports
+    for name in ("Gudauta", "Sukhumi-Babushara", "Sochi-Adler", "Maykop-Khanskaya"):
+        airports[name].set_red()
+    gudauta, kutaisi = test.airport("Gudauta"), test.airport("Kutaisi")
+    sochi = test.airport("Sochi-Adler")
+
+    def site(name: str, position: Point) -> None:
+        group = mission.vehicle_group(
+            test.russia, name, AirDefence.Kub_1S91_str, position
+        )
+        for number in (1, 2):
+            launcher = mission.vehicle(
+                f"{name} launcher {number}", AirDefence.Kub_2P25_ln
+            )
+            launcher.position = position.point_from_heading(180 * number, 60)
+            group.add_unit(launcher)
+        test.rename_units(group)
+
+    site("Missile site", sochi.point_from_heading(135, 1500))
+    # Far from everything that flies here.
+    site("Control site", test.airport("Maykop-Khanskaya").point_from_heading(90, 1500))
+    for country, name, position in (
+        (test.russia, "Red radar", gudauta.point_from_heading(60, 2000)),
+        (test.usa, "Blue radar", kutaisi.point_from_heading(90, 2500)),
+    ):
+        mission.vehicle_group(country, name, AirDefence.x_1L13_EWR, position)
+
+    aircraft = ["Observer", "Eagle", "Magic", "Target"]
+    aircraft += _add_alert_jets(
+        test, test.russia, "Red alert", MiG_29A, "Gudauta", kutaisi
+    )
+    aircraft += _add_alert_jets(test, test.usa, "Blue alert", F_15C, "Kutaisi", gudauta)
+    # Over the sea, and out of reach of the missile site.
+    aircraft.append(
+        _add_raid(
+            test,
+            test.usa,
+            "Blue raid",
+            F_15C,
+            gudauta.point_from_heading(190, 140000),
+            gudauta.point_from_heading(170, 60000),
+        )
+    )
+    aircraft.append(
+        _add_raid(
+            test,
+            test.russia,
+            "Red raid",
+            MiG_29A,
+            kutaisi.point_from_heading(20, 140000),
+            kutaisi.point_from_heading(20, 60000),
+        )
+    )
+    # A lone aircraft comes in to the missile site from the sea.
+    target = mission.flight_group_inflight(
+        test.usa,
+        "Target",
+        A_10A,
+        sochi.point_from_heading(240, 90000),
+        5000,
+        600,
+        GroundAttack,
+    )
+    target.points[0].tasks.append(SetImmortalCommand(True))
+    target.points[0].tasks.append(OptROE(OptROE.Values.WeaponHold))
+    target.add_waypoint(sochi.point_from_heading(240, 8000), 5000, 600)
+    target.add_waypoint(sochi.point_from_heading(240, 90000), 5000, 600)
+
+    batumi = test.airport("Batumi")
+    awacs = mission.flight_group_inflight(
+        test.usa, "Magic", E_3A, batumi.point_from_heading(100, 40000), 9000, 700, AWACS
+    )
+    awacs.points[0].tasks.append(AWACSTaskAction())
+    awacs.points[0].tasks.append(
+        OrbitAction(9000, 700, OrbitAction.OrbitPattern.Circle)
+    )
+    awacs.set_frequency(255)
+    test.rename_units(awacs)
+    eagle = mission.flight_group_inflight(
+        test.usa, "Eagle", F_15C, kutaisi.point_from_heading(200, 20000), 5000, 700, CAP
+    )
+    eagle.add_waypoint(kutaisi, 5000, 700)
+    eagle.set_client()
+
+    bases = {
+        name: {
+            "name": name,
+            "airbase": name,
+            "kind": "airfield",
+            "side": side,
+            "x": test.airport(name).x,
+            "y": test.airport(name).y,
+        }
+        for name, side in (("Kutaisi", 2), ("Gudauta", 1))
+    }
+    alert, pools = [], {}
+    for side, name, kind, base in (
+        (2, "Blue alert", F_15C, "Kutaisi"),
+        (1, "Red alert", MiG_29A, "Gudauta"),
+    ):
+        pool = f"aircraft/{base}"
+        pools[pool] = {"side": side, "kind": "aircraft", "type": kind.id, "count": 2}
+        for number in (1, 2):
+            alert.append(
+                {
+                    "group": f"{name} {number}",
+                    "side": side,
+                    "base": base,
+                    "pool": pool,
+                    "type": kind.id,
+                }
+            )
+
+    def radar(name: str) -> dict[str, Any]:
+        return {"group": name, "range": 0, "sees": 250000, "power": [], "comms": []}
+
+    network = {
+        1: {
+            "sites": [
+                {
+                    **radar("Missile site"),
+                    "range": 25000,
+                    "sees": 70000,
+                    "early_warning": False,
+                }
+            ],
+            "radars": [radar("Red radar")],
+            "command": [],
+        },
+        2: {"sites": [], "radars": [radar("Blue radar")], "command": []},
+        "engine": AirDefenceEngine.MOOSE.name.lower(),
+    }
+    controller = {
+        "group": "Magic",
+        "side": 2,
+        "callsign": "Magic11",
+        "frequency": 255,
+        "modulation": 0,
+    }
+    path = folder / "reckoning-test-7-air-defence.miz"
+    test.save(
+        path,
+        "airdefence.lua",
+        before="\n".join(
+            [
+                lua_table(bases, "dcsRetribution.Reckoning.bases"),
+                lua_table(alert, "dcsRetribution.Reckoning.alert"),
+                lua_table(pools, "dcsRetribution.Reckoning.pools"),
+                lua_table(network, "dcsRetribution.Reckoning.air_defence"),
+                lua_table([controller], "dcsRetribution.Reckoning.awacs"),
+                "dcsRetribution.Reckoning.flights = {}",
+                lua_table({name: True for name in aircraft}, "AIRCRAFT"),
+            ]
+        ),
+        options={
+            "airDefence": AirDefenceEngine.MOOSE.value,
+            "redGci": True,
+            "blueAlert": True,
+            "blueAwacs": True,
+        },
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
@@ -649,6 +874,7 @@ def main(folder: Path = OUTPUT) -> None:
         make_pickups_mission,
         make_movement_mission,
         make_recon_mission,
+        make_air_defence_mission,
     ):
         print(make(folder))
 

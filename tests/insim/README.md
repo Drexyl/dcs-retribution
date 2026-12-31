@@ -30,6 +30,10 @@ believable formations. "measured: depth" shows the surface and depth that DCS re
 photographs a depot and lands, and a drone and two attack aircraft come across trucks that
 have to be reported. Lines that start with "flown" only appear if you fly as well.
 
+`reckoning-test-7-air-defence` shows whether a missile site run by MOOSE wakes up in time,
+whether parked fighters of both sides start, find and engage a raid and land again, and
+whether the AWACS controller works. The raids can't be shot down and don't shoot.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

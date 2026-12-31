@@ -15,6 +15,7 @@ from game.theater.landmap import load_landmap
 from game.theater.pathing import sea_paths
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
+    make_air_defence_mission,
     make_cohorts_mission,
     make_movement_mission,
     make_pickups_mission,
@@ -143,6 +144,82 @@ def test_recon_mission(tmp_path: Path) -> None:
     passed = results(world)
     assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
     assert len(passed) == 10
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_air_defence_mission(tmp_path: Path) -> None:
+    before = """
+        mock.add_airbase("Kutaisi", 25, -284887, 683859, 2, 2)
+        mock.add_airbase("Gudauta", 21, -196974, 516290, 1, 0)
+        function Unit:getRadar()
+            return self.radar == true, nil
+        end
+        for _, side in ipairs({ "blue", "red" }) do
+            for _, country in pairs(mission.coalition[side].country) do
+                for _, group in pairs(country.plane and country.plane.group or {}) do
+                    if group.uncontrolled then PARKED = PARKED or {} PARKED[group.name] = true end
+                end
+            end
+        end
+        function each_parked(f)
+            for name in pairs(PARKED) do
+                local group = Group.getByName(name)
+                if group then f(group:getUnit(1), group) end
+            end
+        end
+        function started(group)
+            for _, command in ipairs(group.commands) do
+                if command.id == "Start" then return true end
+            end
+        end
+    """
+    world = DcsWorld(make_air_defence_mission(tmp_path), tmp_path, before)
+    world.execute("""
+        each_parked(function(unit) unit.on_ground = true end)
+        for _, unit in ipairs(Group.getByName("Control site").units) do unit.radar = true end
+        mock.detected["Red radar"] = { "Blue raid-1", "Blue raid-2", "Target" }
+        mock.detected["Blue radar"] = { "Red raid-1", "Red raid-2" }
+    """)
+    world.advance(90)
+    world.execute("""
+        for name, base in pairs({ ["Red raid"] = "Kutaisi", ["Blue raid"] = "Gudauta" }) do
+            local at = RECKONING.data.bases[base]
+            for _, unit in ipairs(Group.getByName(name).units) do
+                unit.x, unit.y = at.x + 60000, at.y
+            end
+        end
+    """)
+    world.advance(120)
+    # Everyone is asked to start, and nobody was before.
+    world.execute("""
+        STARTED = 0
+        each_parked(function(unit, group)
+            if started(group) then STARTED = STARTED + 1 end
+            unit.on_ground, unit.alt, unit.speed = false, 3000, 250
+            mock.event({ id = world.event.S_EVENT_TAKEOFF, initiator = unit })
+        end)
+        Group.getByName("Missile site"):getUnit(1).radar = true
+    """)
+    assert world.eval("STARTED") == 4
+    world.advance(60)
+    world.execute("""
+        for _, name in ipairs({ "Blue alert 1", "Red alert 2", "Missile site" }) do
+            local unit = Group.getByName(name):getUnit(1)
+            mock.event({ id = world.event.S_EVENT_SHOT, initiator = unit })
+        end
+    """)
+    world.advance(1700)
+    world.execute("""
+        for _, name in ipairs({ "Blue alert 1", "Red alert 2" }) do
+            local unit = Group.getByName(name):getUnit(1)
+            unit.on_ground = true
+            mock.event({ id = world.event.S_EVENT_LAND, initiator = unit })
+        end
+    """)
+    world.advance(1100)
+    passed = results(world)
+    assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
+    assert len(passed) == 16
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 

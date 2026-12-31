@@ -175,8 +175,11 @@ def test_a_site_that_is_shot_at_goes_quiet(tmp_path: Path, may_move: bool) -> No
     world.advance(90)
     assert radar(world, "0001 | Kub")
     world.execute("""
-        -- Every crew notices, and the shot isn't one of those that they ignore.
-        for _, skill in pairs(SEAD.TargetSkill) do skill.Evade = 0 end
+        -- Every crew notices, and soon. Otherwise both are left to chance.
+        local sead = RECKONING.airdefence.networks[1].mantis.mysead
+        for _, skill in pairs(sead.TargetSkill) do
+            skill.Evade, skill.DelayOn = 0, { 5, 10 }
+        end
         local missile = {
             alive = true, id_ = 99,
             isExist = function(self) return self.alive end,

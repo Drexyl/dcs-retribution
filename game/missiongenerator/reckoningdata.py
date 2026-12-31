@@ -32,6 +32,8 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
                 early_warning (whether a site looks for aircraft), ship
                 command: list of name, power, comms
     awacs       list: group, side, callsign, frequency
+    alert       list: group, side, base, pool, type. Armed fighters, one in each group,
+                that are parked with their engines off. See reckoning_alert.lua
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
@@ -98,6 +100,7 @@ class ReckoningData:
             "front_groups": self.mission_data.moving_front_line_groups,
             "air_defence": self._air_defence(),
             "awacs": self._awacs(),
+            "alert": self._alert(),
             "owners": self._owners(),
         }
         if fog_is_on(self.game):
@@ -299,6 +302,18 @@ class ReckoningData:
                 **self._frequency(awacs.freq),
             }
             for awacs in self.mission_data.awacs
+        ]
+
+    def _alert(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "group": jet.group_name,
+                "side": side_id(jet.squadron.player),
+                "base": str(jet.squadron.location.id),
+                "pool": aircraft_pool_id(jet.squadron),
+                "type": jet.squadron.aircraft.display_name,
+            }
+            for jet in self.mission_data.alert_jets
         ]
 
     def _owners(self) -> dict[str, str]:

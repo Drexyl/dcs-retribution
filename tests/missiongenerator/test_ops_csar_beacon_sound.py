@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 from dcs import Mission
@@ -19,6 +20,7 @@ from game import Game
 from game.missiongenerator.luagenerator import LuaGenerator
 from game.missiongenerator.missiondata import MissionData
 from game.radio.radios import RadioRegistry
+from game.settings import Settings
 
 BEACON_SOUND = Path("resources/plugins/opscsar/beacon.ogg")
 BEACON_ARCHIVE_PATH = "l10n/DEFAULT/beacon.ogg"
@@ -27,9 +29,13 @@ BEACON_ARCHIVE_PATH = "l10n/DEFAULT/beacon.ogg"
 def _generator_with_plugins_injected() -> LuaGenerator:
     mission = Mission()
     # inject_plugins only touches self.mission and self.plugin_scripts, so the
-    # game, mission_data and radio_registry arguments are unused here.
+    # mission_data and radio_registry arguments are unused here, and only the
+    # settings of the game are read.
     generator = LuaGenerator(
-        cast(Game, None), mission, cast(MissionData, None), cast(RadioRegistry, None)
+        cast(Game, SimpleNamespace(settings=Settings())),
+        mission,
+        cast(MissionData, None),
+        cast(RadioRegistry, None),
     )
     generator.inject_plugins()
     return generator

@@ -21,6 +21,7 @@ from dcs.unitgroup import FlyingGroup, StaticGroup
 
 from game.ato.airtaaskingorder import AirTaskingOrder
 from game.ato.flight import Flight
+from game.ato.flightmembers import FlightMembers
 from game.ato.flightstate import Completed, WaitingForStart
 from game.ato.flighttype import FlightType
 from game.ato.package import Package
@@ -37,7 +38,9 @@ from game.theater.controlpoint import (
     Fob,
 )
 from game.unitmap import UnitMap
+from .aircraftbehavior import AircraftBehavior
 from .aircraftpainter import AircraftPainter
+from .alertjets import AlertJet, add_departure_waypoint, assign_alert_jets
 from .flightdata import FlightData
 from .flightgroupconfigurator import FlightGroupConfigurator
 from .flightgroupspawner import FlightGroupSpawner
@@ -222,30 +225,49 @@ class AircraftGenerator:
             ):
                 continue
 
-            for squadron in control_point.squadrons:
+            alert = assign_alert_jets(self.settings, control_point)
+            # Those on alert come first, in case there isn't enough parking.
+            for squadron in sorted(
+                control_point.squadrons, key=lambda s: s not in alert
+            ):
                 country = self.country_assigner.for_squadron(squadron)
+                rosters: list[FlightMembers] = []
                 try:
-                    self._spawn_unused_for(squadron, country)
+                    self._spawn_unused_for(
+                        squadron, country, alert.get(squadron, 0), rosters
+                    )
                 except NoParkingSlotError:
                     # If we run out of parking, stop spawning aircraft at this base.
                     break
+                finally:
+                    # These pilots are only lost if their aircraft are. They are still
+                    # free for anything else.
+                    for roster in rosters:
+                        roster.clear()
 
-    def _spawn_unused_for(self, squadron: Squadron, country: Country) -> None:
+    def _spawn_unused_for(
+        self,
+        squadron: Squadron,
+        country: Country,
+        on_alert: int,
+        rosters: list[FlightMembers],
+    ) -> None:
         assert isinstance(squadron.location, Airfield) or isinstance(
             squadron.location, Fob
         )
+        count = squadron.untasked_aircraft
         if (
             squadron.coalition.player.is_blue
             and self.game.settings.perf_disable_untasked_blufor_aircraft
         ):
-            return
+            count = on_alert
         elif (
             squadron.coalition.player.is_red
             and self.game.settings.perf_disable_untasked_opfor_aircraft
         ):
-            return
+            count = on_alert
 
-        for _ in range(squadron.untasked_aircraft):
+        for index in range(count):
             # Creating a flight even those this isn't a fragged mission lets us
             # reuse the existing debriefing code.
             # TODO: Special flight type?
@@ -259,6 +281,7 @@ class AircraftGenerator:
                 claim_inv=False,
             )
             flight.state = Completed(flight, self.game.settings)
+            rosters.append(flight.roster)
 
             group = FlightGroupSpawner(
                 flight,
@@ -271,7 +294,9 @@ class AircraftGenerator:
                 self.mission_data,
             ).create_idle_aircraft()
             if group:
-                if (
+                if index < on_alert:
+                    self._put_on_alert(flight, group)
+                elif (
                     squadron.coalition.player.is_red
                     and squadron.aircraft.flyable
                     and (
@@ -287,6 +312,31 @@ class AircraftGenerator:
                     group.units[0].skill = Skill.Client
                 AircraftPainter(flight, group).apply_livery()
                 self.unit_map.add_aircraft(group, flight)
+
+    def _put_on_alert(self, flight: Flight, group: FlyingGroup[Any]) -> None:
+        """Arms a parked aircraft, which the mission script may then start."""
+        configurator = FlightGroupConfigurator(
+            flight,
+            group,
+            self.game,
+            self.mission,
+            self.time,
+            self.radio_registry,
+            self.tacan_registy,
+            self.datalink_registry,
+            self.mission_data,
+            {},
+            self.use_client,
+        )
+        configurator.setup_payloads()
+        for unit, pilot in zip(group.units, flight.roster.iter_pilots()):
+            unit.fuel = flight.fuel
+            unit.skill = configurator.skill_level_for(unit, pilot)
+        AircraftBehavior(flight.flight_type, self.mission_data).configure_cap(
+            group, flight
+        )
+        add_departure_waypoint(group, flight.squadron.location)
+        self.mission_data.alert_jets.append(AlertJet(str(group.name), flight.squadron))
 
     def create_and_configure_flight(
         self, flight: Flight, country: Country, dynamic_runways: Dict[str, RunwayData]

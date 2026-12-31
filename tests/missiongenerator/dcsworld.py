@@ -57,6 +57,8 @@ class DcsWorld:
             end
             os.execute = function() error("The test tried to start a program") end
             """)
+        # DCS takes these away from missions, and MOOSE asks whether they are there.
+        self.lua.execute("require, package = nil, nil")
         self.lua.execute(before_start)
         if mission is not None:
             self._run_start_triggers()
