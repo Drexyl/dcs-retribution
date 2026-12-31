@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from game.plugins import LuaPluginManager
+from game.settings import Settings
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
     make_cohorts_mission,
@@ -120,3 +122,10 @@ def test_scripted_soldier_keeps_his_boarding_order(tmp_path: Path) -> None:
         'tonumber(Group.getByName("Scripted soldier"):getID())'
         ' == EXPECTED["Scripted soldier"].group'
     )
+
+
+def test_other_tests_get_the_default_plugins(tmp_path: Path) -> None:
+    LuaPluginManager.load_settings(Settings())
+    before = {p.identifier: p.enabled for p in LuaPluginManager.plugins()}
+    make_cohorts_mission(tmp_path)
+    assert {p.identifier: p.enabled for p in LuaPluginManager.plugins()} == before

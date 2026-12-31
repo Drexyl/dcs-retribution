@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, cast
@@ -54,6 +56,26 @@ HERE = Path(__file__).parent
 OUTPUT = Path("dcs-test-missions")
 
 _AIRPLANE, _GROUND, _SHIP = 0, 2, 3
+
+
+@contextmanager
+def only_reckoning(placement: str) -> Iterator[None]:
+    """Switches the other plugins off for a while.
+
+    The plugins are shared by everything that runs in this process, such as other tests.
+    """
+    settings = Settings()
+    LuaPluginManager.load_settings(settings)
+    for identifier in list(settings.plugins):
+        if "." not in identifier:
+            settings.plugins[identifier] = identifier in ("base", "reckoning")
+    settings.plugins["reckoning.diagnostics"] = True
+    cast(dict[str, Any], settings.plugins)["reckoning.placement"] = placement
+    LuaPluginManager.load_settings(settings)
+    try:
+        yield
+    finally:
+        LuaPluginManager.load_settings(Settings())
 
 
 class TestMission:
@@ -109,15 +131,11 @@ class TestMission:
             A_10A,
             mission.terrain.airports["Batumi"],
         ).set_client()
-        settings = Settings()
-        LuaPluginManager.load_settings(settings)
-        for identifier in list(settings.plugins):
-            if "." not in identifier:
-                settings.plugins[identifier] = identifier in ("base", "reckoning")
-        settings.plugins["reckoning.diagnostics"] = True
-        cast(dict[str, Any], settings.plugins)["reckoning.placement"] = placement
-        LuaPluginManager.load_settings(settings)
+        with only_reckoning(placement):
+            self._save_with_plugins(path, script, before)
 
+    def _save_with_plugins(self, path: Path, script: str, before: str) -> None:
+        mission = self.mission
         generator = LuaGenerator(
             cast(Game, None), mission, cast(MissionData, None), RadioRegistry()
         )
