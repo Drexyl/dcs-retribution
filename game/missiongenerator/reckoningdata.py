@@ -17,7 +17,9 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
                 modules may spawn. See reckoning_reserves.lua
     flights     by group name: side, task, frequency, package_frequency, drone, players
                 (whether any of its aircraft are for players), and for reconnaissance
-                recon: range of the camera (m) and points, between which it is on
+                recon: range of the camera (m) and points, between which it is on.
+                helicopter, and mission for the newer mission types: id, name, x, y,
+                radius. See reckoning_missions.lua
     sites       by id: name, side, category, kind (what it looks like from far away),
                 base, x, y, groups, statics (unit names)
     intel       by side, only with fog: by site id: level, x, y, radius, age. A module
@@ -59,6 +61,8 @@ from typing import Any, TYPE_CHECKING
 from dcs import Point
 
 from game.ato.flighttype import FlightType
+from game.ato.flightplans.onstation import killbox_radius
+from game.ato.newertasks import SIMILAR
 from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.units import UnitClass
 from game.ground_forces.ai_ground_planner import reserve_armor_for
@@ -83,6 +87,7 @@ from game.theater.theatergroup import SceneryUnit
 
 if TYPE_CHECKING:
     from game import Game
+    from game.missiongenerator.aircraft.flightdata import FlightData
     from game.missiongenerator.missiondata import MissionData
     from game.squadrons import Squadron
 
@@ -267,15 +272,52 @@ class ReckoningData:
                 for w in flight.waypoints
                 if w.waypoint_type is FlightWaypointType.TARGET_GROUP_LOC
             ]
-            if flight.flight_type is FlightType.RECON and run:
+            if flight.flight_type in {FlightType.RECON, FlightType.BDA} and run:
                 data["recon"] = {
                     "range": camera_range(flight.aircraft_type.helicopter).meters,
                     "points": run,
                 }
+            if flight.aircraft_type.helicopter:
+                data["helicopter"] = True
+            if (mission := self._special_mission(flight)) is not None:
+                data["mission"] = mission
             if flight.package.frequency is not None:
                 data["package_frequency"] = flight.package.frequency.mhz
             flights[flight.group_name] = data
         return flights
+
+    def _special_mission(self, flight: FlightData) -> dict[str, Any] | None:
+        """What a flight of one of the newer kinds has to do, and where."""
+        if flight.flight_type not in SIMILAR:
+            return None
+        track = [
+            w.position
+            for w in flight.waypoints
+            if w.waypoint_type
+            in {
+                FlightWaypointType.FIELD_LANDING,
+                FlightWaypointType.AIRDROP,
+                FlightWaypointType.TARGET_GROUP_LOC,
+                FlightWaypointType.PATROL_TRACK,
+                FlightWaypointType.PATROL,
+            }
+        ]
+        if not track:
+            return None
+        x = sum(p.x for p in track) / len(track)
+        y = sum(p.y for p in track) / len(track)
+        radius = 1000.0
+        if flight.flight_type is FlightType.RUNWAY_REPAIR:
+            radius = 4000.0
+        elif flight.flight_type in {FlightType.KILLBOX, FlightType.SCUD_HUNT}:
+            radius = killbox_radius(flight.package.target).meters
+        return {
+            "id": str(flight.flight_id),
+            "name": flight.package.target.name,
+            "x": x,
+            "y": y,
+            "radius": radius,
+        }
 
     def _sites(self) -> dict[str, Any]:
         sites = {}

@@ -58,6 +58,7 @@ class DefaultSquadronAssigner:
                 # Air Wing configuration dialog.
                 squadron.enable_csar_if_capable()
                 squadron.enable_recon_if_capable()
+                squadron.enable_newer_tasks()
                 self.air_wing.add_squadron(squadron)
 
     def find_squadron_for(

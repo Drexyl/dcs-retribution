@@ -14,6 +14,7 @@ from dcs.unit import Skill
 from faker import Faker
 
 from game.ato import Flight, FlightType, Package
+from game.ato.newertasks import newer_tasks_for
 from game.settings import AutoAtoBehavior, Settings
 from game.theater import ParkingType
 from game.theater.player import Player
@@ -92,6 +93,10 @@ class Squadron:
     recon_auto_assign_seeded: bool = field(
         init=False, hash=False, compare=False, default=False
     )
+    #: The same for the mission types in newertasks.py.
+    newer_tasks_seeded: bool = field(
+        init=False, hash=False, compare=False, default=False
+    )
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         if "id" not in state:
@@ -111,6 +116,8 @@ class Squadron:
             state["csar_auto_assign_seeded"] = False
         if "recon_auto_assign_seeded" not in state:
             state["recon_auto_assign_seeded"] = False
+        if "newer_tasks_seeded" not in state:
+            state["newer_tasks_seeded"] = False
         self.__dict__.update(state)
 
     def __str__(self) -> str:
@@ -207,6 +214,15 @@ class Squadron:
         if self.capable_of(FlightType.RECON):
             self.auto_assignable_mission_types.add(FlightType.RECON)
         self.recon_auto_assign_seeded = True
+
+    def enable_newer_tasks(self) -> None:
+        """Seeds the newer mission types that suit what the squadron is used for."""
+        self.auto_assignable_mission_types.update(
+            task
+            for task in newer_tasks_for(self.auto_assignable_mission_types)
+            if self.capable_of(task)
+        )
+        self.newer_tasks_seeded = True
 
     def claim_new_pilot_if_allowed(self) -> Optional[Pilot]:
         if self.pilot_limits_enabled:

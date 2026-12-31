@@ -22,7 +22,13 @@ from game.theater.theatergroundobject import (
 )
 from game.utils import Distance, meters, nautical_miles
 from .knowledge import fog_is_on, site_of
-from .photos import camera_range, flown_before_mission, photo_run
+from .photos import (
+    ELINT_RANGE,
+    SURVEILLANCE_RANGE,
+    camera_range,
+    flown_before_mission,
+    photo_run,
+)
 from .report import BaseReport, IntelLevel, IntelReport, IntelSource
 
 if TYPE_CHECKING:
@@ -37,6 +43,9 @@ if TYPE_CHECKING:
 PILOT_RANGE = nautical_miles(5)
 #: Armed reconnaissance searches the area around its target.
 ARMED_RECON_RANGE = nautical_miles(15)
+#: Mission types that search it.
+SEARCHING = {FlightType.ARMED_RECON, FlightType.KILLBOX, FlightType.SCUD_HUNT}
+FAC_RANGE = nautical_miles(8)
 DRONE_RANGE = nautical_miles(15)
 SPECIAL_FORCES_RANGE = nautical_miles(10)
 SEAD_ELINT_RANGE = nautical_miles(40)
@@ -289,8 +298,12 @@ class IntelCollector:
                 see(IntelLevel.ASSESSED, source)
             elif distance <= visual:
                 see(level, source)
-            if kind is FlightType.ARMED_RECON and from_target <= ARMED_RECON_RANGE:
+            if kind in SEARCHING and from_target <= ARMED_RECON_RANGE:
                 see(IntelLevel.IDENTIFIED, source)
+            if kind is FlightType.SURVEILLANCE and distance <= SURVEILLANCE_RANGE:
+                see(max(level, IntelLevel.IDENTIFIED), source)
+            if kind is FlightType.FAC_A and distance <= FAC_RANGE:
+                see(max(level, IntelLevel.IDENTIFIED), source)
             if kind is FlightType.AIR_ASSAULT and from_target <= SPECIAL_FORCES_RANGE:
                 see(IntelLevel.ASSESSED, IntelSource.SPECIAL_FORCES)
 
@@ -303,6 +316,8 @@ class IntelCollector:
                 # The warning receiver heard it.
                 see(IntelLevel.LOCATED, IntelSource.ELINT)
             elif self._listens(kind) and distance <= SEAD_ELINT_RANGE:
+                see(IntelLevel.LOCATED, IntelSource.ELINT)
+            elif kind is FlightType.ELINT and distance <= ELINT_RANGE:
                 see(IntelLevel.LOCATED, IntelSource.ELINT)
             elif kind is FlightType.AEWC and distance <= AEWC_ELINT_RANGE:
                 see(IntelLevel.SUSPECTED, IntelSource.ELINT)
@@ -375,8 +390,14 @@ class IntelCollector:
                 tgo.position.distance_to_point(p) <= reach.meters for p in points
             )
 
+        teams = [t for t in coalition.intel.teams if t.until >= turn]
+        coalition.intel.teams = teams
+        watched = [Point(t.x, t.y, self.game.theater.terrain) for t in teams]
+
         for tgo in self._enemy_sites(coalition):
-            if near(tgo, fronts, FRONT_LINE_RANGE):
+            if near(tgo, watched, SPECIAL_FORCES_RANGE):
+                level, source = IntelLevel.ASSESSED, IntelSource.SPECIAL_FORCES
+            elif near(tgo, fronts, FRONT_LINE_RANGE):
                 level, source = IntelLevel.IDENTIFIED, IntelSource.GROUND
             elif (
                 isinstance(tgo, NavalGroundObject)

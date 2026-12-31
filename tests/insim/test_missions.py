@@ -20,6 +20,7 @@ from .make_missions import (
     make_logistics_mission,
     make_air_defence_mission,
     make_cohorts_mission,
+    make_missions_mission,
     make_movement_mission,
     make_pickups_mission,
     make_placement_mission,
@@ -271,6 +272,35 @@ def test_airfields_mission(tmp_path: Path) -> None:
     problems = world.errors + world.lines_with("Error in FSM handler")
     assert not [e for e in problems if "script error" in e or "RECKONING|" in e]
     assert not [e for e in problems if "FSM" in e]
+
+
+def test_missions_mission(tmp_path: Path) -> None:
+    world = DcsWorld(make_missions_mission(tmp_path), tmp_path)
+    world.execute("""
+        for _, name in ipairs({ "Medevac", "Teams", "Engineers" }) do
+            local unit = Unit.getByName(name .. "-1")
+            local mission = dcsRetribution.Reckoning.flights[name].mission
+            unit.x, unit.y = mission.x, mission.y
+            unit.on_ground = name ~= "Engineers"
+            unit.alt, unit.speed = name == "Engineers" and 200 or 0, 0
+        end
+        local radar = Group.getByName("Radar"):getUnit(1)
+        radar.getRadar = function() return true end
+        guns = { { count = 600, desc = { category = Weapon.Category.SHELL } } }
+        Unit.getByName("Destroyer-1").ammo = guns
+        """)
+    world.advance(200)
+    world.execute("""
+        guns[1].count = 580
+        local unit = Unit.getByName("Medevac-1")
+        local home = dcsRetribution.Reckoning.bases.Kutaisi
+        unit.x, unit.y = home.x, home.y
+        """)
+    world.advance(2300)
+    passed = results(world)
+    assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
+    assert len(passed) == 11
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 
 def test_logistics_mission(tmp_path: Path) -> None:

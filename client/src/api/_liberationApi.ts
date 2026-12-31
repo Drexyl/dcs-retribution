@@ -2207,7 +2207,18 @@ export type FlightType =
   | "Armed Recon"
   | "Recovery"
   | "CSAR"
-  | "Recon";
+  | "Recon"
+  | "BDA"
+  | "ELINT"
+  | "Surveillance"
+  | "Killbox"
+  | "Scud Hunt"
+  | "FAC(A)"
+  | "HVACAP"
+  | "Convoy Escort"
+  | "Medevac"
+  | "Special Forces"
+  | "Runway Repair";
 export type SquadronTask = {
   task: FlightType;
   auto: boolean;

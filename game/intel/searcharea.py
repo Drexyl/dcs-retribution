@@ -57,6 +57,7 @@ class SearchArea(MissionTarget):
 
         if not self.is_friendly(for_player):
             yield FlightType.RECON
+            yield FlightType.SCUD_HUNT
             yield from super().mission_types(for_player)
 
 

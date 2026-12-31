@@ -17,7 +17,10 @@ local NEWS_INTERVAL = 30
 local NAMES_PER_CALL = 3
 local LINES_IN_PICTURE = 12
 -- Their crews are trained to tell what they are looking at.
-local SCOUTING_TASKS = { ["Recon"] = true, ["Armed Recon"] = true }
+local SCOUTING_TASKS = {
+    ["Recon"] = true, ["Armed Recon"] = true, ["BDA"] = true, ["Surveillance"] = true,
+    ["Killbox"] = true, ["Scud Hunt"] = true, ["FAC(A)"] = true,
+}
 
 --- Lists which site each group and static object belongs to.
 function intel:load(sites)

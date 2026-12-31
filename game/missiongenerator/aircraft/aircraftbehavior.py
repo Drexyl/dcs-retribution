@@ -63,6 +63,7 @@ class AircraftBehavior:
             FlightType.BARCAP,
             FlightType.TARCAP,
             FlightType.INTERCEPTION,
+            FlightType.HVA_CAP,
         ]:
             self.configure_cap(group, flight)
         elif self.task == FlightType.SWEEP:
@@ -75,9 +76,21 @@ class AircraftBehavior:
             self.configure_recovery(group, flight)
         elif self.task in [FlightType.CAS, FlightType.BAI]:
             self.configure_cas(group, flight)
-        elif self.task == FlightType.ARMED_RECON:
+        elif self.task in [
+            FlightType.ARMED_RECON,
+            FlightType.KILLBOX,
+            FlightType.SCUD_HUNT,
+            FlightType.CONVOY_ESCORT,
+        ]:
             self.configure_armed_recon(group, flight)
-        elif self.task == FlightType.RECON:
+        elif self.task in [
+            FlightType.RECON,
+            FlightType.BDA,
+            FlightType.ELINT,
+            FlightType.SURVEILLANCE,
+            # Attacking is up to those that they mark targets for.
+            FlightType.FAC_A,
+        ]:
             self.configure_recon(group, flight)
         elif self.task == FlightType.DEAD:
             self.configure_dead(group, flight)
@@ -99,6 +112,9 @@ class AircraftBehavior:
             FlightType.TRANSPORT,
             FlightType.AIR_ASSAULT,
             FlightType.CSAR,
+            FlightType.MEDEVAC,
+            FlightType.SPECIAL_FORCES,
+            FlightType.RUNWAY_REPAIR,
         ]:
             self.configure_transport(group, flight)
         elif self.task == FlightType.FERRY:
@@ -242,7 +258,10 @@ class AircraftBehavior:
 
     def configure_recon(self, group: FlyingGroup[Any], flight: Flight) -> None:
         self.configure_task(
-            flight, group, Reconnaissance, [GroundAttack, CAS, AFAC, FighterSweep]
+            flight,
+            group,
+            Reconnaissance,
+            [GroundAttack, CAS, AFAC, FighterSweep, AWACS],
         )
         self.configure_behavior(
             flight,
@@ -483,7 +502,8 @@ class AircraftBehavior:
         )
 
     def configure_transport(self, group: FlyingGroup[Any], flight: Flight) -> None:
-        self.configure_task(flight, group, Transport)
+        # Gazelles carry people too, but DCS has no transport task for them.
+        self.configure_task(flight, group, Transport, [Reconnaissance])
         roe = OptROE.Values.WeaponHold
         if flight.is_hercules:
             group.task = GroundAttack.name

@@ -13,6 +13,7 @@ from dcs.terrain import Airport, Terrain
 from game.ato import FlightType
 from game.ato.flightplans.formation import FormationLayout
 from game.ato.flightplans.waypointbuilder import WaypointBuilder
+from game.ato.newertasks import SIMILAR
 from game.ato.packagewaypoints import PackageWaypoints
 from game.ato.starttype import StartType
 from game.data.doctrine import MODERN_DOCTRINE, COLDWAR_DOCTRINE, WWII_DOCTRINE
@@ -234,6 +235,12 @@ class Migrator:
                     s.csar_auto_assign_seeded = True
                 if not s.recon_auto_assign_seeded:
                     s.enable_recon_if_capable()
+                if not s.newer_tasks_seeded:
+                    s.enable_newer_tasks()
+                # Early test builds gave some to aircraft that DCS can't use for it.
+                s.auto_assignable_mission_types -= {
+                    task for task in SIMILAR if not s.capable_of(task)
+                }
         # SquadronDefs
         for coa in self.game.coalitions:
             for ac, sdefs in coa.air_wing.squadron_defs.items():

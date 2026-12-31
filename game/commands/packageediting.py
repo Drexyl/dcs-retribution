@@ -52,6 +52,8 @@ PRIMARY_TASKS = frozenset(
         FlightType.ARMED_RECON,
         FlightType.RECON,
         FlightType.AIR_ASSAULT,
+        FlightType.KILLBOX,
+        FlightType.SCUD_HUNT,
     }
 )
 
@@ -64,6 +66,7 @@ SUPPORT_TASKS = (
     FlightType.SEAD_SWEEP,
     FlightType.ARMED_RECON,
     FlightType.RECON,
+    FlightType.BDA,
     FlightType.REFUELING,
     FlightType.RECOVERY,
 )

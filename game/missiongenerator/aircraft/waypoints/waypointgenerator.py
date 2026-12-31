@@ -30,6 +30,7 @@ from .csarpickup import CsarPickupBuilder
 from .deadingress import DeadIngressBuilder
 from .default import DefaultWaypointBuilder
 from .holdpoint import HoldPointBuilder
+from .fieldlanding import FieldLandingBuilder
 from .joinpoint import JoinPointBuilder
 from .landingpoint import LandingPointBuilder
 from .landingzone import LandingZoneBuilder
@@ -177,6 +178,7 @@ class WaypointGenerator:
             FlightWaypointType.CARGO_STOP: CargoStopBuilder,
             FlightWaypointType.CSAR_PICKUP: CsarPickupBuilder,
             FlightWaypointType.DROPOFF_ZONE: LandingZoneBuilder,
+            FlightWaypointType.FIELD_LANDING: FieldLandingBuilder,
             FlightWaypointType.INGRESS_AIR_ASSAULT: AirAssaultIngressBuilder,
             FlightWaypointType.INGRESS_ANTI_SHIP: AntiShipIngressBuilder,
             FlightWaypointType.INGRESS_ARMED_RECON: ArmedReconIngressBuilder,

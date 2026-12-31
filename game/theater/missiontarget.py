@@ -46,8 +46,9 @@ class MissionTarget:
                 FlightType.SEAD_SWEEP,
                 FlightType.ARMED_RECON,
                 FlightType.SWEEP,
-                # TODO: FlightType.ELINT,
-                # TODO: FlightType.EWAR,
+                FlightType.KILLBOX,
+                FlightType.SURVEILLANCE,
+                FlightType.ELINT,
             ]
 
     @property

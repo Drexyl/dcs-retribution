@@ -29,6 +29,7 @@ from game.ato.memberproperties import check_value, is_editable
 from game.ato.savedpayloads import back_up_payloads, save_payload
 from game.ato.starttype import StartType
 from game.data.weapons import Pylon, Weapon
+from game.intel.knowledge import knows_composition
 from game.lasercodes import LaserCode
 from game.squadrons import Pilot, Squadron
 from game.squadrons.liveries import available_liveries
@@ -108,7 +109,9 @@ def tasks_against(target: Any, coalition: Any) -> list[FlightType]:
         task
         for task in target.mission_types(coalition.player)
         # CTLD is what loads and unloads the troops.
-        if task is not FlightType.AIR_ASSAULT or ctld
+        if (task is not FlightType.AIR_ASSAULT or ctld)
+        # Only missile sites offer it, which would give away what they are.
+        and (task is not FlightType.SCUD_HUNT or knows_composition(coalition, target))
     ]
 
 

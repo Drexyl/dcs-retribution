@@ -17,6 +17,10 @@ if TYPE_CHECKING:
 CAMERA_RANGE = nautical_miles(5)
 #: Helicopters look sideways from low altitude.
 HELICOPTER_CAMERA_RANGE = nautical_miles(3)
+#: How far a listening aircraft hears radars from.
+ELINT_RANGE = nautical_miles(80)
+#: How far a flight that watches a place can recognize what is there.
+SURVEILLANCE_RANGE = nautical_miles(8)
 
 
 def camera_range(is_helo: bool) -> Distance:

@@ -202,6 +202,7 @@ def _configure(squadron: Squadron, plan: SquadronPlan) -> None:
     # Loading a save must not add what was left out here.
     squadron.csar_auto_assign_seeded = True
     squadron.recon_auto_assign_seeded = True
+    squadron.newer_tasks_seeded = True
     squadron.assign_to_base(plan.base)
     if squadron.destination is plan.base:
         squadron.destination = None

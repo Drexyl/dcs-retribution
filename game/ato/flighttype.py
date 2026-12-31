@@ -63,6 +63,17 @@ class FlightType(Enum):
     RECOVERY = "Recovery"
     CSAR = "CSAR"
     RECON = "Recon"  # Photographs a site, a base or a search area
+    BDA = "BDA"  # Photographs what the rest of the package has attacked
+    ELINT = "ELINT"  # Listens for radars from a distance
+    SURVEILLANCE = "Surveillance"  # Watches a place for a long time
+    KILLBOX = "Killbox"  # Hunts whatever moves in an area
+    SCUD_HUNT = "Scud Hunt"  # Hunts missile launchers in an area
+    FAC_A = "FAC(A)"  # Finds and marks targets at the front line
+    HVA_CAP = "HVACAP"  # Protects AWACS and tankers
+    CONVOY_ESCORT = "Convoy Escort"
+    MEDEVAC = "Medevac"  # Brings wounded crews home from the front line
+    SPECIAL_FORCES = "Special Forces"  # Drops a team that watches a target
+    RUNWAY_REPAIR = "Runway Repair"  # Brings engineers to a damaged runway
 
     def __str__(self) -> str:
         return self.value
@@ -82,6 +93,7 @@ class FlightType(Enum):
             FlightType.INTERCEPTION,
             FlightType.ESCORT,
             FlightType.SWEEP,
+            FlightType.HVA_CAP,
         }
 
     @property
@@ -99,6 +111,9 @@ class FlightType(Enum):
             FlightType.AIR_ASSAULT,
             FlightType.SEAD_SWEEP,
             FlightType.ARMED_RECON,
+            FlightType.KILLBOX,
+            FlightType.SCUD_HUNT,
+            FlightType.CONVOY_ESCORT,
         }
 
     @property
@@ -133,4 +148,15 @@ class FlightType(Enum):
             FlightType.TRANSPORT: AirEntity.UTILITY,
             FlightType.PRETENSE_CARGO: AirEntity.UTILITY,
             FlightType.AIR_ASSAULT: AirEntity.ROTARY_WING,
+            FlightType.BDA: AirEntity.RECONNAISSANCE,
+            FlightType.ELINT: AirEntity.RECONNAISSANCE,
+            FlightType.SURVEILLANCE: AirEntity.RECONNAISSANCE,
+            FlightType.KILLBOX: AirEntity.ATTACK_STRIKE,
+            FlightType.SCUD_HUNT: AirEntity.ATTACK_STRIKE,
+            FlightType.FAC_A: AirEntity.ATTACK_STRIKE,
+            FlightType.HVA_CAP: AirEntity.FIGHTER,
+            FlightType.CONVOY_ESCORT: AirEntity.ATTACK_STRIKE,
+            FlightType.MEDEVAC: AirEntity.ROTARY_WING,
+            FlightType.SPECIAL_FORCES: AirEntity.ROTARY_WING,
+            FlightType.RUNWAY_REPAIR: AirEntity.UTILITY,
         }.get(self, AirEntity.UNSPECIFIED)

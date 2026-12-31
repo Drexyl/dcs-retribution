@@ -1,13 +1,16 @@
 import logging
+from typing import Any, Type
 
 from dcs.point import MovingPoint
 from dcs.task import (
     ActivateBeaconCommand,
     ControlledTask,
     EngageTargets,
+    EngageTargetsInZone,
     OrbitAction,
     Tanker,
     Targets,
+    TargetType,
     SetUnlimitedFuelCommand,
 )
 
@@ -15,6 +18,13 @@ from game.ato import FlightType
 from game.ato.flightplans.patrolling import PatrollingFlightPlan
 from ._helper import create_stop_orbit_trigger
 from .pydcswaypointbuilder import PydcsWaypointBuilder
+
+#: What flights that hunt or guard on the ground may attack.
+GROUND_TARGETS: dict[FlightType, list[Type[TargetType]]] = {
+    FlightType.KILLBOX: [Targets.All.GroundUnits, Targets.All.Air.Helicopters],
+    FlightType.SCUD_HUNT: [Targets.All.GroundUnits],
+    FlightType.CONVOY_ESCORT: [Targets.All.GroundUnits, Targets.All.Air.Helicopters],
+}
 
 
 class RaceTrackBuilder(PydcsWaypointBuilder):
@@ -60,7 +70,12 @@ class RaceTrackBuilder(PydcsWaypointBuilder):
         # CAP is the only current user of this so it's not a big deal, but might
         # be good to make this usable for things like BAI when we add that
         # later.
-        cap_types = {FlightType.BARCAP, FlightType.TARCAP}
+        cap_types = {
+            FlightType.BARCAP,
+            FlightType.TARCAP,
+            FlightType.HVA_CAP,
+            FlightType.INTERCEPTION,
+        }
         if self.flight.flight_type in cap_types:
             engagement_distance = int(flight_plan.engagement_distance.meters)
             waypoint.tasks.append(
@@ -71,6 +86,19 @@ class RaceTrackBuilder(PydcsWaypointBuilder):
                         Targets.All.Missile.AntishipMissiles,
                         Targets.All.Missile.CruiseMissiles,
                     ],
+                )
+            )
+
+        elif self.flight.flight_type in GROUND_TARGETS:
+            middle = (
+                flight_plan.layout.patrol_start.position
+                + flight_plan.layout.patrol_end.position
+            ) / 2
+            waypoint.tasks.append(
+                EngageTargetsInZone(
+                    position=middle,
+                    radius=int(self._engagement_radius(flight_plan)),
+                    targets=GROUND_TARGETS[self.flight.flight_type],
                 )
             )
 
@@ -88,6 +116,16 @@ class RaceTrackBuilder(PydcsWaypointBuilder):
         create_stop_orbit_trigger(racetrack, self.package, self.mission, elapsed)
         # end of hotfix
         waypoint.add_task(racetrack)
+
+    @staticmethod
+    def _engagement_radius(flight_plan: PatrollingFlightPlan[Any]) -> float:
+        """In meters around the middle of the racetrack."""
+        layout = flight_plan.layout
+        length = layout.patrol_start.position.distance_to_point(
+            layout.patrol_end.position
+        )
+        # At least everything that is close to the track itself.
+        return max(flight_plan.engagement_distance.meters, length / 2 + 5000)
 
     def configure_refueling_actions(self, waypoint: MovingPoint) -> None:
         waypoint.add_task(Tanker())

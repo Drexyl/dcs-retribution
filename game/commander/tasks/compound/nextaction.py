@@ -18,6 +18,7 @@ from game.commander.tasks.compound.protectairspace import ProtectAirSpace
 from game.commander.tasks.compound.reconnaissance import PlanReconnaissance
 from game.commander.tasks.compound.recoverysupport import RecoverySupport
 from game.commander.tasks.compound.rescuedownedpilots import RescueDownedPilots
+from game.commander.tasks.compound.specialmissions import PlanSpecialMissions
 from game.commander.tasks.compound.theatersupport import TheaterSupport
 from game.commander.theaterstate import TheaterState
 from game.htn import CompoundTask, Method
@@ -42,4 +43,5 @@ class PlanNextAction(CompoundTask[TheaterState]):
         yield [AttackMotorpools()]
         yield [AttackShips()]
         yield [DegradeIads()]
+        yield [PlanSpecialMissions()]
         yield [RecoverySupport()]  # for recovery tankers

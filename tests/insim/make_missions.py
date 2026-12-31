@@ -20,6 +20,8 @@ from dcs.lua.serialize import dumps
 from dcs.mapping import LatLng, Vector2
 from dcs.planes import (
     A_10A,
+    C_130,
+    C_130J_30,
     C_17A,
     E_3A,
     FA_18C_hornet,
@@ -29,7 +31,7 @@ from dcs.planes import (
     MiG_29A,
 )
 from dcs.point import MovingPoint, PointAction
-from dcs.ships import CVN_71, Dry_cargo_ship_1, PERRY
+from dcs.ships import CVN_71, Dry_cargo_ship_1, PERRY, USS_Arleigh_Burke_IIa
 from dcs.statics import Warehouse
 from dcs.task import (
     AWACS,
@@ -43,6 +45,7 @@ from dcs.task import (
     EscortTaskAction,
     GroundAttack,
     Hold,
+    Land,
     Reconnaissance,
     AFAC,
     OptROE,
@@ -1091,6 +1094,176 @@ def make_airfields_mission(folder: Path) -> Path:
     return path
 
 
+def make_missions_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    kutaisi, senaki = test.airport("Kutaisi"), test.airport("Senaki-Kolkhi")
+    sukhumi, gudauta = test.airport("Sukhumi-Babushara"), test.airport("Gudauta")
+    kobuleti = test.airport("Kobuleti")
+    flights: dict[str, Any] = {}
+
+    def add_flight(
+        name: str, task: str, place: Point, radius: float, helicopter: bool = False
+    ) -> None:
+        flights[name] = {
+            "side": 2,
+            "task": task,
+            "players": name.startswith("Player"),
+            "helicopter": helicopter,
+            "mission": {
+                "id": name,
+                "name": "the target",
+                "x": place.x,
+                "y": place.y,
+                "radius": radius,
+            },
+        }
+
+    # The same places in open fields as in the recon mission.
+    fields = {
+        "Medevac": test.point(senaki.x + 9000, senaki.y),
+        "Teams": test.point(senaki.x - 9000, senaki.y + 4000),
+    }
+    for name, place in fields.items():
+        helicopter = mission.flight_group_inflight(
+            test.usa,
+            name,
+            UH_1H,
+            place.point_from_heading(100, 8000),
+            200,
+            180,
+            Transport,
+        )
+        landing = helicopter.add_waypoint(place, 100, 180)
+        landing.tasks.append(Land(place, duration=90, combat_landing=False))
+        helicopter.add_waypoint(place.point_from_heading(100, 5000), 200, 180)
+        for item in [*helicopter.units, *helicopter.points]:
+            item.alt_type = "RADIO"
+        helicopter.land_at(mission.terrain.airports["Kutaisi"])
+        test.rename_units(helicopter)
+        task = "Medevac" if name == "Medevac" else "Special Forces"
+        add_flight(name, task, place, 1000, helicopter=True)
+
+    engineers = mission.flight_group_inflight(
+        test.usa,
+        "Engineers",
+        C_130,
+        senaki.point_from_heading(90, 30000),
+        1500,
+        450,
+        Transport,
+    )
+    drop = engineers.add_waypoint(senaki, 300, 400)
+    drop.alt_type = "RADIO"
+    engineers.add_waypoint(senaki.point_from_heading(270, 20000), 1500, 450)
+    test.rename_units(engineers)
+    add_flight("Engineers", "Runway Repair", senaki, 4000)
+
+    # Targets for a forward air controller, and a radar for an aircraft that listens.
+    sites: dict[str, dict[str, Any]] = {}
+    for name, kind, place in (
+        ("trucks", Unarmed.Ural_375, sukhumi),
+        ("radar", AirDefence.x_1L13_EWR, gudauta),
+        ("shore", Unarmed.Ural_375, kobuleti.point_from_heading(45, 2500)),
+    ):
+        group = mission.vehicle_group(
+            test.russia,
+            name.capitalize(),
+            kind,
+            place,
+            group_size=1 if name == "radar" else 4,
+        )
+        test.rename_units(group)
+        sites[name] = {
+            "name": name.capitalize(),
+            "side": 1,
+            "kind": "ground forces",
+            "groups": [group.name],
+            "statics": [],
+            "x": place.x,
+            "y": place.y,
+        }
+    for name, task, aircraft, place, distance, altitude in (
+        ("Controller", "FAC(A)", A_10A, sukhumi, 5000, 2000),
+        ("Listener", "ELINT", MQ_9_Reaper, gudauta, 60000, 6000),
+    ):
+        jet = mission.flight_group_inflight(
+            test.usa,
+            name,
+            aircraft,
+            place.point_from_heading(150, distance),
+            altitude,
+            300 if aircraft is MQ_9_Reaper else 450,
+            Reconnaissance if aircraft is MQ_9_Reaper else AFAC,
+        )
+        jet.points[0].tasks.clear()
+        jet.points[0].tasks.append(SetImmortalCommand(True))
+        jet.points[0].tasks.append(OptROE(OptROE.Values.WeaponHold))
+        jet.points[0].tasks.append(OrbitAction(altitude, 400))
+        jet.add_waypoint(place.point_from_heading(150, distance + 20000), altitude)
+        test.rename_units(jet)
+        add_flight(name, task, place, 1000)
+        flights[name]["package_frequency"] = 251.0
+
+    destroyer = mission.ship_group(
+        test.usa,
+        "Destroyer",
+        USS_Arleigh_Burke_IIa,
+        kobuleti.point_from_heading(270, 14000),
+    )
+    test.rename_units(destroyer)
+    shore = sites["shore"]
+    add_flight("Gunnery", "Gunnery", test.point(shore["x"], shore["y"]), 100)
+
+    # For players.
+    raid = _add_raid(
+        test,
+        test.russia,
+        "Raid",
+        MiG_29A,
+        sukhumi.point_from_heading(300, 90000),
+        kutaisi.point_from_heading(300, 60000),
+    )
+    assert raid == "Raid"
+    for name, task, player, place, radius in (
+        ("Player Huey", "Medevac", UH_1H, fields["Medevac"], 1000),
+        ("Player Eagle", "Intercept", F_15C, kutaisi, 1000),
+        ("Player Hawg", "FAC(A)", A_10A, sukhumi, 1000),
+        ("Player Hercules", "Runway Repair", C_130J_30, senaki, 4000),
+        ("Player Hornet", "Killbox", FA_18C_hornet, sukhumi, 9000),
+    ):
+        mission.flight_group_from_airport(
+            test.usa, name, player, mission.terrain.airports["Kutaisi"]
+        ).set_client()
+        add_flight(name, task, place, radius, helicopter=player is UH_1H)
+
+    bases = {
+        name: {
+            "name": name,
+            "airbase": name,
+            "kind": "airfield",
+            "side": 2,
+            "x": test.airport(name).x,
+            "y": test.airport(name).y,
+        }
+        for name in ("Kutaisi", "Senaki-Kolkhi", "Kobuleti")
+    }
+    path = folder / "reckoning-test-10-missions.miz"
+    test.save(
+        path,
+        "missions.lua",
+        before="\n".join(
+            [
+                lua_table(flights, "dcsRetribution.Reckoning.flights"),
+                lua_table(sites, "dcsRetribution.Reckoning.sites"),
+                lua_table(bases, "dcsRetribution.Reckoning.bases"),
+                "dcsRetribution.Reckoning.intel = { [1] = {}, [2] = {} }",
+            ]
+        ),
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
@@ -1102,6 +1275,7 @@ def main(folder: Path = OUTPUT) -> None:
         make_air_defence_mission,
         make_logistics_mission,
         make_airfields_mission,
+        make_missions_mission,
     ):
         print(make(folder))
 

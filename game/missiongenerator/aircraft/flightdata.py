@@ -76,6 +76,9 @@ class FlightData:
     #: can tell injected Lua which groups hold client slots.
     group_name: str = ""
 
+    #: The ID of the flight in the campaign.
+    flight_id: str = ""
+
     #: Readable pilot identity for the flight's AI slots, by DCS unit name. The
     #: scripting engine has no other name for an AI pilot, and a Retribution
     #: unit name identifies the package target rather than the crew, so mission

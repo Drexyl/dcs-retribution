@@ -178,6 +178,8 @@ class TheaterGroundObject(MissionTarget, SidcDescribable, ABC):
                 FlightType.STRIKE,
                 FlightType.REFUELING,
                 FlightType.RECON,
+                FlightType.BDA,
+                FlightType.SPECIAL_FORCES,
             ]
         yield from super().mission_types(for_player)
 
@@ -480,6 +482,7 @@ class MissileSiteGroundObject(TheaterGroundObject):
 
         if not self.is_friendly(for_player):
             yield FlightType.BAI
+            yield FlightType.SCUD_HUNT
         for mission_type in super().mission_types(for_player):
             yield mission_type
 

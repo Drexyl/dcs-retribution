@@ -628,6 +628,8 @@ class Convoy(MultiGroupTransport):
 
     def mission_types(self, for_player: Player) -> Iterator[FlightType]:
         if self.is_friendly(for_player):
+            yield FlightType.CONVOY_ESCORT
+            yield from super().mission_types(for_player)
             return
 
         yield FlightType.BAI

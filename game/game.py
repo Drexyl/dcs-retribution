@@ -735,6 +735,8 @@ class Game:
         for package in packages:
             if package.primary_task in [
                 FlightType.BARCAP,
+                FlightType.HVA_CAP,
+                FlightType.INTERCEPTION,
                 FlightType.TRANSPORT,
                 FlightType.AEWC,
                 FlightType.REFUELING,

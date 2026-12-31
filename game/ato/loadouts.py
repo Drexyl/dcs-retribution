@@ -309,6 +309,24 @@ class Loadout:
         loadout_names[FlightType.OCA_AIRCRAFT].extend(loadout_names[FlightType.BAI])
         # DEAD also falls back to BAI.
         loadout_names[FlightType.DEAD].extend(loadout_names[FlightType.BAI])
+        same_as = {
+            FlightType.BDA: FlightType.RECON,
+            FlightType.ELINT: FlightType.RECON,
+            FlightType.KILLBOX: FlightType.ARMED_RECON,
+            FlightType.SCUD_HUNT: FlightType.ARMED_RECON,
+            FlightType.FAC_A: FlightType.CAS,
+            FlightType.HVA_CAP: FlightType.BARCAP,
+            FlightType.CONVOY_ESCORT: FlightType.CAS,
+            FlightType.MEDEVAC: FlightType.CSAR,
+            FlightType.SPECIAL_FORCES: FlightType.AIR_ASSAULT,
+            FlightType.RUNWAY_REPAIR: FlightType.TRANSPORT,
+        }
+        for flight_type, similar in same_as.items():
+            loadout_names[flight_type].extend(loadout_names[similar])
+        # Fighters watch with their targeting pod. Drones have nothing for the first.
+        loadout_names[FlightType.SURVEILLANCE].extend(
+            loadout_names[FlightType.RECON] + loadout_names[FlightType.CAS]
+        )
         # OCA/Runway falls back to Strike
         loadout_names[FlightType.OCA_RUNWAY].extend(loadout_names[FlightType.STRIKE])
         yield from loadout_names[task]

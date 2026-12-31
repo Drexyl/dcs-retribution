@@ -178,6 +178,7 @@ class FlightGroupConfigurator:
             custom_name=self.flight.custom_name,
             laser_codes=laser_codes,
             group_name=str(self.group.name),
+            flight_id=str(self.flight.id),
             ai_pilot_names=ai_pilot_names,
         )
 

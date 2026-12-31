@@ -16,6 +16,7 @@ from dcs.unittype import FlyingType
 from dcs.weapons_data import weapon_ids
 
 from game.ato import FlightType
+from game.ato.newertasks import derived_priorities, is_possible_in_dcs
 from game.data.units import UnitClass
 from game.dcs.aircraftproperties import PropertyDateGate
 from game.dcs.lasercodeconfig import LaserCodeConfig
@@ -64,6 +65,10 @@ if TYPE_CHECKING:
     from game.missiongenerator.aircraft.flightdata import FlightData
     from game.missiongenerator.missiondata import MissionData
     from game.radio.radios import Radio, RadioFrequency, RadioRegistry
+
+
+#: In meters. The largest fighters are 22 m long.
+LARGE_AIRCRAFT = 25
 
 
 @dataclass(frozen=True)
@@ -299,6 +304,19 @@ class AircraftType(UnitType[Type[FlyingType]]):
                 enrich[FlightType.RECOVERY] = value
 
         self.task_priorities.update(enrich)
+        dcs_tasks = [str(getattr(t, "name", t)) for t in self.dcs_unit_type.tasks]
+        if not is_possible_in_dcs(FlightType.INTERCEPTION, dcs_tasks):
+            # Some files list it, from before there were such flights.
+            self.task_priorities.pop(FlightType.INTERCEPTION, None)
+        self.task_priorities.update(
+            derived_priorities(
+                self.task_priorities,
+                self.helicopter,
+                dcs_tasks,
+                is_large=not self.helicopter
+                and getattr(self.dcs_unit_type, "length", 0) > LARGE_AIRCRAFT,
+            )
+        )
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, AircraftType) and self.variant_id == other.variant_id

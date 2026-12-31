@@ -207,7 +207,7 @@ function recon:create_tars(module)
 
     local planned = function(name)
         local flight = (RECKONING.data.flights or {})[name]
-        return flight ~= nil and flight.task == "Recon"
+        return flight ~= nil and flight.recon ~= nil
     end
     function tars:_MatchRecoNameFilter(name)
         return planned(name) or RECKONING.option("cameras") == ANY_AIRCRAFT

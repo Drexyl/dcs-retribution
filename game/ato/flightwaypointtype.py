@@ -56,3 +56,5 @@ class FlightWaypointType(IntEnum):
     INGRESS_CSAR = 36  # Ingress to a CSAR pickup
     CSAR_PICKUP = 37  # Downed-pilot pickup point for CSAR
     INGRESS_RECON = 38  # Start of a photo run
+    FIELD_LANDING = 39  # A helicopter lands in the field for a while
+    AIRDROP = 40  # Drops its load with parachutes

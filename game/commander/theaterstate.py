@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional, TYPE_CHECKING, Union, Dict
 
+from game.ato.flighttype import FlightType
 from game.commander.battlepositions import BattlePositions
 from game.commander.objectivefinder import ObjectiveFinder
 from game.db import GameDb
@@ -70,6 +71,8 @@ class TheaterState(WorldState["TheaterState"]):
     #: What is worth photographing, best first.
     recon_targets: list[MissionTarget]
     recon_flights_planned: int
+    #: What else could be flown with the aircraft that are left, most useful first.
+    special_missions: list[tuple[FlightType, MissionTarget]]
     enemy_air_defenses: list[IadsGroundObject]
     threatening_air_defenses: list[Union[IadsGroundObject, NavalGroundObject]]
     detecting_air_defenses: list[Union[IadsGroundObject, NavalGroundObject]]
@@ -148,6 +151,7 @@ class TheaterState(WorldState["TheaterState"]):
             csar_flights_planned=self.csar_flights_planned,
             recon_targets=list(self.recon_targets),
             recon_flights_planned=self.recon_flights_planned,
+            special_missions=list(self.special_missions),
             enemy_air_defenses=list(self.enemy_air_defenses),
             enemy_convoys=list(self.enemy_convoys),
             enemy_shipping=list(self.enemy_shipping),
@@ -229,6 +233,7 @@ class TheaterState(WorldState["TheaterState"]):
             csar_flights_planned=0,
             recon_targets=list(finder.recon_targets()),
             recon_flights_planned=0,
+            special_missions=list(finder.special_missions()),
             enemy_air_defenses=list(finder.enemy_air_defenses()),
             threatening_air_defenses=[],
             detecting_air_defenses=[],

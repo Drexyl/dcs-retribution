@@ -43,6 +43,9 @@ def test_mission_types_have_no_duplicates(
     target.is_friendly = MagicMock(return_value=friendly)
     target.total_aircraft_parking = MagicMock(return_value=1)
 
+    # Airfields offer to repair their runway.
+    target._runway_status = MagicMock(damaged=True)
+
     types = list(target.mission_types(MagicMock()))
 
     assert len(types) == len(set(types)), f"{cls.__name__}: duplicates in {types}"

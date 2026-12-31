@@ -769,6 +769,34 @@ class WaypointBuilder:
             control_point=control_point,
         )
 
+    def field_landing(
+        self, position: Point, description: str, name: str
+    ) -> FlightWaypoint:
+        """Creates a waypoint where a helicopter lands away from any base."""
+        return FlightWaypoint(
+            "LANDINGZONE",
+            FlightWaypointType.FIELD_LANDING,
+            position,
+            self.get_combat_altitude,
+            "RADIO",
+            description=description,
+            pretty_name=name,
+        )
+
+    def airdrop(self, target: MissionTarget) -> FlightWaypoint:
+        """Creates a waypoint where a transport aircraft drops its load."""
+        waypoint = FlightWaypoint(
+            "AIRDROP",
+            FlightWaypointType.AIRDROP,
+            target.position,
+            feet(1000),
+            "RADIO",
+            description=f"Drop the load over {target.name}",
+            pretty_name="Airdrop",
+        )
+        waypoint.flyover = True
+        return waypoint
+
     @staticmethod
     def nav(
         position: Point, altitude: Distance, altitude_is_agl: bool = False

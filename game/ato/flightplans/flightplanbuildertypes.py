@@ -11,14 +11,29 @@ from .antiship import AntiShipFlightPlan
 from .armedrecon import ArmedReconFlightPlan
 from .bai import BaiFlightPlan
 from .barcap import BarCapFlightPlan
+from .bda import BdaFlightPlan
 from .cas import CasFlightPlan
 from .csar import CsarFlightPlan
 from .dead import DeadFlightPlan
 from .escort import EscortFlightPlan
 from .ferry import FerryFlightPlan
 from .ibuilder import IBuilder
+from .landingmission import (
+    MedevacFlightPlan,
+    RunwayRepairFlightPlan,
+    SpecialForcesFlightPlan,
+)
 from .ocaaircraft import OcaAircraftFlightPlan
 from .ocarunway import OcaRunwayFlightPlan
+from .onstation import (
+    ConvoyEscortFlightPlan,
+    ElintFlightPlan,
+    FacFlightPlan,
+    HvaCapFlightPlan,
+    InterceptFlightPlan,
+    KillboxFlightPlan,
+    SurveillanceFlightPlan,
+)
 from .packagerefueling import PackageRefuelingFlightPlan
 from .planningerror import PlanningError
 from .pretensecargo import PretenseCargoFlightPlan
@@ -71,6 +86,18 @@ class FlightPlanBuilderTypes:
             FlightType.ARMED_RECON: ArmedReconFlightPlan.builder_type(),
             FlightType.RECON: ReconFlightPlan.builder_type(),
             FlightType.RECOVERY: RecoveryTankerFlightPlan.builder_type(),
+            FlightType.BDA: BdaFlightPlan.builder_type(),
+            FlightType.ELINT: ElintFlightPlan.builder_type(),
+            FlightType.SURVEILLANCE: SurveillanceFlightPlan.builder_type(),
+            FlightType.KILLBOX: KillboxFlightPlan.builder_type(),
+            FlightType.SCUD_HUNT: KillboxFlightPlan.builder_type(),
+            FlightType.FAC_A: FacFlightPlan.builder_type(),
+            FlightType.HVA_CAP: HvaCapFlightPlan.builder_type(),
+            FlightType.INTERCEPTION: InterceptFlightPlan.builder_type(),
+            FlightType.CONVOY_ESCORT: ConvoyEscortFlightPlan.builder_type(),
+            FlightType.MEDEVAC: MedevacFlightPlan.builder_type(),
+            FlightType.SPECIAL_FORCES: SpecialForcesFlightPlan.builder_type(),
+            FlightType.RUNWAY_REPAIR: RunwayRepairFlightPlan.builder_type(),
         }
         try:
             return builder_dict[flight.flight_type]

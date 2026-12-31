@@ -48,6 +48,13 @@ carrier: the "Airfield information", "Carriers" and tower menus, ATIS on 119.5 a
 Take the Hornet on the carrier only after the results are in, because a player on deck
 makes the carrier turn as well.
 
+`reckoning-test-10-missions` shows whether AI helicopters land in the field for medevac and
+special forces, whether a transport aircraft drops engineers, whether a forward air
+controller and a listening aircraft find their targets, and whether a destroyer fires 20
+shells at a mark and stops. For players at Kutaisi: a Huey (medevac, with green smoke), an
+F-15C (scramble call when the raid comes close), an A-10A (FAC(A) menu), a C-130J (drop
+engineers over Senaki) and a Hornet (killbox on the F10 map). All have a "My mission" menu.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

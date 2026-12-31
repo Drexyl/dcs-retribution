@@ -17,6 +17,7 @@ from game.squadrons.csarservice import CsarService
 from game.squadrons.downedpilot import DownedPilot
 from game.theater import ControlPoint, Player
 from .gameupdateevents import GameUpdateEvents
+from .specialmissions import SpecialMissionResults
 from ..ato.airtaaskingorder import AirTaskingOrder
 
 if TYPE_CHECKING:
@@ -76,6 +77,8 @@ class MissionResultsProcessor:
             # ownership, turning a win into a defeat.
             with logged_duration("commit_front_line_battle_impact"):
                 self.commit_front_line_battle_impact(debriefing, events)
+            with logged_duration("commit_special_missions"):
+                SpecialMissionResults(self.game, debriefing).commit()
             with logged_duration("commit_captures"):
                 self.commit_captures(debriefing, events)
             with logged_duration("collect_intel"):

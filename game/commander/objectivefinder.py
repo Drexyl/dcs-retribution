@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from random import randint
 from typing import TYPE_CHECKING, TypeVar
 
+from game.ato.flighttype import FlightType
 from game.ato.closestairfields import ClosestAirfields, ObjectiveDistanceCache
 from game.theater import (
     Airfield,
@@ -23,6 +24,7 @@ from game.theater import (
 from game.ground_forces.ai_ground_planner import reserve_armor_for
 from game.intel import IntelLevel, knowledge_of
 from game.intel.knowledge import (
+    knows_composition,
     can_target,
     fog_is_on,
     planner_is_limited,
@@ -37,6 +39,7 @@ from game.theater.theatergroundobject import (
     MotorpoolGroundObject,
     NavalGroundObject,
     IadsBuildingGroundObject,
+    MissileSiteGroundObject,
 )
 from game.utils import meters, nautical_miles
 
@@ -321,6 +324,36 @@ class ObjectiveFinder:
             if len(chosen) == MAX_RECON_TARGETS:
                 break
         return chosen
+
+    def special_missions(self) -> Iterator[tuple[FlightType, MissionTarget]]:
+        """Missions of the newer kinds that make sense now, most useful first."""
+        if not self.game.settings.plan_special_missions:
+            return
+        bases = list(self.friendly_control_points())
+        for cp in bases:
+            if isinstance(cp, Airfield) and cp.runway_status.is_under_repair:
+                yield FlightType.RUNWAY_REPAIR, cp
+        for front_line in self.front_lines():
+            yield FlightType.MEDEVAC, front_line
+        yield FlightType.HVA_CAP, self.farthest_friendly_control_point()
+        for cp in self.enemy_control_points():
+            for tgo in cp.ground_objects:
+                if (
+                    isinstance(tgo, MissileSiteGroundObject)
+                    and self.can_attack(tgo)
+                    # Otherwise the mission would tell them what it is.
+                    and knows_composition(self.coalition, tgo)
+                ):
+                    yield FlightType.SCUD_HUNT, tgo
+        for front_line in self.front_lines():
+            yield FlightType.FAC_A, front_line
+        if not self.game.settings.perf_disable_convoys:
+            for convoy in self.coalition.transfers.convoys:
+                yield FlightType.CONVOY_ESCORT, convoy
+        if fog_is_on(self.game):
+            for front_line in self.front_lines():
+                yield FlightType.ELINT, front_line
+                yield FlightType.SURVEILLANCE, front_line
 
     def convoys(self) -> Iterator[Convoy]:
         if self.game.settings.perf_disable_convoys:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 from uuid import UUID
 
 from game.settings.fog import FogOfWar
@@ -13,6 +13,7 @@ from game.theater.theatergroundobject import MotorpoolGroundObject
 from game.utils import nautical_miles
 from .ageing import level_after
 from .report import BaseReport, IntelLevel, IntelReport, IntelSource, KnownUnit
+from .teams import ObservationTeam
 
 if TYPE_CHECKING:
     from game.settings import Settings
@@ -28,6 +29,11 @@ class IntelStore:
     bases: dict[UUID, BaseReport] = field(default_factory=dict)
     #: False until the side was given its starting intelligence.
     started: bool = False
+    teams: list[ObservationTeam] = field(default_factory=list)
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        state.setdefault("teams", [])
+        self.__dict__.update(state)
 
     def current_level(
         self, tgo: TheaterGroundObject, turn: int, settings: Settings

@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Iterator, TYPE_CHECKING
 
+from game.ato.flightplans.onstation import flight_to_protect
 from game.ato.flighttype import FlightType
 from game.ato.traveltime import TotEstimator
 from game.theater import MissionTarget, NavalControlPoint
@@ -97,6 +98,19 @@ class MissionScheduler:
                 # to be present. Runway and air started aircraft will be
                 # delayed until their takeoff time by AirConflictGenerator.
                 package.time_over_target = next(start_time) + tot
+
+        for package in self.coalition.ato.packages:
+            if package.primary_task is FlightType.HVA_CAP and not package.auto_asap:
+                protected = flight_to_protect(self.coalition, package.target.position)
+                if protected is not None:
+                    package.time_over_target = max(
+                        TotEstimator(package).earliest_tot(now),
+                        protected.package.time_over_target,
+                    )
+
+        for package in self.coalition.ato.packages:
+            if package.primary_task is FlightType.RECOVERY:
+                continue
             for f in package.flights:
                 if f.departure.is_fleet and not f.is_helo:
                     carrier_etas[f.departure].append(

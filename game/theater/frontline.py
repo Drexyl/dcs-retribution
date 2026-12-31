@@ -112,8 +112,8 @@ class FrontLine(MissionTarget):
             FlightType.CAS,
             FlightType.AEWC,
             FlightType.REFUELING,
-            # TODO: FlightType.TROOP_TRANSPORT
-            # TODO: FlightType.EVAC
+            FlightType.FAC_A,
+            FlightType.MEDEVAC,
         ]
         yield from super().mission_types(for_player)
 

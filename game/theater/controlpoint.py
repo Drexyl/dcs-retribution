@@ -355,6 +355,10 @@ class RunwayStatus:
                 self.repair_turns_remaining -= 1
 
     @property
+    def is_under_repair(self) -> bool:
+        return self.damaged and self.repair_turns_remaining is not None
+
+    @property
     def needs_repair(self) -> bool:
         return self.damaged and self.repair_turns_remaining is None
 
@@ -1443,9 +1447,11 @@ class Airfield(ControlPoint, CTLD):
             yield from [
                 FlightType.AEWC,
                 FlightType.ESCORT,
-                # TODO: FlightType.INTERCEPTION
-                # TODO: FlightType.LOGISTICS
+                FlightType.INTERCEPTION,
+                FlightType.HVA_CAP,
             ]
+            if self.runway_status.is_under_repair:
+                yield FlightType.RUNWAY_REPAIR
 
         yield FlightType.REFUELING
 
@@ -1561,7 +1567,8 @@ class NavalControlPoint(
                 FlightType.RECOVERY,
                 FlightType.REFUELING,
                 FlightType.ESCORT,
-                # TODO: FlightType.INTERCEPTION
+                FlightType.INTERCEPTION,
+                FlightType.HVA_CAP,
                 # TODO: Buddy tanking for the A-4?
                 # TODO: Rescue chopper?
                 # TODO: Inter-ship logistics?
@@ -1858,6 +1865,8 @@ class Fob(ControlPoint, RadioFrequencyContainer, CTLD):
                 FlightType.AEWC,
                 FlightType.ESCORT,
                 FlightType.REFUELING,
+                FlightType.INTERCEPTION,
+                FlightType.HVA_CAP,
             ]
         yield from super().mission_types(for_player)
 

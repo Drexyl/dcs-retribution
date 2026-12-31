@@ -128,6 +128,11 @@
             ]
         },
         {
+            "nameInUI": "Help and results for special missions (medevac, FAC(A), scrambles, naval gunfire...)",
+            "mnemonic": "missionHelp",
+            "defaultValue": true
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -227,6 +232,10 @@
         {
             "file": "reckoning_carriers.lua",
             "mnemonic": "reckoning_carriers"
+        },
+        {
+            "file": "reckoning_missions.lua",
+            "mnemonic": "reckoning_missions"
         }
     ],
     "configurationWorkOrders": [

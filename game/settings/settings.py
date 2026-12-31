@@ -244,6 +244,18 @@ class Settings:
             "new pictures of what was last seen a while ago."
         ),
     )
+    plan_special_missions: bool = boolean_option(
+        "Plan special missions automatically",
+        page=CAMPAIGN_MANAGEMENT_PAGE,
+        section=GENERAL_SECTION,
+        default=True,
+        detail=(
+            "With aircraft that nothing else needs, the planner adds up to one runway "
+            "repair, medevac, AWACS protection, Scud hunt, forward air controller, "
+            "convoy escort, listening and surveillance flight per side. You can plan "
+            "all of them yourself either way."
+        ),
+    )
     # Mission Restrictions
     labels: str = choices_option(
         "In game labels",
