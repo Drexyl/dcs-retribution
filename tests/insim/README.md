@@ -12,3 +12,11 @@ the check next to it says nothing.
 
 Results go to the screen, to `dcs.log` (lines with `RECKONING-TEST`) and, if the mission
 scripting environment allows it, to `Saved Games\DCS\Logs\reckoning-test-<name>.txt`.
+
+`reckoning-test-3-placement` also has lines that start with "measured". They always pass:
+they show what DCS's undocumented `Disposition.getSimpleZones` says about woods, towns,
+runways and aprons, which the distances in `reckoning_placement.lua` depend on.
+
+Seen in DCS 2.9.34.31370: groups created by script keep their group and unit ids, attack
+and escort orders in the mission file find them, and Moose brigades and airwings accept
+them as templates. Pickup orders are not proven yet.

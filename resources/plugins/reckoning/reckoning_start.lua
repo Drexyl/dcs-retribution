@@ -22,6 +22,12 @@ RECKONING.module({
                 #spawned.failed,
                 #spawned.renumbered
             )
+            local placement = RECKONING.placement
+            lines[#lines + 1] = string.format(
+                "Units moved to clear ground: %d, groups without any: %d",
+                #placement.moved,
+                #placement.stuck
+            )
             lines[#lines + 1] =
                 "Voice: " .. (RECKONING.radio:has_voice() and "SRS" or "text only")
             return table.concat(lines, "\n")
@@ -50,6 +56,15 @@ RECKONING.guard("Creating groups", function()
     RECKONING.spawner:load(RECKONING_GROUPS)
 end)
 RECKONING_GROUPS = nil
+-- Now, because the plugins that load after this one remember the units they find.
+RECKONING.guard("Checking positions", function()
+    -- The mission's own clock stands still while a script runs.
+    local clock = os and os.clock
+    local start = clock and clock()
+    RECKONING.placement:sweep()
+    RECKONING.placement.seconds = clock and clock() - start
+    RECKONING.placement:report()
+end)
 
 timer.scheduleFunction(function()
     RECKONING.started = true

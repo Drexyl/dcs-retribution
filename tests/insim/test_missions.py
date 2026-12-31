@@ -5,7 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests.missiongenerator.dcsworld import DcsWorld
-from .make_missions import make_cohorts_mission, make_scripted_groups_mission
+from .make_missions import (
+    make_cohorts_mission,
+    make_placement_mission,
+    make_scripted_groups_mission,
+)
 
 AIRFIELDS = """
     mock.add_airbase("Kobuleti", 24, -317962, 635633, 2, 2)
@@ -45,4 +49,28 @@ def test_cohorts_mission(tmp_path: Path) -> None:
     assert passed["loss of a reserve is counted"]
     details = " ".join(world.lines_with("FAIL brigade carries out an order"))
     assert "nothing was created" not in details
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_placement_mission(tmp_path: Path) -> None:
+    # The wood and the city, and the sea west of Kobuleti.
+    before = """
+        mock.obstacles = {
+            { x = -290782, y = 651279, r = 200 },
+            { x = -351438, y = 620439, r = 300 },
+        }
+        Unit.getDescByName = function(name)
+            return { attributes = { Infantry = name == "Soldier M4" } }
+        end
+        mock.surface = function(x, y)
+            return x > -330000 and x < -300000 and y < 627800 and 3 or 1
+        end
+    """
+    world = DcsWorld(make_placement_mission(tmp_path), tmp_path, before)
+    world.advance(900)
+    passed = results(world)
+    failed = [n for n, ok in passed.items() if not ok]
+    # Nothing shoots here.
+    assert failed == ["attack on the moved trucks"], world.lines_with("FAIL")
+    assert len(passed) == 30, sorted(passed)
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]

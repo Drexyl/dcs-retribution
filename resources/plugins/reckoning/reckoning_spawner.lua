@@ -8,7 +8,8 @@
 -- Groups with when = "start" are created before the other plugins look for them. The
 -- rest waits for spawner:spawn(name).
 
-RECKONING.spawner = { waiting = {} }
+-- created: the names of the groups that this script made
+RECKONING.spawner = { waiting = {}, created = {} }
 
 local spawner = RECKONING.spawner
 
@@ -55,6 +56,10 @@ function spawner:spawn(name)
     end
     self.waiting[name] = nil
     local spawned = RECKONING.results.spawned
+    -- A group in a bad place is better than none, so a failure here is only logged.
+    RECKONING.guard("Placing " .. name, function()
+        RECKONING.placement:prepare(entry)
+    end)
     local ok, group = RECKONING.guard("Creating " .. name, create, entry)
     local problem
     if ok then
@@ -70,16 +75,23 @@ function spawner:spawn(name)
         return nil
     end
     spawned.count = spawned.count + 1
+    self.created[name] = true
     return group
 end
 
 function spawner:load(entries)
-    local at_start = {}
+    local at_start, starting = {}, {}
     for _, entry in ipairs(entries or {}) do
         self.waiting[entry.group.name] = entry
         if entry.when == "start" then
             at_start[#at_start + 1] = entry.group.name
+            starting[#starting + 1] = entry
         end
+    end
+    if #at_start > 0 then
+        RECKONING.guard("Survey", function()
+            RECKONING.placement:survey(starting)
+        end)
     end
     for _, name in ipairs(at_start) do
         self:spawn(name)

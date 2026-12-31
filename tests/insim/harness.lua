@@ -116,3 +116,17 @@ end
 function TEST.explode(unit)
     trigger.action.explosion(unit:getPoint(), 1000)
 end
+
+--- For TEST:within: passes when a group that was complete has lost a unit.
+function TEST.losses(name, expected)
+    local at_start
+    return function()
+        local group = Group.getByName(name)
+        local size = group and group:getSize() or 0
+        at_start = at_start or size
+        if at_start ~= expected then
+            return false, string.format("only %d of %d at the start", at_start, expected)
+        end
+        return size < expected, string.format("%d left", size)
+    end
+end

@@ -14,6 +14,16 @@
             ]
         },
         {
+            "nameInUI": "Move ground units out of trees, buildings and water",
+            "mnemonic": "placement",
+            "defaultValue": "Groups created by script",
+            "choices": [
+                "Off",
+                "Groups created by script",
+                "All ground units"
+            ]
+        },
+        {
             "nameInUI": "Radio calls",
             "mnemonic": "radioCalls",
             "defaultValue": "Voice if SRS is set up",
@@ -49,6 +59,10 @@
         {
             "file": "reckoning_reserves.lua",
             "mnemonic": "reckoning_reserves"
+        },
+        {
+            "file": "reckoning_placement.lua",
+            "mnemonic": "reckoning_placement"
         },
         {
             "file": "reckoning_spawner.lua",

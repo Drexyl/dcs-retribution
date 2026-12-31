@@ -8,6 +8,8 @@
 --   mock.messages, mock.log     what was shown to players and written to dcs.log
 --   mock.renumber_groups        true: addGroup ignores the ids in its table
 --   mock.refuse_groups[name]    true: addGroup returns nil for this group
+--   mock.obstacles              trees and buildings: { { x =, y =, r = }, ... }
+--   mock.surface                function(x, y) returning a land.SurfaceType
 --
 -- It proves that scripts run and call DCS in the right way. It can't prove how DCS
 -- behaves: that needs a mission in the simulator.
@@ -580,7 +582,9 @@ missionCommands = {
 land = {
     SurfaceType = { LAND = 1, SHALLOW_WATER = 2, WATER = 3, ROAD = 4, RUNWAY = 5 },
     getHeight = function() return 0 end,
-    getSurfaceType = function() return 1 end,
+    getSurfaceType = function(point)
+        return mock.surface and mock.surface(point.x, point.y) or 1
+    end,
     getSurfaceHeightWithSeabed = function() return 0, 0 end,
     isVisible = function() return true end,
     getIP = noop,
@@ -588,6 +592,30 @@ land = {
     getClosestPointOnRoads = function(_, x, y) return x, y end,
     findPathOnRoads = function(_, x1, y1, x2, y2)
         return { { x = x1, y = y1 }, { x = x2, y = y2 } }
+    end,
+}
+
+-- Trees and buildings are circles: mock.obstacles = { { x =, y =, r = }, ... }.
+-- Places come from a grid, like units in open country that never stand exactly on one.
+mock.obstacles = {}
+Disposition = {
+    getSimpleZones = function(center, search_radius, clear_radius, count)
+        local places = {}
+        local step = math.max(clear_radius, 5)
+        for x = center.x - search_radius, center.x + search_radius, step do
+            for y = center.z - search_radius, center.z + search_radius, step do
+                local free = #places < count
+                    and (x - center.x) ^ 2 + (y - center.z) ^ 2 <= search_radius ^ 2
+                for _, o in ipairs(free and mock.obstacles or {}) do
+                    if (x - o.x) ^ 2 + (y - o.y) ^ 2 < (o.r + clear_radius) ^ 2 then
+                        free = false
+                        break
+                    end
+                end
+                if free then places[#places + 1] = { x = x, y = y } end
+            end
+        end
+        return places
     end,
 }
 atmosphere = {

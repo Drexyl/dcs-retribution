@@ -14,7 +14,7 @@ from dcs.country import Country
 from dcs.countries import Russia, USA
 from dcs.helicopters import UH_1H
 from dcs.lua.serialize import dumps
-from dcs.mapping import Vector2
+from dcs.mapping import LatLng, Vector2
 from dcs.planes import A_10A, C_17A, F_15C
 from dcs.point import MovingPoint
 from dcs.ships import Dry_cargo_ship_1
@@ -27,6 +27,7 @@ from dcs.task import (
     EscortTaskAction,
     GroundAttack,
     OptROE,
+    OptVerticalTakeoffLanding,
     Transport,
 )
 from dcs.terrain import Caucasus
@@ -97,7 +98,9 @@ class TestMission:
             "units": {u.name: u.id for u in group.units},
         }
 
-    def save(self, path: Path, script: str, before: str = "") -> None:
+    def save(
+        self, path: Path, script: str, before: str = "", placement: str = "Off"
+    ) -> None:
         mission = self.mission
         # Something to get into, so that the mission can be started and watched.
         mission.flight_group_from_airport(
@@ -112,6 +115,7 @@ class TestMission:
             if "." not in identifier:
                 settings.plugins[identifier] = identifier in ("base", "reckoning")
         settings.plugins["reckoning.diagnostics"] = True
+        cast(dict[str, Any], settings.plugins)["reckoning.placement"] = placement
         LuaPluginManager.load_settings(settings)
 
         generator = LuaGenerator(
@@ -202,7 +206,7 @@ def _add_lift(test: TestMission, kind: str, position: Point) -> None:
     )
     test.rename_units(infantry)
     where = Vector2(position.x, position.y)
-    infantry.points[0].tasks.append(EmbarkToTransport(position=where, zone_radius=500))
+    infantry.points[0].tasks.append(EmbarkToTransport(position=where, zone_radius=300))
     helicopter = test.mission.flight_group_inflight(
         test.usa,
         f"Lift for {kind.lower()}",
@@ -213,7 +217,10 @@ def _add_lift(test: TestMission, kind: str, position: Point) -> None:
         Transport,
     )
     test.rename_units(helicopter)
-    landing = helicopter.add_waypoint(position.point_from_heading(270, 40), 100, 150)
+    # As CSAR flights do it (see csarpickup.py): too close to the soldier, the
+    # helicopter doesn't land.
+    landing = helicopter.add_waypoint(position.point_from_heading(270, 150), 100, 150)
+    landing.tasks.append(OptVerticalTakeoffLanding(True))
     landing.tasks.append(
         Embarking(
             position=Vector2(landing.position.x, landing.position.y),
@@ -244,11 +251,13 @@ def make_scripted_groups_mission(folder: Path) -> Path:
     senaki, kutaisi = test.airport("Senaki-Kolkhi"), test.airport("Kutaisi")
     kobuleti = test.airport("Kobuleti")
     _add_attack(test, "Scripted", test.point(senaki.x + 9000, senaki.y))
-    _add_attack(test, "Control", test.point(senaki.x - 9000, senaki.y + 4000))
+    # On an airfield, because there are no trees. The first version of this test had
+    # them in a wood, where the AI couldn't see them.
+    _add_attack(test, "Control", test.airport("Sukhumi-Babushara"))
     _add_escort(test, "Scripted", test.point(kobuleti.x - 20000, kobuleti.y - 60000))
     _add_escort(test, "Control", test.point(kobuleti.x + 40000, kobuleti.y - 60000))
-    _add_lift(test, "Scripted", test.point(senaki.x + 300, senaki.y))
-    _add_lift(test, "Control", test.point(kutaisi.x + 300, kutaisi.y))
+    _add_lift(test, "Scripted", senaki)
+    _add_lift(test, "Control", kutaisi)
     _add_target(test, "Scripted", test.point(kobuleti.x + 300, kobuleti.y - 200), 71)
     _add_target(test, "Control", test.point(kobuleti.x + 300, kobuleti.y + 200), 72)
 
@@ -309,8 +318,80 @@ def make_cohorts_mission(folder: Path) -> Path:
     return path
 
 
+def make_placement_mission(folder: Path) -> Path:
+    test = TestMission()
+    senaki, kobuleti = test.airport("Senaki-Kolkhi"), test.airport("Kobuleti")
+    wood = test.point(senaki.x - 9000, senaki.y + 4000)
+    _add_attack(test, "Hidden", wood)
+    trucks = test.russia.vehicle_group[0]
+    trucks.name = "Trucks in the wood"
+    apron = test.mission.terrain.airports["Kobuleti"].parking_slots[0].position
+    batumi = Point.from_latlng(LatLng(41.6458, 41.6417), test.mission.terrain)
+    groups: list[tuple[str, Any, Point, int, bool]] = [
+        (
+            "Scripted trucks in the wood",
+            Unarmed.Ural_375,
+            test.point(wood.x + 150, wood.y),
+            4,
+            True,
+        ),
+        ("Truck in the city", Unarmed.Ural_375, batumi, 1, False),
+        (
+            "Scripted truck in the sea",
+            Unarmed.Ural_375,
+            test.point(kobuleti.x, kobuleti.y - 8300),
+            1,
+            True,
+        ),
+        (
+            "Truck in the open",
+            Unarmed.Ural_375,
+            test.point(kobuleti.x + 300, kobuleti.y - 200),
+            1,
+            False,
+        ),
+        ("Truck on the runway", Unarmed.Ural_375, kobuleti, 1, False),
+        ("Truck on the apron", Unarmed.Ural_375, apron, 1, False),
+        (
+            "Soldier in the wood",
+            Infantry.Soldier_M4,
+            test.point(wood.x + 40, wood.y),
+            1,
+            False,
+        ),
+    ]
+    made: list[VehicleGroup] = [trucks]
+    for name, kind, position, size, scripted in groups:
+        group = test.mission.vehicle_group(
+            test.russia, name, kind, position, group_size=size
+        )
+        made.append(group)
+    starts, ids = {}, {}
+    for group in made:
+        test.rename_units(group)
+        ids[group.name] = group.id
+        for unit in group.units:
+            starts[unit.name] = {"x": unit.position.x, "y": unit.position.y}
+    for group, (*_, scripted) in zip(made[1:], groups):
+        if scripted:
+            at_start = "sea" not in group.name
+            test.by_script(test.russia, group, at_start)
+    path = folder / "reckoning-test-3-placement.miz"
+    test.save(
+        path,
+        "placement.lua",
+        before=f"{dumps(starts, 'STARTS')}\n{dumps(ids, 'EXPECTED_IDS')}",
+        placement="All ground units",
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
-    for make in (make_scripted_groups_mission, make_cohorts_mission):
+    for make in (
+        make_scripted_groups_mission,
+        make_cohorts_mission,
+        make_placement_mission,
+    ):
         print(make(folder))
 
 
