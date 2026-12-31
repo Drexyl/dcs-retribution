@@ -136,6 +136,10 @@ local function release(dispatcher, entry)
     local engagement = dispatcher._engagements[entry.engagement]
     local guidance = engagement and engagement.gci2v2
     if guidance and guidance.ClassName == "REDGCI2v2" then
+        if guidance._gci2 then
+            -- It isn't allowed to shoot past its leader, wherever the leader is parked now.
+            guidance._gci2._wf_gate = nil
+        end
         guidance = engagement.f1Name == entry.groupName and guidance._gci1 or guidance._gci2
     end
     if guidance and not guidance:Is("Stopped") then

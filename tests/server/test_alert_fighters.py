@@ -517,6 +517,32 @@ def test_others_take_over_from_a_red_player_who_lands(mission: Mission) -> None:
     assert script_errors(world) == []
 
 
+def test_the_partner_of_a_red_player_who_lands_may_shoot(mission: Mission) -> None:
+    world = mission.run()
+    world.execute(RED_PLAYER)
+    world.advance(5)
+    for name in attack(mission, world, "Anapa", RED):
+        world.eval("take_off")(name)
+    world.advance(120)
+    world.execute("""
+        for _, engagement in pairs(RECKONING.redgci.dispatcher._engagements) do
+            if engagement.f1Name == RED_FLIGHT then
+                PAIR, PARTNER = engagement, Group.getByName(engagement.f2Name)
+            end
+        end
+        LEAD.on_ground, LEAD.x, LEAD.y = true, ANAPA.x, ANAPA.y
+        -- In line with the parked player and the raid.
+        local unit = PARTNER:getUnit(1)
+        unit.x, unit.y, unit.alt = ANAPA.x - 50000, ANAPA.y, 6000
+    """)
+    world.advance(90)
+    assert world.eval("PAIR.gci2v2._gci1:Is('Stopped')")
+    assert not world.eval("PAIR.gci2v2._gci2:Is('Stopped')")
+    roe = world.eval("PARTNER.options[AI.Option.Air.id.ROE]")
+    assert roe != world.eval("AI.Option.Air.val.ROE.WEAPON_HOLD")
+    assert script_errors(world) == []
+
+
 def test_a_red_player_who_is_falling_does_no_harm(mission: Mission) -> None:
     world = mission.run()
     world.execute(RED_PLAYER)
