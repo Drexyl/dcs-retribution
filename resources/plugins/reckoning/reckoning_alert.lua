@@ -24,6 +24,8 @@ local SCRAMBLE_RANGE = 110000
 local WAVE_INTERVAL = 600
 -- Until then a pair waits for its second aircraft.
 local JOIN_TIME = 600
+-- Blue's pairs give up a raid that is this far from their airfield, in meters.
+local PURSUIT_RANGE = 200000
 local AIRBORNE_HEIGHT = 100
 local SIDES = { [1] = "red", [2] = "blue" }
 
@@ -111,6 +113,14 @@ end
 
 --- Takes the best placed pair from the aircraft that are still parked.
 function alert:take_pair(side, raid)
+    local alive = {}
+    for _, jet in ipairs(self.ready[side]) do
+        -- Some may have been destroyed where they were parked.
+        if unit_of(jet.group) then
+            alive[#alive + 1] = jet
+        end
+    end
+    self.ready[side] = alive
     local best, best_distance
     for _, jet in ipairs(self.ready[side]) do
         local base = RECKONING.data.bases[jet.base]
@@ -149,10 +159,27 @@ local function is_against(sortie, raid)
     return false
 end
 
+--- Whether an aircraft is lost, has landed again or is on its way home.
+local function is_done(jet)
+    local unit = unit_of(jet.group)
+    if not unit then
+        return true
+    end
+    if is_airborne(jet.group) then
+        jet.flown = true
+    elseif jet.flown and not unit:inAir() then
+        jet.landed = true
+    end
+    if jet.landed or (jet.handed_over and RECKONING.redgci:is_released(jet)) then
+        return true
+    end
+    return jet.mission ~= nil and jet.mission:IsOver()
+end
+
 function alert:count_jets(sortie)
     local count = 0
     for _, jet in ipairs(sortie.jets) do
-        if unit_of(jet.group) and not sortie.finished then
+        if not is_done(jet) then
             count = count + 1
         end
     end
@@ -232,29 +259,49 @@ function alert:start_blue(sortie)
             flight:SetDestinationbase(home)
         end
         -- This starts the engines.
-        flight:AddMission(AUFTRAG:NewINTERCEPT(targets))
+        jet.mission = AUFTRAG:NewINTERCEPT(targets)
+        flight:AddMission(jet.mission)
         jet.flight = flight
     end
 end
 
---- Hands Red's aircraft over once both are in the air, or one if the other is late.
+--- Calls Blue's pairs back from raids that have left.
+function alert:end_pursuits()
+    for _, sortie in ipairs(self.sorties[coalition.side.BLUE]) do
+        local base = RECKONING.data.bases[sortie.jets[1].base]
+        local near, any = false, false
+        for name in pairs(sortie.targets) do
+            local unit = unit_of(name)
+            if unit then
+                local place = unit:getPoint()
+                any = true
+                near = near
+                    or (place.x - base.x) ^ 2 + (place.z - base.y) ^ 2 < PURSUIT_RANGE ^ 2
+            end
+        end
+        for _, jet in ipairs(sortie.jets) do
+            if any and not near and not is_done(jet) then
+                jet.mission:Cancel()
+            end
+        end
+    end
+end
+
+--- Hands Red's aircraft over once both are in the air, or each by itself if one is late.
 function alert:hand_over()
     for _, sortie in ipairs(self.sorties[coalition.side.RED]) do
-        if not sortie.handed_over then
-            local airborne, expected = {}, 0
-            for _, jet in ipairs(sortie.jets) do
-                if is_airborne(jet.group) then
-                    airborne[#airborne + 1] = jet
-                elseif unit_of(jet.group) then
-                    expected = expected + 1
-                end
+        local airborne, expected = {}, 0
+        for _, jet in ipairs(sortie.jets) do
+            if not jet.handed_over and is_airborne(jet.group) then
+                airborne[#airborne + 1] = jet
+            elseif not jet.handed_over and unit_of(jet.group) then
+                expected = expected + 1
             end
-            local late = timer.getTime() - sortie.time > JOIN_TIME
-            if #airborne > 0 and (expected == 0 or late) then
-                sortie.handed_over = true
-                for _, jet in ipairs(airborne) do
-                    RECKONING.redgci:take(jet)
-                end
+        end
+        if expected == 0 or timer.getTime() - sortie.time > JOIN_TIME then
+            for _, jet in ipairs(airborne) do
+                jet.handed_over = true
+                RECKONING.redgci:take(jet)
             end
         end
     end
@@ -269,6 +316,8 @@ function alert:look(side)
     end
     if side == coalition.side.RED then
         self:hand_over()
+    else
+        self:end_pursuits()
     end
 end
 

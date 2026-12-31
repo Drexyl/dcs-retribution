@@ -77,7 +77,8 @@ class Mission:
             function started(side)
                 local names = {}
                 for _, jet in ipairs(RECKONING.data.alert) do
-                    for _, command in ipairs(Group.getByName(jet.group).commands) do
+                    local group = Group.getByName(jet.group)
+                    for _, command in ipairs(group and group.commands or {}) do
                         if jet.side == side and command.id == "Start" then
                             names[#names + 1] = jet.group
                         end
@@ -336,4 +337,168 @@ def test_awacs_controls_players(mission: Mission) -> None:
     assert world.eval("RECKONING.awacs.service") is None
     assert not world.eval("press('/Picture')")
     world.advance(200)
+    assert script_errors(world) == []
+
+
+def attack(mission: Mission, world: DcsWorld, base: str, side: int) -> list[str]:
+    """Brings a raid of two close to a base, and returns the fighters that start."""
+    x, y = next(
+        (cp.position.x, cp.position.y)
+        for cp in mission.game.theater.controlpoints
+        if base in cp.name
+    )
+    enemy = BLUE if side == RED else RED
+    # From where no other airfield of the side is closer.
+    x += 60000 if side == BLUE else -60000
+    world.execute(f"raid('Raid', 9000, {enemy}, {x}, {y}, watcher({side}), 'E1', 'E2')")
+    world.advance(90)
+    return started(world, side)
+
+
+def started(world: DcsWorld, side: int) -> list[str]:
+    return list(world.eval(f"started({side})").values())
+
+
+def engagements(world: DcsWorld) -> list[Any]:
+    return list(world.eval("RECKONING.redgci.dispatcher._engagements").values())
+
+
+@pytest.mark.parametrize("side,base", [(BLUE, "Kutaisi"), (RED, "Anapa")])
+def test_fighters_lost_on_the_ground_are_not_sent(
+    mission: Mission, side: int, base: str
+) -> None:
+    world = mission.run()
+    world.execute(f"""
+        LOST = {{}}
+        for _, jet in ipairs(RECKONING.data.alert) do
+            local name = RECKONING.data.bases[jet.base].name
+            if jet.side == {side} and string.find(name, "{base}") and #LOST < 2 then
+                LOST[#LOST + 1] = jet.group
+            end
+        end
+        for _, name in ipairs(LOST) do
+            mock.destroy(Group.getByName(name):getUnit(1):getName())
+        end
+    """)
+    sent = attack(mission, world, base, side)
+    assert len(sent) == 2
+    assert not set(sent) & set(world.eval("LOST").values())
+    assert script_errors(world) == []
+
+
+def test_the_next_pair_follows_one_that_has_landed(mission: Mission) -> None:
+    world = mission.run()
+    first = attack(mission, world, "Kutaisi", BLUE)
+    for name in first:
+        world.eval("take_off")(name)
+    world.advance(300)
+    assert started(world, BLUE) == first
+    world.execute("""
+        for _, name in ipairs(started(2)) do
+            local unit = Group.getByName(name):getUnit(1)
+            unit.on_ground = true
+            mock.event({ id = world.event.S_EVENT_LAND, initiator = unit })
+        end
+    """)
+    world.advance(600)
+    assert len(started(world, BLUE)) == 4
+    assert script_errors(world) == []
+
+
+def test_blue_lets_a_raid_go_that_has_left(mission: Mission) -> None:
+    world = mission.run()
+    for name in attack(mission, world, "Kutaisi", BLUE):
+        world.eval("take_off")(name)
+    world.advance(60)
+    mission_over = "RECKONING.alert.sorties[2][1].jets[1].mission:IsOver()"
+    assert not world.eval(mission_over)
+    world.execute("""
+        for _, unit in ipairs(Group.getByName("Raid").units) do unit.x = unit.x - 300000 end
+    """)
+    world.advance(90)
+    assert world.eval(mission_over)
+    assert script_errors(world) == []
+
+
+def test_red_goes_for_the_raid_and_not_for_a_tanker_far_away(mission: Mission) -> None:
+    world = mission.run()
+    world.execute("""
+        local base
+        for _, candidate in pairs(RECKONING.data.bases) do
+            if string.find(candidate.name, "Anapa") then base = candidate end
+        end
+        raid("Tanker", 9001, 2, base.x - 360000, base.y, watcher(1), "T1")
+    """)
+    world.advance(60)
+    assert started(world, RED) == []
+    sent = attack(mission, world, "Anapa", RED)
+    world.execute("mock.detected[watcher(1)] = { 'T1', 'E1', 'E2' }")
+    assert len(sent) == 2
+    for name in sent:
+        world.eval("take_off")(name)
+    world.advance(120)
+    assert [e.gci2v2.Target1Group for e in engagements(world)] == ["Raid"]
+    assert script_errors(world) == []
+
+
+def test_a_lone_red_fighter_still_attacks(mission: Mission) -> None:
+    world = mission.run()
+    first, second = attack(mission, world, "Anapa", RED)
+    world.eval("take_off")(first)
+    world.execute(f"mock.destroy(Group.getByName([[{second}]]):getUnit(1):getName())")
+    world.advance(90)
+    assert [e.f1Name for e in engagements(world)] == [first]
+    assert script_errors(world) == []
+
+
+def test_a_late_red_fighter_is_guided_too(mission: Mission) -> None:
+    world = mission.run()
+    first, second = attack(mission, world, "Anapa", RED)
+    world.eval("take_off")(first)
+    world.advance(660)
+    assert {e.f1Name for e in engagements(world)} == {first}
+    world.eval("take_off")(second)
+    world.advance(60)
+    pool = world.eval("RECKONING.redgci.dispatcher._pool")
+    assert second in {str(name) for name in pool}
+    assert script_errors(world) == []
+
+
+@pytest.mark.parametrize("leaves", [True, False])
+def test_red_players_who_land_or_leave_are_not_sent(
+    mission: Mission, leaves: bool
+) -> None:
+    world = mission.run()
+    world.execute("""
+        local base
+        for _, candidate in pairs(RECKONING.data.bases) do
+            if string.find(candidate.name, "Anapa") then base = candidate end
+        end
+        for name, flight in pairs(RECKONING.data.flights) do
+            local group = Group.getByName(name)
+            if flight.side == 1 and group and group.category == 0
+                and #group.units > 1 and not RED_FLIGHT then
+                RED_FLIGHT, flight.task = name, "BARCAP"
+                for _, unit in ipairs(group.units) do
+                    unit.on_ground, unit.alt = false, 5000
+                    unit.x, unit.y = base.x + 5000, base.y
+                end
+                LEAD = group.units[1]
+                LEAD.player_name = "Ivan"
+                group:activate()
+            end
+        end
+    """)
+    world.advance(65)
+    entry = "RECKONING.redgci.dispatcher._pool[RED_FLIGHT]"
+    assert world.eval(entry).isHuman
+    if leaves:
+        world.execute("LEAD.player_name = nil")
+    else:
+        world.execute("LEAD.on_ground = true")
+    world.advance(60)
+    assert world.eval(entry) is None
+    attack(mission, world, "Anapa", RED)
+    world.advance(60)
+    assert world.eval(entry) is None
     assert script_errors(world) == []

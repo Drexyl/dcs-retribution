@@ -15,6 +15,9 @@ local redgci = RECKONING.redgci
 local RED = coalition.side.RED
 -- MOOSE looks for players up to 50 km from these zones, and sends those that are inside.
 local ZONE_RADIUS_METERS = 50000
+-- Raids that are farther than this from all of Red's airfields are left alone. It is more
+-- than the range for scrambles, so that a raid on the edge doesn't come and go.
+local GUIDE_RANGE = 150000
 -- A fighter that nothing was found for goes home.
 local IDLE_TIME = 600
 local AIR_TO_AIR = {
@@ -94,18 +97,90 @@ local function adapt_guidance(guidance)
     end
 end
 
--- MOOSE asks this for the players that it may send.
+-- MOOSE asks this for the players that it may send. It takes a flight without a player in
+-- the lead for AI, and would steer it away from what the campaign has planned for it.
 local players = {
     ForEachClient = function(_, f)
         for _, unit in pairs(coalition.getPlayers(RED) or {}) do
             local group = unit:getGroup()
             local flight = group and RECKONING.data.flights[group:getName()]
-            if unit:inAir() and flight and AIR_TO_AIR[flight.task] then
+            local lead = group and group:getUnit(1)
+            if
+                unit:inAir()
+                and flight
+                and AIR_TO_AIR[flight.task]
+                and lead
+                and lead:getName() == unit:getName()
+            then
                 f(UNIT:FindByName(unit:getName()))
             end
         end
     end,
 }
+
+--- Forgets flights whose player has landed or left, which MOOSE would still send.
+local function drop_absent_players(pool)
+    local present = {}
+    players:ForEachClient(function(client)
+        present[client:GetGroup():GetName()] = true
+    end)
+    for name, entry in pairs(pool) do
+        if
+            entry.isHuman
+            and not present[name]
+            and entry.state ~= REDGCIDISPATCHER.STATE_ENGAGED
+            and entry.state ~= REDGCIDISPATCHER.STATE_RTB
+        then
+            pool[name] = nil
+        end
+    end
+end
+
+-- MOOSE asks this for raids, and sends fighters to the first one in the list.
+local raids = {
+    GetClusterTable = function()
+        local near = {}
+        for _, cluster in pairs(RECKONING.airpicture:get(RED):GetClusterTable() or {}) do
+            local place, distance = cluster.coordinate, nil
+            for _, base in ipairs(place and redgci.bases or {}) do
+                local from_base = math.sqrt((place.x - base.x) ^ 2 + (place.z - base.y) ^ 2)
+                distance = math.min(distance or from_base, from_base)
+            end
+            if distance and distance < GUIDE_RANGE then
+                near[#near + 1] = { cluster = cluster, distance = distance }
+            end
+        end
+        table.sort(near, function(a, b)
+            return a.distance < b.distance
+        end)
+        local clusters = {}
+        for i, entry in ipairs(near) do
+            clusters[i] = entry.cluster
+        end
+        return clusters
+    end,
+}
+
+--- MOOSE sends a single fighter only against a single aircraft. One that has lost its
+--- partner would wait over its airfield, with its radar off and unable to shoot.
+local function send_lone_fighter(dispatcher)
+    local available = dispatcher:_AvailableFighters()
+    if #available ~= 1 or available[1].isHuman then
+        return
+    end
+    for _, cluster in ipairs(raids:GetClusterTable()) do
+        local prefix, engaged = dispatcher:_ClusterKey(cluster) .. "_P", false
+        for key in pairs(dispatcher._engagements) do
+            engaged = engaged or string.sub(key, 1, #prefix) == prefix
+        end
+        if not engaged and dispatcher:_ClusterSize(cluster) > 1 then
+            dispatcher._engagement_counter = dispatcher._engagement_counter + 1
+            local key = prefix .. dispatcher._engagement_counter
+            dispatcher:_DispatchPair(available[1], nil, cluster, key)
+            return
+        end
+    end
+end
 
 function redgci:create()
     local zones = SET_ZONE:New()
@@ -123,7 +198,14 @@ function redgci:create()
     dispatcher:SetRespawn(false)
     dispatcher:SetLocale("en")
 
+    dispatcher.Intel = raids
     use_our_radio(dispatcher)
+
+    dispatcher.onafterStatus = function(this, ...)
+        drop_absent_players(this._pool)
+        REDGCIDISPATCHER.onafterStatus(this, ...)
+        send_lone_fighter(this)
+    end
 
     dispatcher._InitLocalization = function(this)
         REDGCIDISPATCHER._InitLocalization(this)
@@ -176,6 +258,12 @@ function redgci:take(jet)
     self.waiting[jet.group] = timer.getTime()
     self.dispatcher:_RegisterFighter(group, zone, false)
     self.dispatcher:_AssignOrbit(group, zone)
+end
+
+--- Whether a fighter that it was given is on its way home or gone.
+function redgci:is_released(jet)
+    local entry = self.dispatcher and self.dispatcher._pool[jet.group]
+    return not entry or entry.state == REDGCIDISPATCHER.STATE_RTB
 end
 
 function redgci:send_idle_home()

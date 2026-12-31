@@ -39,7 +39,15 @@ local function area()
         for _, front in ipairs(fronts) do
             x, y = x + front.x / #fronts, y + front.y / #fronts
         end
-        return { x = x, y = y }, math.rad(fronts[1].heading)
+        -- With several fronts, it is the one closest to the middle of them.
+        local closest, closest_distance
+        for _, front in ipairs(fronts) do
+            local distance = (front.x - x) ^ 2 + (front.y - y) ^ 2
+            if not closest or distance < closest_distance then
+                closest, closest_distance = front, distance
+            end
+        end
+        return { x = closest.x, y = closest.y }, math.rad(closest.heading)
     end
     -- Without a front, it is halfway between the closest two bases.
     local best, blue, red
