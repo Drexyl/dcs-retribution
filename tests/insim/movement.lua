@@ -108,7 +108,12 @@ end)
 -- Front line ----------------------------------------------------------------------
 
 for _, name in ipairs(FORMATIONS) do
-    TEST:at(600, name .. " advance", has_moved(name, 300))
+    TEST:at(600, name .. " advance", function()
+        if RECKONING.frontline.held[name] then
+            return true, string.format("holds at the water, moved %d m", moved(name))
+        end
+        return has_moved(name, 300)()
+    end)
 end
 
 -- There is a lake in the way of some of them.
@@ -120,7 +125,9 @@ local function look_for_swimmers()
             local point = unit:getPoint()
             local kind = land.getSurfaceType({ x = point.x, y = point.z })
             if kind == land.SurfaceType.WATER or kind == land.SurfaceType.SHALLOW_WATER then
-                swimmers[unit:getName()] = true
+                local id = unit:getName()
+                swimmers[id] = swimmers[id]
+                    or string.format("%s at %d s, x %d y %d", id, timer.getTime(), point.x, point.z)
             end
         end
     end
@@ -139,8 +146,8 @@ TEST:at(60, "routes around the lake", function()
 end)
 TEST:at(1380, "no front line group in the water", function()
     local names = {}
-    for name in pairs(swimmers) do
-        names[#names + 1] = name
+    for _, text in pairs(swimmers) do
+        names[#names + 1] = text
     end
     return #names == 0, table.concat(names, ", ")
 end)

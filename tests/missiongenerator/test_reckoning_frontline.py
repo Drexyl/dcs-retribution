@@ -101,7 +101,9 @@ def test_attack_stops_at_a_river(tmp_path: Path) -> None:
     world = begin(tmp_path, "x > 2000 and x < 2300 and 3 or 1", GOALS)
     points: Any = world.eval("points()")
     last = points[list(world.eval("way()").values())[-1]]
-    assert 1000 < last.x < 2000
+    # Close to the bank, however wide the group is.
+    assert 1800 < last.x < 1950
+    assert world.eval('RECKONING.frontline.held["Tanks"]')
     assert world.eval("RECKONING.frontline.stopped") > 0
 
 
@@ -117,3 +119,17 @@ def test_the_wings_stay_dry_too(tmp_path: Path, shore: int, detours: bool) -> No
     lake = f"x > 2000 and x < 2600 and y > {shore} and y < 900 and 3 or 1"
     world = begin(tmp_path, lake, GOALS)
     assert (world.eval("RECKONING.frontline.detours") > 0) == detours
+    if detours:
+        # They don't spread out again next to the water.
+        assert world.eval("points()[3].action") == "Off Road"
+
+
+def test_a_group_between_two_lakes_drives_in_a_column(tmp_path: Path) -> None:
+    lakes = (
+        "x > 1000 and x < 7000 and math.abs(y) > 60 and math.abs(y) < 9000 and 3 or 1"
+    )
+    world = begin(tmp_path, lakes, GOALS)
+    points: Any = world.eval("points()")
+    order = list(world.eval("way()").values())
+    assert order[-1] == 3 and points[3].action == "Off Road"
+    assert is_dry(world, [(points[i].x, points[i].y) for i in order])

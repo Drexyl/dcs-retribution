@@ -9,7 +9,7 @@
 -- by the number of its waypoint, have to stay as they are. So the new waypoints go to the
 -- end of the route, and "switch waypoint" commands lead there and back.
 
-RECKONING.frontline = { waiting = {}, checked = 0, detours = 0, stopped = 0 }
+RECKONING.frontline = { waiting = {}, checked = 0, detours = 0, stopped = 0, held = {} }
 
 local frontline = RECKONING.frontline
 
@@ -17,6 +17,7 @@ local frontline = RECKONING.frontline
 local STEP = 40 -- between two places that are checked
 local MARGIN = 30 -- on both sides of the group
 local NARROW = 40 -- what a column needs
+local SHORE = 100 -- how far from the water to stop
 local WIDEST = 250
 local SAME_WATER = 300 -- a shorter dry stretch than this doesn't count
 local ROOM = { 200, 800, 2000, 5000 } -- before and after the water, to go around it
@@ -132,6 +133,17 @@ local function hold(point)
     add_task(point, { id = "Hold", params = {} })
 end
 
+--- Where to stop on a leg that leads into water: before a column would get wet, which is
+--- later than for a wide formation.
+local function shore(a, b, water)
+    for _, narrow in ipairs(water_between(a, b, NARROW)) do
+        if narrow.to >= water.from then
+            return along(a, b, math.max(0, narrow.from - SHORE))
+        end
+    end
+    return along(a, b, math.max(0, water.from - SHORE))
+end
+
 --- Changes a route so that it stays on land.
 -- @param points the route as in the mission file
 -- @param half_width of the group
@@ -158,11 +170,16 @@ function frontline:keep_dry(name, points, half_width)
         end
         local first = #points + 1
         local blocked = false
+        if #waters > 0 then
+            -- In any wider formation, some of them would drive or end up in the water.
+            b.action = "Off Road"
+            changed = true
+        end
         for _, water in ipairs(waters) do
             local way = way_around(a, b, water, half_width)
                 or way_around(a, b, water, NARROW)
             if not way and #water_between(a, b, 0) > 0 then
-                way = { along(a, b, math.max(0, water.from - ROOM[1])) }
+                way = { shore(a, b, water) }
                 blocked = true
             end
             for _, place in ipairs(way or {}) do
@@ -191,6 +208,7 @@ function frontline:keep_dry(name, points, half_width)
             if blocked then
                 hold(points[#points])
                 self.stopped = self.stopped + 1
+                self.held[name] = true
                 RECKONING.log:warn("%s stops at the water. There is no way around it", name)
             else
                 switch_to(points[#points], #points, i)
