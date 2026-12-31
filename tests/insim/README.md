@@ -19,4 +19,5 @@ runways and aprons, which the distances in `reckoning_placement.lua` depend on.
 
 Seen in DCS 2.9.34.31370: groups created by script keep their group and unit ids, attack
 and escort orders in the mission file find them, and Moose brigades and airwings accept
-them as templates. Pickup orders are not proven yet.
+them as templates. Radio calls through SRS play, and two calls on one frequency wait for
+each other. Pickup orders are not proven yet.
