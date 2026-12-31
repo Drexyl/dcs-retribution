@@ -1,0 +1,318 @@
+"""Writes the test missions. See README.md."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any, cast
+
+from dcs import Mission, Point
+from dcs.action import SetFlag
+from dcs.condition import GroupDead
+from dcs.country import Country
+from dcs.countries import Russia, USA
+from dcs.helicopters import UH_1H
+from dcs.lua.serialize import dumps
+from dcs.mapping import Vector2
+from dcs.planes import A_10A, C_17A, F_15C
+from dcs.point import MovingPoint
+from dcs.ships import Dry_cargo_ship_1
+from dcs.statics import Warehouse
+from dcs.task import (
+    AttackGroup,
+    Embarking,
+    EmbarkToTransport,
+    Escort,
+    EscortTaskAction,
+    GroundAttack,
+    OptROE,
+    Transport,
+)
+from dcs.terrain import Caucasus
+from dcs.triggers import TriggerOnce, TriggerStart, Event
+from dcs.action import DoScript, DoScriptFile
+from dcs.translation import String
+from dcs.unitgroup import FlyingGroup, MovingGroup, VehicleGroup
+from dcs.vehicles import Armor, Infantry, Unarmed
+
+from game import Game
+from game.missiongenerator.luagenerator import LuaGenerator
+from game.missiongenerator.missiondata import MissionData
+from game.missiongenerator.scriptedgroups import (
+    ScriptedGroup,
+    ScriptedGroupExtractor,
+    scripted_groups_lua,
+)
+from game.plugins import LuaPluginManager
+from game.radio.radios import RadioRegistry
+from game.settings import Settings
+from game.unitmap import UnitMap
+
+HERE = Path(__file__).parent
+OUTPUT = Path("dcs-test-missions")
+
+_AIRPLANE, _GROUND, _SHIP = 0, 2, 3
+
+
+class TestMission:
+    # Not a test case, whatever pytest thinks of the name.
+    __test__ = False
+
+    def __init__(self) -> None:
+        self.mission = Mission(Caucasus())
+        self.usa = cast(Country, self.mission.country(USA.name))
+        self.russia = cast(Country, self.mission.country(Russia.name))
+        for name in ("Batumi", "Kobuleti", "Senaki-Kolkhi", "Kutaisi"):
+            self.mission.terrain.airports[name].set_blue()
+        self.scripted: list[ScriptedGroup] = []
+        self.expected: dict[str, Any] = {}
+
+    def point(self, x: float, y: float) -> Point:
+        return Point(x, y, self.mission.terrain)
+
+    def airport(self, name: str) -> Point:
+        return self.mission.terrain.airports[name].position
+
+    def rename_units(self, group: MovingGroup[Any]) -> None:
+        for number, unit in enumerate(group.units, 1):
+            unit.name = f"{group.name}-{number}"
+
+    def by_script(
+        self, country: Country, group: MovingGroup[Any], at_start: bool = True
+    ) -> None:
+        """Moves a group from the mission file to the script."""
+        kinds: list[tuple[int, list[Any]]] = [
+            (_AIRPLANE, country.plane_group),
+            (_GROUND, country.vehicle_group),
+            (_SHIP, country.ship_group),
+        ]
+        category, groups = next(k for k in kinds if group in k[1])
+        groups.remove(group)
+        side = 2 if country is self.usa else 1
+        table = ScriptedGroupExtractor(self.mission, UnitMap()).as_table(group)
+        self.scripted.append(ScriptedGroup(side, country.id, category, table, at_start))
+        self.expected[group.name] = {
+            "group": group.id,
+            "units": {u.name: u.id for u in group.units},
+        }
+
+    def save(self, path: Path, script: str, before: str = "") -> None:
+        mission = self.mission
+        # Something to get into, so that the mission can be started and watched.
+        mission.flight_group_from_airport(
+            self.usa,
+            "Observer",
+            A_10A,
+            mission.terrain.airports["Batumi"],
+        ).set_client()
+        settings = Settings()
+        LuaPluginManager.load_settings(settings)
+        for identifier in list(settings.plugins):
+            if "." not in identifier:
+                settings.plugins[identifier] = identifier in ("base", "reckoning")
+        settings.plugins["reckoning.diagnostics"] = True
+        LuaPluginManager.load_settings(settings)
+
+        generator = LuaGenerator(
+            cast(Game, None), mission, cast(MissionData, None), RadioRegistry()
+        )
+        generator.inject_lua_trigger(
+            "-- Don't touch the results of a real mission.\n"
+            "if os then\n"
+            "    local original = os.getenv\n"
+            "    os.getenv = function(name)\n"
+            '        if name == "RETRIBUTION_EXPORT_DIR" then return nil end\n'
+            "        return original(name)\n"
+            "    end\n"
+            "end\n"
+            "dcsRetribution = { plugins = {}, Reckoning = {\n"
+            "    radio = { [2] = { frequency = 251, modulation = 0 } },\n"
+            '    pools = { ["vehicle/test"] = { side = 2, kind = "vehicle", '
+            'type = "M-1 Abrams", count = 4 } },\n'
+            "} }\n" + str(dumps(self.expected, "EXPECTED")) + "\n" + before,
+            "Set up the test",
+        )
+        with TemporaryDirectory() as folder:
+            generator.inject_generated_script(
+                "reckoning_groups.lua", scripted_groups_lua(self.scripted)
+            )
+            generator.inject_plugins()
+            for name in ("harness.lua", script):
+                trigger = TriggerStart(comment=f"Load {name}")
+                key = mission.map_resource.add_resource_file(HERE / name)
+                trigger.add_action(DoScriptFile(key))
+                mission.triggerrules.triggers.append(trigger)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            mission.save(path)
+        generator.clean_up()
+
+
+def _add_attack(test: TestMission, kind: str, position: Point) -> None:
+    trucks = test.mission.vehicle_group(
+        test.russia, f"{kind} trucks", Unarmed.Ural_375, position, group_size=4
+    )
+    test.rename_units(trucks)
+    start = position.point_from_heading(270, 30000)
+    attackers = test.mission.flight_group_inflight(
+        test.usa, f"Attackers of {kind.lower()}", A_10A, start, 2500, 550, GroundAttack
+    )
+    for unit in attackers.units:
+        for pylon in (3, 4, 8, 9):
+            stations = getattr(A_10A, f"Pylon{pylon}")
+            unit.load_pylon(stations.Mk_82___500lb_GP_Bomb_LD)
+    ingress = attackers.add_waypoint(position.point_from_heading(270, 15000), 2500, 550)
+    ingress.tasks.append(OptROE(OptROE.Values.OpenFire))
+    ingress.tasks.append(AttackGroup(trucks.id))
+    attackers.add_waypoint(position.point_from_heading(270, 60000), 3000, 550)
+    if kind == "Scripted":
+        test.by_script(test.russia, trucks)
+
+
+def _add_escort(test: TestMission, kind: str, start: Point) -> None:
+    transport = test.mission.flight_group_inflight(
+        test.usa, f"{kind} transport", C_17A, start, 8000, 800, Transport
+    )
+    test.rename_units(transport)
+    transport.add_waypoint(start.point_from_heading(300, 200000), 8000, 800)
+    escort = test.mission.flight_group_inflight(
+        test.usa,
+        f"Escort of {kind.lower()}",
+        F_15C,
+        start.point_from_heading(210, 3000),
+        8500,
+        800,
+        Escort,
+    )
+    test.rename_units(escort)
+    escort.points[0].tasks.append(
+        EscortTaskAction(
+            group_id=transport.id, position={"x": -500.0, "y": 500.0, "z": 500.0}
+        )
+    )
+    # Where it goes if it has nobody to escort: the other way.
+    escort.add_waypoint(start.point_from_heading(120, 30000), 8500, 800)
+    if kind == "Scripted":
+        test.by_script(test.usa, transport)
+
+
+def _add_lift(test: TestMission, kind: str, position: Point) -> None:
+    infantry = test.mission.vehicle_group(
+        test.usa, f"{kind} infantry", Infantry.Soldier_M4, position
+    )
+    test.rename_units(infantry)
+    where = Vector2(position.x, position.y)
+    infantry.points[0].tasks.append(EmbarkToTransport(position=where, zone_radius=500))
+    helicopter = test.mission.flight_group_inflight(
+        test.usa,
+        f"Lift for {kind.lower()}",
+        UH_1H,
+        position.point_from_heading(270, 6000),
+        300,
+        180,
+        Transport,
+    )
+    test.rename_units(helicopter)
+    landing = helicopter.add_waypoint(position.point_from_heading(270, 40), 100, 150)
+    landing.tasks.append(
+        Embarking(
+            position=Vector2(landing.position.x, landing.position.y),
+            groupids=[infantry.id],
+            duration=300,
+        )
+    )
+    helicopter.add_waypoint(position.point_from_heading(270, 10000), 300, 180)
+    if kind == "Scripted":
+        test.by_script(test.usa, infantry)
+
+
+def _add_target(test: TestMission, kind: str, position: Point, flag: int) -> None:
+    target = test.mission.vehicle_group(
+        test.russia, f"{kind} target", Unarmed.Ural_375, position
+    )
+    test.rename_units(target)
+    trigger = TriggerOnce(Event.NoEvent, f"{kind} target is dead")
+    trigger.add_condition(GroupDead(target.id))
+    trigger.add_action(SetFlag(flag))
+    test.mission.triggerrules.triggers.append(trigger)
+    if kind == "Scripted":
+        test.by_script(test.russia, target)
+
+
+def make_scripted_groups_mission(folder: Path) -> Path:
+    test = TestMission()
+    senaki, kutaisi = test.airport("Senaki-Kolkhi"), test.airport("Kutaisi")
+    kobuleti = test.airport("Kobuleti")
+    _add_attack(test, "Scripted", test.point(senaki.x + 9000, senaki.y))
+    _add_attack(test, "Control", test.point(senaki.x - 9000, senaki.y + 4000))
+    _add_escort(test, "Scripted", test.point(kobuleti.x - 20000, kobuleti.y - 60000))
+    _add_escort(test, "Control", test.point(kobuleti.x + 40000, kobuleti.y - 60000))
+    _add_lift(test, "Scripted", test.point(senaki.x + 300, senaki.y))
+    _add_lift(test, "Control", test.point(kutaisi.x + 300, kutaisi.y))
+    _add_target(test, "Scripted", test.point(kobuleti.x + 300, kobuleti.y - 200), 71)
+    _add_target(test, "Control", test.point(kobuleti.x + 300, kobuleti.y + 200), 72)
+
+    ship = test.mission.ship_group(
+        test.usa,
+        "Scripted ship",
+        Dry_cargo_ship_1,
+        test.point(kobuleti.x, kobuleti.y - 30000),
+    )
+    test.rename_units(ship)
+    test.by_script(test.usa, ship)
+    for name, offset, at_start in (
+        ("Scripted late group", 500, True),
+        ("Scripted request", 700, False),
+    ):
+        group = test.mission.vehicle_group(
+            test.usa, name, Unarmed.M_818, test.point(kobuleti.x + offset, kobuleti.y)
+        )
+        test.rename_units(group)
+        group.late_activation = at_start
+        test.by_script(test.usa, group, at_start)
+
+    path = folder / "reckoning-test-1-scripted-groups.miz"
+    sizes = dumps({"Scripted trucks": 4, "Control trucks": 4}, "EXPECTED_SIZE")
+    test.save(path, "scripted_groups.lua", before=str(sizes))
+    return path
+
+
+def make_cohorts_mission(folder: Path) -> Path:
+    test = TestMission()
+    for kind, base in (("Scripted", "Kobuleti"), ("Control", "Senaki-Kolkhi")):
+        position = test.airport(base)
+        for name, offset in ((f"{kind} depot", 900), (f"{kind} hangar", 700)):
+            building = test.mission.static_group(
+                test.usa,
+                name,
+                Warehouse.Warehouse,
+                test.point(position.x + offset, position.y),
+            )
+            building.units[0].name = name
+        tanks: VehicleGroup = test.mission.vehicle_group(
+            test.usa,
+            f"{kind} tanks",
+            Armor.M_1_Abrams,
+            test.point(position.x + 1200, position.y),
+            group_size=2,
+        )
+        fighters: FlyingGroup[Any] = test.mission.flight_group_inflight(
+            test.usa, f"{kind} fighters", F_15C, position, 5000, 700
+        )
+        for template in (tanks, fighters):
+            test.rename_units(template)
+            template.late_activation = True
+            if kind == "Scripted":
+                test.by_script(test.usa, template)
+    path = folder / "reckoning-test-2-moose-reserves.miz"
+    test.save(path, "cohorts.lua")
+    return path
+
+
+def main(folder: Path = OUTPUT) -> None:
+    for make in (make_scripted_groups_mission, make_cohorts_mission):
+        print(make(folder))
+
+
+if __name__ == "__main__":
+    main(*(Path(a) for a in sys.argv[1:2]))

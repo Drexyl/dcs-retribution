@@ -44,6 +44,7 @@ from .ctldtemplategenerator import CtldTemplateGenerator
 from .luagenerator import LuaGenerator
 from .missiondata import MissionData
 from .rebelliongenerator import RebellionGenerator
+from .scriptedgroups import ScriptedGroupExtractor, ScriptedGroupsOption
 from .motorpoolpopulator import MotorpoolPopulator
 from .tgogenerator import TgoGenerator
 from .triggergenerator import TriggerGenerator
@@ -136,9 +137,14 @@ class MissionGenerator:
         TriggerGenerator(self.mission, self.game).generate()
         ForcedOptionsGenerator(self.mission, self.game).generate()
         VisualsGenerator(self.mission, self.game).generate()
-        LuaGenerator(
+        # Must run after everything that creates groups or refers to them.
+        self.mission_data.scripted_groups = ScriptedGroupExtractor(
+            self.mission, self.unit_map
+        ).extract(ScriptedGroupsOption.from_settings(self.game.settings))
+        lua_generator = LuaGenerator(
             self.game, self.mission, self.mission_data, self.radio_registry
-        ).generate()
+        )
+        lua_generator.generate()
         DrawingsGenerator(self.mission, self.game).generate()
 
         self.setup_combined_arms()
@@ -149,6 +155,7 @@ class MissionGenerator:
         self.generate_warehouses()
         output.parent.mkdir(parents=True, exist_ok=True)
         self.mission.save(output)
+        lua_generator.clean_up()
 
         return self.unit_map
 

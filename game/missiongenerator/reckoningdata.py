@@ -1,0 +1,274 @@
+"""What the live battlefield modules know about the campaign.
+
+Becomes the Lua table dcsRetribution.Reckoning, which the scripts read as
+RECKONING.data. Unlike the rest of dcsRetribution, numbers and booleans keep their type.
+Positions are x (north) and y (east), as in the mission file. Sides are coalition.side.
+
+    turn        number of the turn
+    theater     name of the map
+    fog         "off", "simple" or "full"
+    radio       by side: frequency (MHz) and modulation of its command net
+    bases       by id: name, airbase (its name in DCS, if it has one), kind, side, x, y,
+                operational
+    fronts      list: blue, red (base ids), x, y, heading (from Blue towards Red)
+    routes      list: kind ("road" or "sea"), from, to (base ids), points
+    squadrons   by id: name, side, base, type, owned, idle, tasks
+    pools       by id: side, kind ("aircraft" or "vehicle"), type, base, count. What
+                modules may spawn. See reckoning_reserves.lua
+    flights     by group name: side, task, frequency, package_frequency
+    sites       by id: name, side, category, base, x, y, groups
+    intel       by side, only with fog: by site id: level, x, y, radius, age. A module
+                must not tell a side about any other enemy site
+    owners      by group name: who controls it. See reckoning_claims.lua
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any, TYPE_CHECKING
+
+from dcs import Point
+
+from game.data.units import UnitClass
+from game.ground_forces.ai_ground_planner import reserve_armor_for
+from game.intel.knowledge import enemy_knowledge, fog_is_on
+from game.missiongenerator.luatables import lua_table
+from game.radio.radios import RadioFrequency, RadioRegistry
+from game.reservepools import aircraft_pool_id, vehicle_pool_id
+from game.theater import Player
+
+if TYPE_CHECKING:
+    from game import Game
+    from game.missiongenerator.missiondata import MissionData
+    from game.squadrons import Squadron
+
+
+def side_id(player: Player) -> int:
+    if player.is_neutral:
+        return 0
+    return 2 if player.is_blue else 1
+
+
+class ReckoningData:
+    def __init__(
+        self, game: Game, mission_data: MissionData, radio_registry: RadioRegistry
+    ) -> None:
+        self.game = game
+        self.mission_data = mission_data
+        self.radio_registry = radio_registry
+
+    def as_lua(self) -> str:
+        return lua_table(self.collect(), "dcsRetribution.Reckoning")
+
+    def collect(self) -> dict[str, Any]:
+        settings = self.game.settings
+        data: dict[str, Any] = {
+            "turn": self.game.turn,
+            "theater": self.game.theater.terrain.name,
+            "fog": settings.fog_of_war.name.lower(),
+            "radio": self._radio(),
+            "bases": self._bases(),
+            "fronts": self._fronts(),
+            "routes": self._routes(),
+            "squadrons": self._squadrons(),
+            "pools": self._pools(),
+            "flights": self._flights(),
+            "sites": self._sites(),
+            "owners": self._owners(),
+        }
+        if fog_is_on(self.game):
+            data["intel"] = self._intel()
+        return data
+
+    @staticmethod
+    def _position(point: Point) -> dict[str, float]:
+        return {"x": point.x, "y": point.y}
+
+    @staticmethod
+    def _frequency(frequency: RadioFrequency) -> dict[str, Any]:
+        return {
+            "frequency": frequency.mhz,
+            "modulation": 0 if frequency.modulation.name == "AM" else 1,
+        }
+
+    def _radio(self) -> dict[int, Any]:
+        return {
+            side_id(player): self._frequency(self.radio_registry.alloc_uhf())
+            for player in (Player.BLUE, Player.RED)
+        }
+
+    def _bases(self) -> dict[str, Any]:
+        bases = {}
+        for cp in self.game.theater.controlpoints:
+            base = {
+                "name": cp.name,
+                "kind": cp.cptype.name,
+                "side": side_id(cp.captured),
+                "operational": cp.runway_is_operational(),
+                **self._position(cp.position),
+            }
+            if cp.dcs_airport is not None:
+                base["airbase"] = cp.dcs_airport.name
+            bases[str(cp.id)] = base
+        return bases
+
+    def _fronts(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "blue": str(front.blue_cp.id),
+                "red": str(front.red_cp.id),
+                "heading": front.blue_forward_heading.degrees,
+                **self._position(front.position),
+            }
+            for front in self.game.theater.conflicts()
+        ]
+
+    def _routes(self) -> list[dict[str, Any]]:
+        routes = []
+        seen: set[tuple[str, frozenset[str]]] = set()
+        for cp in self.game.theater.controlpoints:
+            for kind, lanes in (("road", cp.convoy_routes), ("sea", cp.shipping_lanes)):
+                for other, points in lanes.items():
+                    key = (kind, frozenset([str(cp.id), str(other.id)]))
+                    # Each route is stored at both ends.
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    routes.append(
+                        {
+                            "kind": kind,
+                            "from": str(cp.id),
+                            "to": str(other.id),
+                            "points": [self._position(p) for p in points],
+                        }
+                    )
+        return routes
+
+    def _all_squadrons(self) -> Iterable[Squadron]:
+        for coalition in (self.game.blue, self.game.red):
+            yield from coalition.air_wing.iter_squadrons()
+
+    def _squadrons(self) -> dict[str, Any]:
+        return {
+            str(squadron.id): {
+                "name": str(squadron),
+                "side": side_id(squadron.player),
+                "base": str(squadron.location.id),
+                "type": squadron.aircraft.dcs_id,
+                "owned": squadron.owned_aircraft,
+                "idle": squadron.untasked_crewed_aircraft,
+                "tasks": sorted(
+                    t.value for t in squadron.auto_assignable_mission_types
+                ),
+            }
+            for squadron in self._all_squadrons()
+        }
+
+    def _pools(self) -> dict[str, Any]:
+        pools = {}
+        for squadron in self._all_squadrons():
+            if (count := squadron.untasked_crewed_aircraft) > 0:
+                pools[aircraft_pool_id(squadron)] = {
+                    "side": side_id(squadron.player),
+                    "kind": "aircraft",
+                    "type": squadron.aircraft.dcs_id,
+                    "base": str(squadron.location.id),
+                    "count": count,
+                }
+        for cp in self.game.theater.controlpoints:
+            if cp.captured.is_neutral:
+                continue
+            for unit_type, count in reserve_armor_for(cp).items():
+                pools[vehicle_pool_id(cp, unit_type)] = {
+                    "side": side_id(cp.captured),
+                    "kind": "vehicle",
+                    "type": unit_type.dcs_id,
+                    "base": str(cp.id),
+                    "count": count,
+                }
+        return pools
+
+    def _flights(self) -> dict[str, Any]:
+        flights = {}
+        for flight in self.mission_data.flights:
+            if not flight.group_name:
+                continue
+            data: dict[str, Any] = {
+                "side": side_id(flight.friendly),
+                "task": flight.flight_type.value,
+                "frequency": flight.intra_flight_channel.mhz,
+            }
+            if flight.package.frequency is not None:
+                data["package_frequency"] = flight.package.frequency.mhz
+            flights[flight.group_name] = data
+        return flights
+
+    def _sites(self) -> dict[str, Any]:
+        sites = {}
+        for cp in self.game.theater.controlpoints:
+            for tgo in cp.ground_objects:
+                sites[str(tgo.id)] = {
+                    "name": tgo.name,
+                    "side": side_id(cp.captured),
+                    "category": tgo.category,
+                    "base": str(cp.id),
+                    "groups": [g.group_name for g in tgo.groups],
+                    **self._position(tgo.position),
+                }
+        return sites
+
+    def _intel(self) -> dict[int, Any]:
+        intel: dict[int, Any] = {1: {}, 2: {}}
+        for cp in self.game.theater.controlpoints:
+            if cp.captured.is_neutral:
+                continue
+            for tgo in cp.ground_objects:
+                if (known := enemy_knowledge(tgo)) is None:
+                    continue
+                intel[side_id(cp.captured.opponent)][str(tgo.id)] = {
+                    "level": known.level.name.lower(),
+                    "radius": known.area_radius,
+                    "age": known.age,
+                    **self._position(known.position),
+                }
+        return intel
+
+    def _owners(self) -> dict[str, str]:
+        plugins = self.game.settings.plugins
+        owners = {}
+        if plugins.get("skynetiads"):
+            owners.update({name: "skynetiads" for name in self._iads_groups()})
+        if plugins.get("arty") or plugins.get("artymbot"):
+            owners.update({name: "artillery" for name in self._artillery_groups()})
+        if plugins.get("airboss"):
+            owners.update({c.group_name: "airboss" for c in self.mission_data.carriers})
+        for pilot in self.mission_data.csar_pilot_groups.values():
+            owners[pilot.group_name] = "csar"
+        for flight in self.mission_data.flights:
+            if flight.group_name:
+                owners[flight.group_name] = "campaign"
+        return owners
+
+    def _iads_groups(self) -> Iterable[str]:
+        group_by_unit = {
+            unit.unit_name: group.group_name
+            for tgo in self.game.theater.ground_objects
+            for group in tgo.groups
+            for unit in group.units
+        }
+        for node in self.game.theater.iads_network.skynet_nodes(self.game):
+            # Some nodes are named after a unit, others after the group.
+            yield group_by_unit.get(node.dcs_name, node.dcs_name)
+
+    def _artillery_groups(self) -> Iterable[str]:
+        for tgo in self.game.theater.ground_objects:
+            for group in tgo.groups:
+                if group.units and (unit_type := group.units[0].unit_type):
+                    if unit_type.unit_class is UnitClass.ARTILLERY:
+                        yield group.group_name
+        for front_line_group in (
+            self.mission_data.player_frontline_groups
+            + self.mission_data.enemy_frontline_groups
+        ):
+            if front_line_group.unit_type.unit_class is UnitClass.ARTILLERY:
+                yield front_line_group.group_name

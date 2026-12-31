@@ -1,0 +1,73 @@
+{
+    "nameInUI": "Reckoning battlefield (Moose)",
+    "descriptionInUI": "The framework that DCS:Reckoning's live battlefield modules run on: who controls which group, limited reserves, radio calls, F10 menus and results sent back to the campaign. A fault in one module can't stop the others or the mission.",
+    "defaultValue": true,
+    "specificOptions": [
+        {
+            "nameInUI": "Groups created by script at mission start",
+            "mnemonic": "scriptedGroups",
+            "defaultValue": "None",
+            "choices": [
+                "None",
+                "Convoys and cargo ships",
+                "Convoys, cargo ships and ground sites"
+            ]
+        },
+        {
+            "nameInUI": "Radio calls",
+            "mnemonic": "radioCalls",
+            "defaultValue": "Voice if SRS is set up",
+            "choices": [
+                "Voice if SRS is set up",
+                "Text only"
+            ]
+        },
+        {
+            "nameInUI": "Show text as well as voice",
+            "mnemonic": "textWithVoice",
+            "defaultValue": false
+        },
+        {
+            "nameInUI": "Diagnostics menu and detailed log",
+            "mnemonic": "diagnostics",
+            "defaultValue": false
+        }
+    ],
+    "scriptsWorkOrders": [
+        {
+            "file": "reckoning_core.lua",
+            "mnemonic": "reckoning_core"
+        },
+        {
+            "file": "reckoning_results.lua",
+            "mnemonic": "reckoning_results"
+        },
+        {
+            "file": "reckoning_claims.lua",
+            "mnemonic": "reckoning_claims"
+        },
+        {
+            "file": "reckoning_reserves.lua",
+            "mnemonic": "reckoning_reserves"
+        },
+        {
+            "file": "reckoning_spawner.lua",
+            "mnemonic": "reckoning_spawner"
+        },
+        {
+            "file": "reckoning_radio.lua",
+            "mnemonic": "reckoning_radio"
+        },
+        {
+            "file": "reckoning_menus.lua",
+            "mnemonic": "reckoning_menus"
+        }
+    ],
+    "configurationWorkOrders": [
+        {
+            "file": "reckoning_start.lua",
+            "mnemonic": "reckoning_start"
+        }
+    ],
+    "otherResourceFiles": []
+}

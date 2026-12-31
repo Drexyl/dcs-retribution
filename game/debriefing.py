@@ -18,6 +18,7 @@ from uuid import UUID
 
 from game.dcs.aircrafttype import AircraftType
 from game.dcs.groundunittype import GroundUnitType
+from game.reckoningresults import ReckoningResults
 from game.theater import Airfield, ControlPoint, Player
 
 if TYPE_CHECKING:
@@ -157,6 +158,9 @@ class StateData:
     #: Unit names of recorded ejections, even those without a usable position.
     ejected_unit_names: set[str] = field(default_factory=set)
 
+    #: What the live battlefield modules reported. Empty for older state files.
+    reckoning: ReckoningResults = ReckoningResults()
+
     @classmethod
     def from_json(cls, data: Dict[str, Any], unit_map: UnitMap) -> StateData:
         def clean_unit_list(unit_list: List[Any]) -> List[str]:
@@ -231,6 +235,7 @@ class StateData:
             ejected_unit_names=ejected_unit_names,
             rescued_pilot_ids=[str(x) for x in data.get("csar_rescued", [])],
             rescued_ejectees=rescued_ejectees,
+            reckoning=ReckoningResults.from_json(data.get("reckoning")),
         )
 
 

@@ -4,6 +4,7 @@ import logging
 import os
 from abc import ABC, abstractmethod
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Optional
 
 from dcs import Mission
@@ -14,7 +15,7 @@ from dcs.triggers import TriggerStart
 from game.ato import FlightType
 from game.data.units import UnitClass
 from game.dcs.aircrafttype import AircraftType
-from game.intel.knowledge import enemy_knowledge, fog_is_on
+from game.intel.knowledge import enemy_knowledge, fog_is_on, known_name
 from game.missiongenerator.aircraft.waypoints.csarpickup import (
     HOVER_ALTITUDE,
     HOVER_DURATION_SECONDS,
@@ -30,6 +31,8 @@ from game.theater import TheaterGroundObject
 from game.theater.iadsnetwork.iadsrole import IadsRole
 from game.utils import escape_string_for_lua
 from .missiondata import MissionData
+from .reckoningdata import ReckoningData
+from .scriptedgroups import scripted_groups_lua
 
 if TYPE_CHECKING:
     from game import Game
@@ -48,6 +51,7 @@ class LuaGenerator:
         self.mission_data = mission_data
         self.radio_registry = radio_registry
         self.plugin_scripts: list[str] = []
+        self.generated_files: Optional[TemporaryDirectory[str]] = None
 
     def generate(self) -> None:
         ewrj_triggers = [
@@ -190,6 +194,10 @@ class LuaGenerator:
                     flight_target_type = None
                     if isinstance(flight_target, TheaterGroundObject):
                         flight_target_name = flight_target.obj_name
+                        if fog_is_on(self.game):
+                            flight_target_name = known_name(
+                                self.game.blue, flight_target
+                            )
                         flight_target_type = (
                             flight_type + f" TGT ({flight_target.category})"
                         )
@@ -319,6 +327,39 @@ class LuaGenerator:
         trigger = TriggerStart(comment="Set DCS Retribution data")
         trigger.add_action(DoScript(String(lua_data.create_operations_lua())))
         self.mission.triggerrules.triggers.append(trigger)
+
+        if self.game.settings.plugins.get("reckoning"):
+            self.generate_reckoning_data()
+
+    def generate_reckoning_data(self) -> None:
+        data = ReckoningData(self.game, self.mission_data, self.radio_registry)
+        self.inject_lua_trigger(data.as_lua(), "Set DCS:Reckoning data")
+        if self.mission_data.scripted_groups:
+            self.inject_generated_script(
+                "reckoning_groups.lua",
+                scripted_groups_lua(self.mission_data.scripted_groups),
+            )
+
+    def inject_generated_script(self, name: str, contents: str) -> None:
+        """Loads a script that is written for this mission.
+
+        Only for large ones. The file has to exist until the mission is saved, so call
+        clean_up after that.
+        """
+        if self.generated_files is None:
+            self.generated_files = TemporaryDirectory(ignore_cleanup_errors=True)
+        path = Path(self.generated_files.name, name)
+        path.write_text(contents, encoding="utf-8")
+        trigger = TriggerStart(comment=f"Load {name}")
+        trigger.add_action(
+            DoScriptFile(self.mission.map_resource.add_resource_file(path))
+        )
+        self.mission.triggerrules.triggers.append(trigger)
+
+    def clean_up(self) -> None:
+        if self.generated_files is not None:
+            self.generated_files.cleanup()
+            self.generated_files = None
 
     def generate_csar_data(self, lua_data: LuaData) -> None:
         """Injects Ops.CSAR data into the dcsRetribution table.

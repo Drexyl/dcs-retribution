@@ -69,6 +69,20 @@ function write_state()
         ["csar_rescued"] = csar_rescued,
         ["csar_rescued_details"] = csar_rescued_details,
     }
+    -- What the live battlefield reports. A fault there must not cost the losses above,
+    -- so make sure that it can be written at all.
+    if RECKONING and RECKONING.results then
+        local exported, results = pcall(function()
+            local report = RECKONING.results:export()
+            json:encode(report)
+            return report
+        end)
+        if exported then
+            game_state["reckoning"] = results
+        else
+            logger:error("Could not export the Reckoning results: " .. tostring(results))
+        end
+    end
     local ok, write_error = pcall(function()
         fp:write(json:encode(game_state))
     end)

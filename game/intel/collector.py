@@ -163,6 +163,27 @@ class IntelCollector:
                     level = IntelLevel.IDENTIFIED
                     self._observe(captor, tgo, level, IntelSource.CAPTURED_BASE, turn)
 
+        self._file_live_reports(debriefing, turn)
+
+    def _file_live_reports(self, debriefing: Debriefing, turn: int) -> None:
+        """Files what the live battlefield modules found out during the mission."""
+        sites = {
+            coalition.player: {tgo.id: tgo for tgo in self._enemy_sites(coalition)}
+            for coalition in (self.game.blue, self.game.red)
+        }
+        for report in debriefing.state_data.reckoning.intel:
+            tgo = sites[report.side].get(report.site)
+            if tgo is None:
+                # The site changed hands, or was never the enemy's.
+                continue
+            self._observe(
+                self.game.coalition_for(report.side),
+                tgo,
+                report.level,
+                report.source,
+                turn,
+            )
+
     def _debrief(self, coalition: Coalition, flight: Flight, turn: int) -> None:
         points = [
             ShapelyPoint(w.position.x, w.position.y)

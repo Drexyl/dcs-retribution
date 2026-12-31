@@ -10,6 +10,7 @@ from dcs.unitgroup import ShipGroup
 from game.dcs.aircrafttype import AircraftType
 from game.dcs.groundunittype import GroundUnitType
 from game.missiongenerator.aircraft.flightdata import FlightData
+from game.missiongenerator.scriptedgroups import ScriptedGroup
 from game.runways import RunwayData
 
 if TYPE_CHECKING:
@@ -168,3 +169,5 @@ class MissionData:
     #: DownedPilot's id (as a string). Used to wire the rescue helicopter's
     #: Embarking task to the right pilot, and to hand the group to Ops.CSAR.
     csar_pilot_groups: dict[str, CsarPilotGroupInfo] = field(default_factory=dict)
+    #: Groups that aren't in the mission file, but are created by script.
+    scripted_groups: list[ScriptedGroup] = field(default_factory=list)

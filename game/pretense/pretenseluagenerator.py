@@ -76,7 +76,6 @@ class PretenseLuaGenerator(LuaGenerator):
         self.game = game
         self.mission = mission
         self.mission_data = mission_data
-        self.plugin_scripts: list[str] = []
 
     def generate(self) -> None:
         ewrj_triggers = [
@@ -92,6 +91,9 @@ class PretenseLuaGenerator(LuaGenerator):
     def generate_plugin_data(self) -> None:
         super().generate_plugin_data()
         # Add any custom plugin data for pretense below...
+
+    def generate_reckoning_data(self) -> None:
+        """Pretense has its own logistics and spawns. The live modules stay idle."""
 
     @staticmethod
     def generate_sam_from_preset(

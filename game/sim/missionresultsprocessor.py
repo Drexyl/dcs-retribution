@@ -10,6 +10,7 @@ from game.debriefing import Debriefing
 from game.ground_forces.combat_stance import CombatStance
 from game.intel.collector import IntelCollector
 from game.profiling import logged_duration
+from game.reservepools import aircraft_pool_id, vehicle_pool_id
 from game.squadrons import Pilot
 from game.squadrons.csarservice import CsarService
 from game.squadrons.downedpilot import DownedPilot
@@ -19,6 +20,7 @@ from ..ato.airtaaskingorder import AirTaskingOrder
 
 if TYPE_CHECKING:
     from game.ato.flight import Flight
+    from game.squadrons import Squadron
 
     from ..game import Game
 
@@ -57,6 +59,8 @@ class MissionResultsProcessor:
                 self.commit_cargo_ship_losses(debriefing)
             with logged_duration("commit_airlift_losses"):
                 self.commit_airlift_losses(debriefing)
+            with logged_duration("commit_reserve_losses"):
+                self.commit_reserve_losses(debriefing, events)
             with logged_duration("commit_ground_losses"):
                 self.commit_ground_losses(debriefing, events)
             with logged_duration("commit_damaged_runways"):
@@ -351,6 +355,59 @@ class MissionResultsProcessor:
             # Refresh the motorpool projection so the depleted TGO is republished
             # in the operation's single accumulator.
             events.update_motorpools_at(control_point)
+
+    def commit_reserve_losses(
+        self, debriefing: Debriefing, events: GameUpdateEvents
+    ) -> None:
+        """Takes what the live battlefield modules lost off the inventories."""
+        debriefing.state_data.reckoning.log_problems()
+        squadrons = {
+            aircraft_pool_id(squadron): squadron
+            for coalition in (self.game.blue, self.game.red)
+            for squadron in coalition.air_wing.iter_squadrons()
+        }
+        armor = {
+            vehicle_pool_id(cp, unit_type): (cp, unit_type)
+            for cp in self.game.theater.controlpoints
+            for unit_type in cp.base.armor
+        }
+        for use in debriefing.state_data.reckoning.reserves:
+            if use.lost == 0:
+                continue
+            # Reserves also stand around in the mission, whether a module used them or
+            # not. Those losses were already counted, and both together can't be more
+            # than there were in reserve.
+            if (squadron := squadrons.get(use.pool)) is not None:
+                idle = squadron.untasked_aircraft - self._idle_losses(
+                    debriefing, squadron
+                )
+                lost = max(0, min(use.lost, idle, squadron.owned_aircraft))
+                squadron.owned_aircraft -= lost
+                squadron.destroyed_aircraft += lost
+                logging.info(f"{lost} reserve {squadron.aircraft} lost by {squadron}")
+            elif (vehicles := armor.get(use.pool)) is not None:
+                cp, unit_type = vehicles
+                lost = min(use.lost, cp.base.total_units_of_type(unit_type))
+                if use.size is not None:
+                    parked = sum(
+                        loss.origin is cp and loss.unit_type == unit_type
+                        for loss in debriefing.motorpool_losses
+                    )
+                    lost = max(0, min(lost, use.size - parked))
+                cp.base.armor[unit_type] -= lost
+                events.update_motorpools_at(cp)
+                logging.info(f"{lost} reserve {unit_type} lost from {cp}")
+            else:
+                logging.warning(f"Losses reported from unknown reserve {use.pool}")
+
+    @staticmethod
+    def _idle_losses(debriefing: Debriefing, squadron: Squadron) -> int:
+        """Aircraft without orders that were destroyed where they were parked."""
+        tasked = {id(package) for package in squadron.coalition.ato.packages}
+        return sum(
+            loss.flight.squadron is squadron and id(loss.flight.package) not in tasked
+            for loss in debriefing.air_losses.losses
+        )
 
     @staticmethod
     def commit_convoy_losses(debriefing: Debriefing) -> None:

@@ -1,0 +1,61 @@
+-- Loads the campaign's data, creates the groups that aren't in the mission file and
+-- starts the modules. Runs after the settings were set.
+
+-- A module that shows what the framework is doing. Useful in bug reports.
+RECKONING.module({
+    name = "diagnostics",
+    enabled = function()
+        return RECKONING.option("diagnostics")
+    end,
+    start = function(self)
+        local function report()
+            local lines = {}
+            for _, name in ipairs(RECKONING.module_names) do
+                local module = RECKONING.modules[name]
+                lines[#lines + 1] =
+                    string.format("%s: %s, %d errors", name, module.state, module.errors)
+            end
+            local spawned = RECKONING.results.spawned
+            lines[#lines + 1] = string.format(
+                "Groups created: %d, failed: %d, other id: %d",
+                spawned.count,
+                #spawned.failed,
+                #spawned.renumbered
+            )
+            lines[#lines + 1] =
+                "Voice: " .. (RECKONING.radio:has_voice() and "SRS" or "text only")
+            return table.concat(lines, "\n")
+        end
+        for _, side in ipairs({ coalition.side.BLUE, coalition.side.RED }) do
+            RECKONING.menus:command(self, side, "Diagnostics", "Status", function()
+                trigger.action.outTextForCoalition(side, report(), 20)
+                RECKONING.log:info("Status\n%s", report())
+            end)
+            RECKONING.menus:command(self, side, "Diagnostics", "Radio check", function()
+                RECKONING.radio:say({
+                    side = side,
+                    from = "Reckoning",
+                    text = "Radio check. Reckoning is on the air.",
+                })
+            end)
+        end
+    end,
+})
+
+RECKONING.data = dcsRetribution and dcsRetribution.Reckoning or {}
+RECKONING.guard("Loading the reserves", function()
+    RECKONING.reserves:load(RECKONING.data.pools)
+end)
+RECKONING.guard("Creating groups", function()
+    RECKONING.spawner:load(RECKONING_GROUPS)
+end)
+RECKONING_GROUPS = nil
+
+timer.scheduleFunction(function()
+    RECKONING.started = true
+    for _, name in ipairs(RECKONING.module_names) do
+        RECKONING.start_module(RECKONING.modules[name])
+    end
+    RECKONING.log:info("Ready")
+    return nil
+end, nil, timer.getTime() + RECKONING.START_DELAY)
