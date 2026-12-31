@@ -29,7 +29,7 @@ import textwrap
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, TYPE_CHECKING, Tuple
+from typing import Dict, Iterator, List, Mapping, Optional, TYPE_CHECKING, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 from dcs.mission import Mission
@@ -347,8 +347,11 @@ class BriefingPage(KneeboardPage):
         weather: Weather,
         start_time: datetime.datetime,
         dark_kneeboard: bool,
+        atis: Mapping[str, RadioFrequency],
     ) -> None:
         self.flight = flight
+        #: ATIS frequencies by the name of the airfield.
+        self.atis = atis
         self.bullseye = bullseye
         self.weather = weather
         self.start_time = start_time
@@ -512,6 +515,8 @@ class BriefingPage(KneeboardPage):
         atc = ""
         if runway.atc is not None:
             atc = self.format_frequency(runway.atc)
+        if (atis := self.atis.get(runway.airfield_name)) is not None:
+            atc = f"{atc}\nATIS {atis}".strip()
         if runway.tacan is None:
             tacan = ""
         else:
@@ -896,8 +901,14 @@ class NotesPage(KneeboardPage):
 class KneeboardGenerator(MissionInfoGenerator):
     """Creates kneeboard pages for each client flight in the mission."""
 
-    def __init__(self, mission: Mission, game: "Game") -> None:
+    def __init__(
+        self,
+        mission: Mission,
+        game: "Game",
+        atis: Optional[Mapping[str, RadioFrequency]] = None,
+    ) -> None:
         super().__init__(mission, game)
+        self.atis = atis or {}
         self.dark_kneeboard = self.game.settings.generate_dark_kneeboard and (
             self.mission.start_time.hour > 19 or self.mission.start_time.hour < 7
         )
@@ -981,6 +992,7 @@ class KneeboardGenerator(MissionInfoGenerator):
                 self.game.conditions.weather,
                 zoned_time,
                 self.dark_kneeboard,
+                self.atis,
             ),
             SupportPage(
                 flight,

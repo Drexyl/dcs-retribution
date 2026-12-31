@@ -34,6 +34,26 @@
             "defaultValue": true
         },
         {
+            "nameInUI": "Carriers turn into the wind for launches and recoveries, and return to their area (not with Airboss)",
+            "mnemonic": "carriers",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Weather and runway information (ATIS) for the airfields that players use",
+            "mnemonic": "atis",
+            "defaultValue": true
+        },
+        {
+            "nameInUI": "Airfield traffic control for players",
+            "mnemonic": "airfieldControl",
+            "defaultValue": "Off",
+            "choices": [
+                "Off",
+                "Taxi speed warnings",
+                "Tower (taxi, take-off and landing clearance)"
+            ]
+        },
+        {
             "nameInUI": "Report and mark what aircraft find (fog of war)",
             "mnemonic": "liveIntel",
             "defaultValue": true
@@ -199,6 +219,14 @@
         {
             "file": "reckoning_supply.lua",
             "mnemonic": "reckoning_supply"
+        },
+        {
+            "file": "reckoning_airfields.lua",
+            "mnemonic": "reckoning_airfields"
+        },
+        {
+            "file": "reckoning_carriers.lua",
+            "mnemonic": "reckoning_carriers"
         }
     ],
     "configurationWorkOrders": [

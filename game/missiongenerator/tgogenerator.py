@@ -779,6 +779,7 @@ class GenericCarrierGenerator(GroundObjectGenerator):
                         link4_freq=link4,
                         blue=self.control_point.captured,
                         ship_group=ship_group,
+                        base=self.control_point,
                     )
                 )
 

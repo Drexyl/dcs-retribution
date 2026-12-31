@@ -18,6 +18,7 @@ from game.runways import RunwayData
 if TYPE_CHECKING:
     from game.radio.radios import RadioFrequency
     from game.radio.tacan import TacanChannel
+    from game.theater import ControlPoint
     from game.theater.player import Player
     from game.utils import Distance
     from uuid import UUID
@@ -64,6 +65,7 @@ class CarrierInfo(UnitInfo):
     icls_channel: int | None
     link4_freq: RadioFrequency | None
     ship_group: ShipGroup
+    base: ControlPoint
 
 
 @dataclass
@@ -177,5 +179,7 @@ class MissionData:
     alert_jets: list[AlertJet] = field(default_factory=list)
     #: Front line groups that move, whose routes the mission script checks for water.
     moving_front_line_groups: list[str] = field(default_factory=list)
+    #: The ATIS frequencies of the airfields that players use, by their names.
+    atis: dict[str, RadioFrequency] = field(default_factory=dict)
     #: Groups that the mission script helps if they get stuck.
     movers: list[Mover] = field(default_factory=list)

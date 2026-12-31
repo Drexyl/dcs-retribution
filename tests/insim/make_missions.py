@@ -18,13 +18,23 @@ from dcs.countries import Russia, USA
 from dcs.helicopters import Mi_8MT, UH_1H
 from dcs.lua.serialize import dumps
 from dcs.mapping import LatLng, Vector2
-from dcs.planes import A_10A, C_17A, E_3A, F_14B, F_15C, MQ_9_Reaper, MiG_29A
+from dcs.planes import (
+    A_10A,
+    C_17A,
+    E_3A,
+    FA_18C_hornet,
+    F_14B,
+    F_15C,
+    MQ_9_Reaper,
+    MiG_29A,
+)
 from dcs.point import MovingPoint, PointAction
-from dcs.ships import Dry_cargo_ship_1, PERRY
+from dcs.ships import CVN_71, Dry_cargo_ship_1, PERRY
 from dcs.statics import Warehouse
 from dcs.task import (
     AWACS,
     AWACSTaskAction,
+    ActivateBeaconCommand,
     CAP,
     AttackGroup,
     Embarking,
@@ -47,6 +57,7 @@ from dcs.action import DoScript, DoScriptFile
 from dcs.translation import String
 from dcs.unitgroup import FlyingGroup, MovingGroup, VehicleGroup
 from dcs.vehicles import AirDefence, Armor, Infantry, Unarmed
+from dcs.weather import Wind
 
 from game import Game
 from game.ground_forces.ai_ground_planner import CombatGroupRole
@@ -979,6 +990,107 @@ def make_logistics_mission(folder: Path) -> Path:
     return path
 
 
+def make_airfields_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    airport = mission.terrain.airports["Kutaisi"]
+    kutaisi = test.airport("Kutaisi")
+    # From the west, so that the carrier has the open sea in front of it.
+    mission.weather.wind_at_ground = Wind(90, 5)
+
+    # An AI flight that the tower must leave alone.
+    circuit = mission.flight_group_from_airport(
+        test.usa, "Circuit", F_15C, airport, CAP
+    )
+    circuit.add_waypoint(kutaisi.point_from_heading(90, 25000), 2500, 650)
+    circuit.add_waypoint(kutaisi.point_from_heading(130, 25000), 2500, 650)
+    circuit.land_at(airport)
+    test.rename_units(circuit)
+
+    start = test.point(-330000, 600000)
+    finish = start.point_from_heading(270, 70000)
+    speed = 25 / 1.94384
+    carrier = mission.ship_group(test.usa, "Carrier", CVN_71, start)
+    escort = mission.ship("Escort", PERRY)
+    escort.position = start.point_from_heading(200, 2500)
+    carrier.add_unit(escort)
+    test.rename_units(carrier)
+    carrier.add_waypoint(finish, speed * 3.6)
+    carrier.points[0].speed = speed
+    carrier.points[0].tasks.append(
+        ActivateBeaconCommand(74, "X", "TRO", True, carrier.units[0].id, aa=False)
+    )
+
+    # It comes back to the carrier after half an hour.
+    hornet = mission.flight_group_inflight(
+        test.usa,
+        "Hornet",
+        FA_18C_hornet,
+        start.point_from_heading(0, 60000),
+        3000,
+        700,
+        CAP,
+    )
+    hornet.late_activation = True
+    hornet.add_waypoint(start.point_from_heading(0, 40000), 3000, 650)
+    landing = hornet.add_waypoint(start, 0, 300)
+    landing.type, landing.action = "Land", PointAction.Landing
+    setattr(landing, "helipad_id", carrier.units[0].id)
+    setattr(landing, "link_unit", carrier.units[0].id)
+    test.rename_units(hornet)
+
+    for name, kind in (("Player Eagle", F_15C), ("Player Hawg", A_10A)):
+        mission.flight_group_from_airport(test.usa, name, kind, airport).set_client()
+    mission.flight_group_from_unit(
+        test.usa, "Player Hornet", FA_18C_hornet, carrier
+    ).set_client()
+
+    fields = [
+        {
+            "base": "Kutaisi",
+            "name": "Kutaisi",
+            "airbase": "Kutaisi",
+            "side": 2,
+            "x": kutaisi.x,
+            "y": kutaisi.y,
+            "atis": {"frequency": 119.5, "modulation": 0},
+            "tower": {"frequency": 263.0, "modulation": 0},
+            "tacan": 44,
+            "ils": [{"frequency": 109.75, "runway": "08"}],
+        }
+    ]
+    carriers = [
+        {
+            "name": "CVN-71",
+            "base": "CVN-71",
+            "side": 2,
+            "group": "Carrier",
+            "unit": "Carrier-1",
+            "frequency": 305.0,
+            "modulation": 0,
+            "tacan": "74X TRO",
+            "start": {"x": start.x, "y": start.y},
+            "finish": {"x": finish.x, "y": finish.y},
+            "course": 270,
+            "speed": speed,
+            "windows": [],
+        }
+    ]
+    path = folder / "reckoning-test-9-airfields.miz"
+    test.save(
+        path,
+        "airfields.lua",
+        before="\n".join(
+            [
+                lua_table(fields, "dcsRetribution.Reckoning.airfields"),
+                lua_table(carriers, "dcsRetribution.Reckoning.carriers"),
+            ]
+        ),
+        options={"airfieldControl": "Tower (taxi, take-off and landing clearance)"},
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
@@ -989,6 +1101,7 @@ def main(folder: Path = OUTPUT) -> None:
         make_recon_mission,
         make_air_defence_mission,
         make_logistics_mission,
+        make_airfields_mission,
     ):
         print(make(folder))
 

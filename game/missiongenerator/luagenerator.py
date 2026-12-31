@@ -333,7 +333,12 @@ class LuaGenerator:
             self.generate_reckoning_data()
 
     def generate_reckoning_data(self) -> None:
-        data = ReckoningData(self.game, self.mission_data, self.radio_registry)
+        data = ReckoningData(
+            self.game,
+            self.mission_data,
+            self.radio_registry,
+            self.mission.start_time,
+        )
         self.inject_lua_trigger(data.as_lua(), "Set DCS:Reckoning data")
         if self.mission_data.scripted_groups:
             self.inject_generated_script(

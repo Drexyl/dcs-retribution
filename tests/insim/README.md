@@ -39,6 +39,15 @@ missile site without missiles holds its fire until some arrive, and whether supp
 appear. Lines with "measured" show what DCS does with the fuel in an airfield's warehouse.
 Fly the Huey or Mi-8 at Kutaisi to Senaki to try the "Supplies" menu.
 
+`reckoning-test-9-airfields` takes an hour (15 minutes at 4x). It shows whether an AI
+flight still starts and lands at an airfield with a tower, whether that tower counts it as
+traffic, and whether a carrier turns into the wind for a request and for an aircraft that
+comes to land, and goes back afterwards. The rest needs a player at Kutaisi and one on the
+carrier: the "Airfield information", "Carriers" and tower menus, ATIS on 119.5 and tower on
+263.0 over SRS, and whether the carrier's TACAN (74X) still works after it has turned.
+Take the Hornet on the carrier only after the results are in, because a player on deck
+makes the carrier turn as well.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

@@ -39,12 +39,21 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
                 planned flights need of them)
                 silent: list of group and base, for sites out of missiles. See
                 reckoning_supply.lua
+    airfields   list, those that players use: base, name, airbase (its name in DCS),
+                side, x, y, atis and tower (frequency and modulation), tacan (number of
+                an X channel), ils: list of frequency and runway. See
+                reckoning_airfields.lua
+    carriers    list, those that the script may steer: name, base, side, group, unit,
+                frequency, modulation, tacan (text), start, finish (of the lane that is
+                free of land), course (true), speed (m/s), and windows: list of from and
+                to (seconds), when aircraft launch or land. See reckoning_carriers.lua
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Any, TYPE_CHECKING
 
 from dcs import Point
@@ -60,6 +69,11 @@ from game.logistics.depot import Depot, supplies_enabled
 from game.logistics.effects import out_of_missiles
 from game.logistics.needs import uses_missiles_of_base
 from game.logistics.stock import Stock
+from game.missiongenerator.airoperations import (
+    airboss_steers,
+    airfields_as_lua,
+    carriers_as_lua,
+)
 from game.missiongenerator.airdefence import AirDefenceData, AirDefenceEngine
 from game.missiongenerator.luatables import lua_table
 from game.radio.radios import RadioFrequency, RadioRegistry
@@ -81,11 +95,16 @@ def side_id(player: Player) -> int:
 
 class ReckoningData:
     def __init__(
-        self, game: Game, mission_data: MissionData, radio_registry: RadioRegistry
+        self,
+        game: Game,
+        mission_data: MissionData,
+        radio_registry: RadioRegistry,
+        start_time: datetime,
     ) -> None:
         self.game = game
         self.mission_data = mission_data
         self.radio_registry = radio_registry
+        self.start_time = start_time
         self.air_defence = AirDefenceData(game)
 
     def as_lua(self) -> str:
@@ -110,6 +129,8 @@ class ReckoningData:
             "air_defence": self._air_defence(),
             "awacs": self._awacs(),
             "alert": self._alert(),
+            "airfields": airfields_as_lua(self.game, self.mission_data),
+            "carriers": carriers_as_lua(self.game, self.mission_data, self.start_time),
             "owners": self._owners(),
         }
         if fog_is_on(self.game):
@@ -369,10 +390,13 @@ class ReckoningData:
         elif engine is AirDefenceEngine.MOOSE:
             controlled = self.air_defence.controlled_groups()
             owners.update({name: "airdefence" for name in controlled})
+        for carrier in self.mission_data.carriers:
+            # Those only tell a carrier when to use its radar and missiles.
+            owners.pop(carrier.group_name, None)
+            if airboss_steers(self.game.settings, carrier):
+                owners[carrier.group_name] = "airboss"
         if plugins.get("arty") or plugins.get("artymbot"):
             owners.update({name: "artillery" for name in self._artillery_groups()})
-        if plugins.get("airboss"):
-            owners.update({c.group_name: "airboss" for c in self.mission_data.carriers})
         for pilot in self.mission_data.csar_pilot_groups.values():
             owners[pilot.group_name] = "csar"
         for flight in self.mission_data.flights:

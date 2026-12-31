@@ -34,6 +34,7 @@ from game.settings.logistics import LogisticsLevel
 from game.theater import Airfield
 from game.theater.bullseye import Bullseye
 from game.unitmap import UnitMap
+from .airoperations import assign_atis_frequencies
 from .briefinggenerator import BriefingGenerator, MissionInfoGenerator
 from .cargoshipgenerator import CargoShipGenerator
 from .convoygenerator import ConvoyGenerator
@@ -135,6 +136,9 @@ class MissionGenerator:
         # groups have to exist before flight waypoints are built.
         CsarGenerator(self.mission, self.game, self.mission_data).generate()
         self.generate_air_units(tgo_generator)
+        self.mission_data.atis = assign_atis_frequencies(
+            self.game, self.mission_data, self.radio_registry
+        )
         if self.game.settings.plugin_option("ctld"):
             CtldTemplateGenerator(self.mission, self.game, self.mission_data).generate()
 
@@ -406,7 +410,7 @@ class MissionGenerator:
         """Generates subscribed MissionInfoGenerator objects."""
         mission_data = self.mission_data
         gens: list[MissionInfoGenerator] = [
-            KneeboardGenerator(self.mission, self.game),
+            KneeboardGenerator(self.mission, self.game, self.mission_data.atis),
             BriefingGenerator(self.mission, self.game),
         ]
         runways = mission_data.runways

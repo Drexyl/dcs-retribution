@@ -133,7 +133,10 @@ world = {
     }),
     BirthPlace = enums({ wsBirthPlace_Air = 1 }),
     VolumeType = enums(),
-    weather = enums(),
+    weather = enums({
+        getFogVisibilityDistance = function() return 0 end,
+        getFogThickness = function() return 0 end,
+    }),
     addEventHandler = function(handler) event_handlers[#event_handlers + 1] = handler end,
     removeEventHandler = function(handler)
         for i = #event_handlers, 1, -1 do

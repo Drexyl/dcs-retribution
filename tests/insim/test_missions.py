@@ -16,6 +16,7 @@ from game.theater.landmap import load_landmap
 from game.theater.pathing import sea_paths
 from tests.missiongenerator.dcsworld import DcsWorld
 from .make_missions import (
+    make_airfields_mission,
     make_logistics_mission,
     make_air_defence_mission,
     make_cohorts_mission,
@@ -223,6 +224,53 @@ def test_air_defence_mission(tmp_path: Path) -> None:
     assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
     assert len(passed) == 16
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_airfields_mission(tmp_path: Path) -> None:
+    airport = Caucasus().airports["Kutaisi"]
+    x, y = airport.position.x, airport.position.y
+    airbase = f"mock.add_airbase([[Kutaisi]], {airport.id}, {x}, {y}, 2, 2)"
+    world = DcsWorld(make_airfields_mission(tmp_path), tmp_path, airbase)
+    world.execute("""
+        function reports(event, name)
+            local unit = Unit.getByName(name)
+            mock.event({ id = world.event[event], initiator = unit,
+                place = mock.airbases[1] })
+        end
+        function steam(heading, speed)
+            local ship = Unit.getByName("Carrier-1")
+            ship.heading, ship.speed = math.rad(heading), speed
+        end
+        circuit, hornet = Unit.getByName("Circuit-1"), Unit.getByName("Hornet-1")
+        circuit.on_ground, home = true, { circuit.x, circuit.y }
+        Unit.getByName("Player Hornet Pilot #1").on_ground = true
+        steam(270, 6)
+        """)
+    world.advance(299)
+    assert world.eval("RECKONING.carriers.ships[1].order") == "box"
+    world.advance(30)
+    assert world.eval("RECKONING.carriers.ships[1].order") == "wind"
+    world.execute("steam(270, 12.5) reports('S_EVENT_TAKEOFF', 'Circuit-1')")
+    world.advance(700)
+    assert world.eval("RECKONING.carriers.ships[1].order") == "box"
+    world.execute("steam(90, 9)")
+    world.advance(800)
+    world.execute("""
+        local ship = Unit.getByName("Carrier-1")
+        hornet.x, hornet.y, hornet.alt = ship.x, ship.y + 5000, 300
+        steam(270, 12.5)
+        reports('S_EVENT_LAND', 'Circuit-1')
+        """)
+    world.advance(60)
+    world.execute("reports('S_EVENT_LAND', 'Hornet-1')")
+    world.advance(1800)
+    failed = {n for n, ok in results(world).items() if not ok}
+    # Nothing really moves here.
+    assert failed <= {"the tower sees it take off", "the tower sees it land"}
+    assert len(results(world)) == 13
+    problems = world.errors + world.lines_with("Error in FSM handler")
+    assert not [e for e in problems if "script error" in e or "RECKONING|" in e]
+    assert not [e for e in problems if "FSM" in e]
 
 
 def test_logistics_mission(tmp_path: Path) -> None:
