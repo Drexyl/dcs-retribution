@@ -237,6 +237,8 @@ class IntelCollector:
         turn: int,
     ) -> None:
         """Files the pictures that were taken between some points."""
+        from game.theater import OffMapSpawn
+
         if not run:
             return
         points = [ShapelyPoint(w.position.x, w.position.y) for w in run]
@@ -252,7 +254,7 @@ class IntelCollector:
             if in_view(tgo.position):
                 self._observe(coalition, tgo, IntelLevel.ASSESSED, source, turn)
         for cp in self._enemy_bases(coalition):
-            if in_view(cp.position):
+            if in_view(cp.position) and not isinstance(cp, OffMapSpawn):
                 coalition.intel.observe_base(cp, source, turn)
 
     def _debrief(self, coalition: Coalition, flight: Flight, turn: int) -> None:

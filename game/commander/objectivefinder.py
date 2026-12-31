@@ -295,6 +295,9 @@ class ObjectiveFinder:
                     candidates.append((tgo, 30))
                 elif known.age >= OLD_PICTURES:
                     candidates.append((tgo, 0))
+            if isinstance(cp, OffMapSpawn):
+                # There is nothing there to see.
+                continue
             report = self.coalition.intel.bases.get(cp.id)
             if can_target(self.coalition, cp) and (
                 report is None or self.game.turn - report.turn >= OLD_PICTURES

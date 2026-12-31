@@ -43,6 +43,7 @@ from game.ato.flightwaypointtype import FlightWaypointType
 from game.data.alic import AlicCodes
 from game.dcs.aircrafttype import AircraftType
 from game.intel.knowledge import known_targets
+from game.intel.photos import camera_range
 from game.radio.radios import RadioFrequency
 from game.runways import RunwayData
 from game.theater import TheaterGroundObject, TheaterUnit
@@ -836,11 +837,13 @@ class ReconTaskPage(KneeboardPage):
 
     @property
     def instructions(self) -> list[str]:
+        reach = camera_range(self.flight.aircraft_type.helicopter).nautical_miles
         if self.pilot_works_camera:
             camera = [
                 "Camera: F10 menu, Task TARS. Start filming before the first point and "
-                "stop after the last one. It looks ahead and down.",
-                "Keep the wings level and the nose steady while filming.",
+                "stop after the last one.",
+                "Keep the wings level and the nose steady while filming. The camera "
+                f"reaches {reach:.0f} NM to either side.",
             ]
         else:
             camera = ["The camera works by itself between the points."]

@@ -103,7 +103,12 @@ class WaypointGenerator:
         # under the current flight plans.
         # TODO: Make this smarter. It currently targets a random unit in the group.
         # This could be updated to make it pick the "best" two targets in the group.
-        if self.flight.unit_type.dcs_unit_type is AJS37 and self.flight.client_count:
+        # Reconnaissance flights need both ends of their only leg.
+        if (
+            self.flight.unit_type.dcs_unit_type is AJS37
+            and self.flight.client_count
+            and self.flight.flight_type is not FlightType.RECON
+        ):
             viggen_target_points = [
                 (idx, point)
                 for idx, point in enumerate(filtered_points)

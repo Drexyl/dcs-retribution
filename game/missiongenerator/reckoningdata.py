@@ -239,7 +239,8 @@ class ReckoningData:
                     "base": str(cp.id),
                     "groups": [g.group_name for g in tgo.groups],
                     "statics": [
-                        u.unit_name
+                        # pydcs adds this to the name of every static object.
+                        f"{u.unit_name} object"
                         for u in tgo.units
                         if u.is_static and not isinstance(u, SceneryUnit)
                     ],

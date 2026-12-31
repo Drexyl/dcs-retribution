@@ -267,6 +267,44 @@ def test_banked_camera_sees_nothing(folder: Path) -> None:
     assert world.eval('RECKONING.recon.film["Jet 1"]') is None
 
 
+@pytest.mark.parametrize("stays, kept", [(True, True), (False, False)])
+def test_only_the_pilot_takes_the_film_along(
+    folder: Path, stays: bool, kept: bool
+) -> None:
+    world = start(folder, PLAYER)
+    world.advance(6)
+    fly_over(world)
+    press(world, "Start filming")
+    world.advance(20)
+    if not stays:
+        world.execute('mock.units["Jet 1"].player_name = nil')
+    world.execute("""
+        mock.event({ id = world.event.S_EVENT_PLAYER_LEAVE_UNIT,
+                     initiator = mock.units["Jet 1"] })
+        """)
+    world.advance(6)
+    assert (world.eval('RECKONING.recon.film["Jet 1"]') is not None) == kept
+    # It has to come home, though.
+    assert reports(world, folder) == {}
+
+
+def test_low_helicopter_films_what_it_passes(folder: Path) -> None:
+    before = """
+        local flight = dcsRetribution.Reckoning.flights["Scout"]
+        flight.task = "Recon"
+        flight.recon = { range = 5556, points = { { x = 47000, y = 1000 } } }
+        mock.units["Scout 1"].player_name = "Goose"
+        mock.units["Scout 1"].type_name = "OH-6A"
+        mock.units["Scout 1"].alt = 61
+    """
+    world = start(folder, before)
+    world.advance(6)
+    world.execute('move("Scout 1", 47000, 1000)')
+    press(world, "Start filming")
+    world.advance(10)
+    assert world.eval('RECKONING.recon.film["Scout 1"].pictures["sam"]') == 3
+
+
 def test_player_can_fly_twice(folder: Path) -> None:
     world = start(folder, PLAYER)
     takeoff = 'mock.event({ id = world.event.S_EVENT_TAKEOFF, initiator = mock.units["Jet 1"] })'
@@ -300,13 +338,16 @@ def test_automatic_cameras_for_players(folder: Path) -> None:
 
 
 def test_contacts_are_called_marked_and_reported(folder: Path) -> None:
-    world = start(folder, 'mock.detected["Eagle"] = { "SAM 1", "SAM 2" }')
-    world.execute("""
+    world = start(
+        folder,
+        """
+        mock.detected["Eagle"] = { "SAM 1", "SAM 2" }
         marks = {}
         trigger.action.markToCoalition = function(_, text, point, side)
             marks[#marks + 1] = text
         end
-        """)
+        """,
+    )
     world.advance(150)
     text = messages(world)
     call = "New contact from a pilot: RAMROD (air defenses), bullseye 355 for 27."
@@ -323,6 +364,14 @@ def test_drones_recognize_what_they_see(folder: Path) -> None:
     world = start(folder, 'mock.detected["Drone"] = { "Tanks 1" }')
     world.advance(100)
     assert reports(world, folder) == {"far": ("identified", "DRONE")}
+
+
+def test_a_better_look_counts(folder: Path) -> None:
+    world = start(folder, 'mock.detected["Eagle"] = { "SAM 1" }')
+    world.advance(100)
+    world.execute('mock.detected["Drone"] = { "SAM 1" }')
+    world.advance(100)
+    assert reports(world, folder) == {"sam": ("identified", "DRONE")}
 
 
 def test_what_is_known_is_not_called_again(folder: Path) -> None:

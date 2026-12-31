@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from typing import Type
 
 from dcs import Point
+from dcs.planes import AJS37
 
 from game.intel.knowledge import known_name
 from game.intel.photos import camera_range
@@ -84,13 +85,19 @@ class ReconFlightPlan(FormationAttackFlightPlan, UiZoneDisplay):
 
 
 def search_legs(
-    center: Point, radius: float, approach: Heading, reach: float
+    center: Point,
+    radius: float,
+    approach: Heading,
+    reach: float,
+    max_legs: int = MAX_LEGS,
+    begin: float = math.inf,
 ) -> list[tuple[Point, Point]]:
     """Parallel legs that bring a camera past everything in a circle.
 
-    `reach` is how far the camera sees to either side.
+    `reach` is how far the camera sees to either side. No leg begins further from the
+    center than `begin`, measured along the approach.
     """
-    legs = min(MAX_LEGS, max(1, math.ceil(radius / (reach * (1 - OVERLAP)))))
+    legs = min(max_legs, max(1, math.ceil(radius / (reach * (1 - OVERLAP)))))
     width = 2 * radius / legs
     points = []
     for i in range(legs):
@@ -99,7 +106,7 @@ def search_legs(
         inner = max(0.0, abs(offset) - width / 2)
         half = math.sqrt(radius**2 - inner**2)
         middle = center.point_from_heading(approach.right.degrees, offset)
-        start = middle.point_from_heading(approach.opposite.degrees, half)
+        start = middle.point_from_heading(approach.opposite.degrees, min(half, begin))
         end = middle.point_from_heading(approach.degrees, half)
         points.append((start, end) if i % 2 == 0 else (end, start))
     return points
@@ -117,7 +124,17 @@ class Builder(FormationAttackBuilder[ReconFlightPlan, FormationAttackLayout]):
         approach = Heading.from_degrees(ingress.heading_between_point(target.position))
         if isinstance(target, SearchArea):
             reach = camera_range(self.flight.is_helo).meters
-            legs = search_legs(target.position, target.radius, approach, reach)
+            legs = search_legs(
+                target.position,
+                target.radius,
+                approach,
+                reach,
+                # The Viggen can't have many waypoints. See WaypointGenerator.
+                1 if self.flight.unit_type.dcs_unit_type is AJS37 else MAX_LEGS,
+                # The ingress may be inside the area. Nobody has to turn back there:
+                # the camera sees as far behind the first point as to the sides.
+                ingress.distance_to_point(target.position),
+            )
             points = [p for leg in legs for p in leg]
             return [
                 builder.photo_point(p, f"SEARCH {i}")

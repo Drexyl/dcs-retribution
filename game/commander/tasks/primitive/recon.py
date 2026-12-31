@@ -7,6 +7,7 @@ from game.commander.missionproposals import EscortType
 from game.commander.tasks.packageplanningtask import PackagePlanningTask
 from game.commander.theaterstate import TheaterState
 from game.theater import MissionTarget
+from game.utils import meters
 
 FLIGHT_SIZE = 2
 
@@ -18,7 +19,12 @@ class PlanRecon(PackagePlanningTask[MissionTarget]):
             return False
         if state.recon_flights_planned >= state.context.settings.max_recon_flights:
             return False
-        if not self.target_area_preconditions_met(state):
+        # Not target_area_preconditions_met, which notes what is in the way as worth
+        # destroying. That is for the attacks to decide.
+        if any(
+            self._get_weighted_threat_range(threat, state) < meters(0)
+            for threat in self.iter_iads_threats(state)
+        ):
             return False
         # Failing to plan a package orders aircraft for it. There is always something to
         # photograph, so that would buy more of them every turn.

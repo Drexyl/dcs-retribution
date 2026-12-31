@@ -73,27 +73,33 @@ end
 function recon:each_in_view(side, in_view, f)
     for _, places in ipairs({ RECKONING.data.sites or {}, RECKONING.data.bases or {} }) do
         for id, place in pairs(places) do
-            if place.side ~= side and place.side ~= 0 and in_view(place.x, place.y) then
+            -- Off-map bases have a place on the map, but nothing is there.
+            local is_there = place.kind ~= "OFF_MAP"
+            if is_there and place.side ~= side and place.side ~= 0 and in_view(place.x, place.y) then
                 f(id)
             end
         end
     end
 end
 
---- Takes the pictures of an aircraft whose camera works by itself.
-function recon:look(flight, unit)
-    local at = unit:getPoint()
-    local range = flight.recon.range
-    if self:distance_to_run(flight.recon.points, at.x, at.z) > range then
-        return
-    end
-    self:each_in_view(flight.side, function(x, y)
+--- Calls f with the id of everything within the range of a camera.
+function recon:each_in_range(side, at, range, f)
+    self:each_in_view(side, function(x, y)
         if (x - at.x) ^ 2 + (y - at.z) ^ 2 > range ^ 2 then
             return false
         end
         local ground = land.getHeight({ x = x, y = y })
         return land.isVisible(at, { x = x, y = ground + EYE_LEVEL, z = y })
-    end, function(id)
+    end, f)
+end
+
+--- Takes the pictures of an aircraft whose camera works by itself.
+function recon:look(flight, unit)
+    local at, range = unit:getPoint(), flight.recon.range
+    if self:distance_to_run(flight.recon.points, at.x, at.z) > range then
+        return
+    end
+    self:each_in_range(flight.side, at, range, function(id)
         self:expose(unit:getName(), flight.side, id)
     end)
 end
@@ -156,6 +162,14 @@ local function expose_picture(tars, session, targets)
     -- TARS doesn't see wrecks, bases and buildings of the map.
     local steady = math.abs(unit:GetRoll() or 0) < params.maxRoll
         and math.abs(unit:GetPitch() or 0) < params.maxPitch
+    local flight = (RECKONING.data.flights or {})[unit:GetGroup():GetName()]
+    if steady and flight and flight.recon then
+        -- Their flight plan is made for this. The cameras of TARS see from less than a
+        -- mile to a few miles, and a helicopter's nothing at all from low altitude.
+        recon:each_in_range(session.coa, unit:GetVec3(), flight.recon.range, function(id)
+            seen[id] = true
+        end)
+    end
     local at = session:_OffsetCalc(unit, params, 0)
     if steady and at.alt > params.minAlt and at.alt < params.maxAlt then
         local a, b, shift = session:_CalcFootprint(params, math.max(at.alt, 1))
@@ -167,7 +181,7 @@ local function expose_picture(tars, session, targets)
         end)
     end
     for id in pairs(seen) do
-        recon:expose(session.objectName, session.coa, id)
+        recon:expose(session.objectName, session.coa, id).by_player = true
     end
 end
 
@@ -313,6 +327,7 @@ RECKONING.module({
             for name, session in pairs(tars and tars.instances or {}) do
                 recon:check_landing(tars, name, session)
             end
+            recon:check_players()
         end)
 
         local function lost(event)
@@ -333,12 +348,6 @@ RECKONING.module({
         }) do
             self:on(id, lost)
         end
-        self:on(world.event.S_EVENT_PLAYER_LEAVE_UNIT, function(event)
-            -- Whoever leaves in flight leaves the film behind.
-            if by_hand then
-                lost(event)
-            end
-        end)
         self:on(world.event.S_EVENT_LAND, function(event)
             local unit = event.initiator
             local film = unit and unit.getName and recon.film[unit:getName()]
@@ -349,12 +358,26 @@ RECKONING.module({
     end,
 })
 
---- Films of flights without players that are still on their way home.
+--- Whoever leaves in flight leaves the film behind. DCS also reports it if only another
+-- member of the crew leaves, so look for the pilot instead of waiting for the event.
+function recon:check_players()
+    local without = {}
+    for name, film in pairs(self.film) do
+        local unit = Unit.getByName(name)
+        if film.by_player and not (unit and unit:getPlayerName()) then
+            without[#without + 1] = name
+        end
+    end
+    for _, name in ipairs(without) do
+        self:lose(name)
+    end
+end
+
+--- Films that are still on their way home, except those that players carry.
 function recon:on_the_way()
     local films = {}
     for name, film in pairs(self.film) do
-        local unit = Unit.getByName(name)
-        if not unit or not unit:getPlayerName() or not self.tars then
+        if Unit.getByName(name) and not film.by_player then
             films[#films + 1] = film
         end
     end

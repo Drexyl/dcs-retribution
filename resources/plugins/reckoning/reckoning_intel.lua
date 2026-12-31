@@ -208,15 +208,25 @@ function intel:quality(unit_name)
     return "located", "PILOT", "a pilot"
 end
 
---- Creates MOOSE's INTEL for one side.
-function intel:watch(module, side)
+local function is_scout(group_name)
+    local flight = (RECKONING.data.flights or {})[group_name] or {}
+    return flight.drone == true or SCOUTING_TASKS[flight.task] == true
+end
+
+--- Creates MOOSE's INTEL for one side's scouts, or for all of its other aircraft.
+-- INTEL only tells who saw something first. Apart, a scout still gets to recognize what
+-- somebody else saw before.
+function intel:watch(module, side, scouts)
     local name = side == coalition.side.BLUE and "blue" or "red"
     local aircraft = SET_GROUP:New()
         :FilterCoalitions(name)
         :FilterCategories({ "plane", "helicopter" })
         :FilterActive(true)
+        :FilterFunction(function(group)
+            return is_scout(group:GetName()) == scouts
+        end)
         :FilterStart()
-    local watcher = INTEL:New(aircraft, side, "Reckoning " .. name)
+    local watcher = INTEL:New(aircraft, side, "Reckoning " .. name .. (scouts and " scouts" or ""))
     -- Eyes, cameras and radar. A warning receiver doesn't show where something is.
     watcher:SetDetectionTypes(true, true, true, false, false, false)
     watcher:SetFilterCategory({ Unit.Category.GROUND_UNIT, Unit.Category.SHIP })
@@ -245,7 +255,8 @@ RECKONING.module({
         self.watchers = {}
         for _, side in ipairs({ coalition.side.BLUE, coalition.side.RED }) do
             if RECKONING.option("liveIntel", true) then
-                table.insert(self.watchers, intel:watch(self, side))
+                table.insert(self.watchers, intel:watch(self, side, true))
+                table.insert(self.watchers, intel:watch(self, side, false))
             end
             RECKONING.menus:command(self, side, "Intelligence", "What was found", function()
                 trigger.action.outTextForCoalition(side, intel:picture(side), 30)

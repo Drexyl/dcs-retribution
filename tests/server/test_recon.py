@@ -32,7 +32,7 @@ from game.profiling import MultiEventTracer
 from game.server.auth import AccountId
 from game.sim import GameUpdateEvents
 from game.squadrons import Squadron
-from game.theater import MissionTarget, Player
+from game.theater import MissionTarget, OffMapSpawn, Player
 from game.utils import Heading, meters
 from .test_fog_of_war import foggy, observe, red_sam, sites
 from .conftest import Browsers
@@ -94,6 +94,13 @@ def test_a_search_covers_the_area(radius: float, heading: int) -> None:
     # Down one and back up the next.
     for (_, end), (start, _) in zip(legs, legs[1:]):
         assert end.distance_to_point(start) <= 2 * radius
+
+
+def test_a_search_never_turns_back() -> None:
+    center = Point(0, 0, Caucasus())
+    for start, end in search_legs(center, 20000, Heading(0), 9260, begin=9000):
+        assert min(start.x, end.x) >= -9001
+    assert len(search_legs(center, 20000, Heading(0), 9260, max_legs=1)) == 1
 
 
 def distance_to_leg(spot: Point, a: Point, b: Point) -> float:
@@ -224,6 +231,13 @@ def test_suspected_sites_come_first(foggy: Game) -> None:
     assert SearchArea(foggy.blue, sam) in finder.recon_targets()
 
 
+def test_off_map_bases_are_not_photographed(foggy: Game) -> None:
+    spawns = [c for c in foggy.theater.enemy_points() if isinstance(c, OffMapSpawn)]
+    assert spawns
+    targets = ObjectiveFinder(foggy, Player.BLUE).recon_targets()
+    assert targets and not set(targets) & set(spawns)
+
+
 def test_nothing_to_look_for_without_fog(
     foggy: Game, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -318,7 +332,11 @@ def test_the_mission_knows_the_photo_run(flown: Flown) -> None:
     site = data.sites[str(sam.id)]
     assert site.kind == "air defenses"
     assert flown.world.eval("RECKONING.modules.recon.state") == "running"
-    assert flown.world.eval("RECKONING.intel").count is not None
+    statics = [n for s in data.sites.values() for n in s.statics.values()]
+    exists = flown.world.eval(
+        "function(name) return StaticObject.getByName(name) ~= nil end"
+    )
+    assert statics and [n for n in statics if not exists(n)] == []
     assert script_errors(flown.world) == []
 
 
@@ -377,6 +395,7 @@ def test_kneeboard_page(flown: Flown, tmp_path: Path) -> None:
     data: Any = FlightData.__new__(FlightData)
     data.waypoints = flight.flight_plan.waypoints
     data.callsign, data.custom_name = "Colt 1", None
+    data.aircraft_type = flight.unit_type
     page.__init__(data, True, False)  # type: ignore
     assert len(list(page.photo_points)) == 1
     assert "Task TARS" in page.instructions[0]

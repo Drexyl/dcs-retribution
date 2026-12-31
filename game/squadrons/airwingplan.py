@@ -199,6 +199,9 @@ def _configure(squadron: Squadron, plan: SquadronPlan) -> None:
     squadron.max_size = plan.max_size
     squadron.primary_task = plan.primary_task
     squadron.set_auto_assignable_mission_types(plan.auto_tasks)
+    # Loading a save must not add what was left out here.
+    squadron.csar_auto_assign_seeded = True
+    squadron.recon_auto_assign_seeded = True
     squadron.assign_to_base(plan.base)
     if squadron.destination is plan.base:
         squadron.destination = None
