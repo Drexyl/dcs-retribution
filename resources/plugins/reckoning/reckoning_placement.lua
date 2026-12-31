@@ -7,9 +7,8 @@
 -- DCS offers no "is there a tree here". MOOSE says that Disposition.getSimpleZones, which
 -- it wraps as UTILS.GetSimpleZones, avoids trees and buildings: it returns places that
 -- have clear ground around them. So a unit counts as badly placed if no such place is
--- close to it. DCS doesn't document the function, and in the one wood where it was tried
--- (DCS 2.9.34, see tests/insim) it called every place clear. So don't count on it for
--- trees. Water is checked separately and doesn't depend on it.
+-- close to it. DCS doesn't document the function, and whether it knows every kind of tree
+-- isn't proven (see tests/insim). Water is checked separately and doesn't depend on it.
 --
 -- Trees don't matter to infantry, for whom they are cover, to whatever stands on a road
 -- or a runway, which never count as clear ground, and to the trucks that serve a

@@ -107,6 +107,7 @@ def test_pickups_mission(tmp_path: Path) -> None:
         "Scripted": False,
         "Nobody": True,
         "Cluster": False,  # never landed
+        "Unnamed": False,
     }
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 

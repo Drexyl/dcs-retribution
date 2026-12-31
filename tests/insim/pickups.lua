@@ -113,8 +113,8 @@ for name in pairs(PICKUPS) do
         nearest = {},
         next_line = 0,
     }
-    if name == "Cluster" then
-        flight.soldiers[2] = "Cluster mate-1"
+    if name == "Cluster" or name == "Unnamed" then
+        flight.soldiers[2] = name .. " mate-1"
     end
     flights[name] = flight
     owners[flight.helicopter] = flight

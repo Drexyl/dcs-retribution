@@ -16,8 +16,8 @@ scripting environment allows it, to `Saved Games\DCS\Logs\reckoning-test-<name>.
 `reckoning-test-3-placement` also has lines that start with "measured". They always pass:
 they show what DCS's undocumented `Disposition.getSimpleZones` says about woods, towns,
 runways and aprons, which the distances in `reckoning_placement.lua` depend on. Only a
-look at the F10 map shows whether it knows about trees: blue cars should stand in the
-gaps of the wood, red trucks under the trees.
+look at the F10 map shows whether it knows about trees. The mission looks for the densest
+wood near Kobuleti and marks it: blue cars should stand in gaps, red trucks under trees.
 
 `reckoning-test-4-pickups` shows whether soldiers board AI helicopters. It writes a
 timeline of each pickup to `dcs.log` (lines with `RECKONING-TEST|PICKUP`).
@@ -35,5 +35,3 @@ Seen in DCS 2.9.34.31370:
   those created by script. Each walked to the helicopter, which left after 54 to 82
   seconds although its orders allow 300, and none were seen on the map afterwards.
   Scripts can't tell: the soldier still exists, alive, at the place where he boarded.
-- `Disposition.getSimpleZones` called none of 399 places in the wood south of Senaki bad,
-  the same as on open ground. It doesn't seem to know about those trees.

@@ -207,49 +207,77 @@ TEST:at(15, "a move is not a loss", function()
     return true
 end)
 
--- Does DCS see the trees at all? Only somebody who looks can tell, so this puts blue cars
--- where it finds clear ground in the wood and red trucks where it doesn't.
-TEST:at(40, "measured: the wood, now marked with cars and trucks", function()
-    RECKONING.placement:survey()
-    local bad, good = survey_square(STARTS["Trucks in the wood-1"], 300, 30)
+-- Does DCS see trees at all? This looks for the place with the least clear ground in the
+-- hills around Kobuleti, which should be a dense wood, and puts blue cars where DCS
+-- reports clear ground there and red trucks where it doesn't. Only somebody who looks can
+-- tell whether that is right.
+local SAMPLES, PER_STEP = 1500, 50
+local densest, fewest, sampled = nil, math.huge, 0
+
+local function mark(name, country_id, kind, points)
     local chosen = {}
-    local function create(name, country_id, kind, points)
-        local number = 0
-        for _, point in ipairs(points) do
-            local free = number < 10
-            for _, other in ipairs(chosen) do
-                free = free
-                    and math.sqrt((point.x - other.x) ^ 2 + (point.y - other.y) ^ 2) > 50
-            end
-            if free then
-                number = number + 1
-                chosen[#chosen + 1] = point
-                local label = name .. " " .. number
-                coalition.addGroup(country_id, Group.Category.GROUND, {
-                    name = label,
-                    task = "Ground Nothing",
-                    units = {
-                        {
-                            name = label .. "-1",
-                            type = kind,
-                            x = point.x,
-                            y = point.y,
-                            heading = 0,
-                        },
-                    },
-                })
+    for _, point in ipairs(points) do
+        local free = #chosen < 10
+        for _, other in ipairs(chosen) do
+            free = free
+                and math.sqrt((point.x - other.x) ^ 2 + (point.y - other.y) ^ 2) > 50
+        end
+        if free then
+            chosen[#chosen + 1] = point
+            local label = name .. " " .. #chosen
+            coalition.addGroup(country_id, Group.Category.GROUND, {
+                name = label,
+                task = "Ground Nothing",
+                units = {
+                    { name = label .. "-1", type = kind, x = point.x, y = point.y, heading = 0 },
+                },
+            })
+        end
+    end
+end
+
+timer.scheduleFunction(function()
+    local placement, middle = RECKONING.placement, STARTS["Truck in the open-1"]
+    for _ = 1, PER_STEP do
+        sampled = sampled + 1
+        local point = {
+            x = middle.x + math.random(-25000, 25000),
+            y = middle.y + math.random(0, 40000),
+        }
+        if land.getSurfaceType(point) == land.SurfaceType.LAND then
+            local count = #placement:clear_places(point, 100, 6)
+            if count < fewest then
+                densest, fewest = point, count
             end
         end
     end
-    create("Under trees", country.id.RUSSIA, "Ural-375", bad)
-    create("In a gap", country.id.USA, "Hummer", good)
+    return sampled < SAMPLES and timer.getTime() + 1 or nil
+end, nil, timer.getTime() + 40)
+
+TEST:at(90, "measured: the densest wood, now marked with cars and trucks", function()
+    assert(densest, "no land was sampled")
+    local placement = RECKONING.placement
+    placement:survey()
+    local bad, good = survey_square(densest, 300, 30)
+    mark("Under trees", country.id.RUSSIA, "Ural-375", bad)
+    mark("In a gap", country.id.USA, "Hummer", good)
+    local position = { x = densest.x, y = land.getHeight(densest), z = densest.y }
+    trigger.action.markToAll(9001, "Look here", position, true)
     trigger.action.outText(
-        "Please take a screenshot of the F10 map in the wood 9 km south of Senaki. Blue "
-            .. "cars should stand in the gaps, red trucks under the trees. With F7 you can "
-            .. "look at some of them from close by.",
+        "Please take a screenshot of the F10 map at the mark 'Look here', and one with F7 "
+            .. "from close by. Are the blue cars in gaps and the red trucks under trees?",
         600
     )
-    return true, string.format("%d of %d places are bad", #bad, #bad + #good)
+    local latitude, longitude = coord.LOtoLL(position)
+    return true,
+        string.format(
+            "%d of %d places are bad, %d clear places within 100 m, at %.4f %.4f",
+            #bad,
+            #bad + #good,
+            fewest,
+            latitude,
+            longitude
+        )
 end)
 
 TEST:within(

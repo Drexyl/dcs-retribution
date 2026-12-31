@@ -204,7 +204,8 @@ PICKUPS = {
     "Campaign": "as CSAR flights do it",
     "Scripted": "the same, soldier created by script",
     "Nobody": "waits in full if the soldier can't board",
-    "Cluster": "a second soldier nearby, whom the helicopter's orders don't name",
+    "Cluster": "two soldiers, both named in the orders",
+    "Unnamed": "two soldiers, but the orders name only the first",
 }
 
 
@@ -222,9 +223,12 @@ def _add_soldier(
 
 def _add_pickup(test: TestMission, kind: str, position: Point) -> None:
     infantry = _add_soldier(test, f"{kind} soldier", position, kind != "Nobody")
-    if kind == "Cluster":
+    passengers = [infantry.id]
+    if kind in ("Cluster", "Unnamed"):
         # As far from the helicopter as the other one.
-        _add_soldier(test, "Cluster mate", position.point_from_heading(270, 300))
+        mate = _add_soldier(test, f"{kind} mate", position.point_from_heading(270, 300))
+        if kind == "Cluster":
+            passengers.append(mate.id)
     touchdown = position.point_from_heading(270, 150)
     helicopter = test.mission.flight_group_inflight(
         test.usa,
@@ -241,7 +245,7 @@ def _add_pickup(test: TestMission, kind: str, position: Point) -> None:
     landing.tasks.append(
         Embarking(
             position=Vector2(touchdown.x, touchdown.y),
-            groupids=[infantry.id],
+            groupids=passengers,
             duration=300,
         )
     )
@@ -416,6 +420,7 @@ def make_pickups_mission(folder: Path) -> Path:
             "Kutaisi",
             "Kobuleti",
             "Sukhumi-Babushara",
+            "Gudauta",
         )
     ]
     for kind, position in zip(PICKUPS, places, strict=True):
