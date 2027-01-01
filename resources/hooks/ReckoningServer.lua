@@ -3,21 +3,19 @@
 -- The app copies this file to Saved Games\<DCS>\Scripts\Hooks. Delete it there to switch
 -- this off. They talk through two files in Saved Games\<DCS>\Retribution\Server: the app
 -- writes orders to command.json, and this writes what the server does to status.json.
--- No port is opened, and only the missions that the app itself writes can be loaded.
+-- No port is opened, and only the mission that the app itself writes can be started.
 
-local VERSION = 1
+local VERSION = 2
 local INTERVAL = 1 -- seconds
 
 local FOLDER = lfs.writedir() .. "Retribution\\Server\\"
-local MISSIONS = { ["retribution_nextturn.miz"] = true }
+local MISSION = "retribution_nextturn.miz"
 
 -- Newer versions of DCS call it Sim.
 local sim = Sim or DCS
 
 local state = "stopped"
-local run = 0 -- differs for every mission that was started
 local beat = 0
-local idle = 0 -- seconds without work while a mission should be loading
 local looked = 0
 local last -- the latest order, and what came of it
 
@@ -41,16 +39,9 @@ end
 
 local function write_status()
     beat = beat + 1
-    local status = { version = VERSION, beat = os.time() .. "-" .. beat, state = state, run = run, last = last }
-    if state == "loading" then
-        status.idle = idle
-    elseif state == "running" then
+    local status = { version = VERSION, beat = os.time() .. "-" .. beat, state = state, last = last }
+    if state == "running" then
         -- Any of these may fail while a mission comes or goes.
-        pcall(function()
-            if sim.getPause() then
-                status.state = "paused"
-            end
-        end)
         pcall(function()
             status.mission = base_name(sim.getMissionFilename())
             status.seconds = math.floor(sim.getModelTime())
@@ -94,13 +85,10 @@ end
 
 local orders = {}
 
-function orders.start(order)
-    if not MISSIONS[order.mission] then
-        error("That mission can't be started from here.", 0)
-    end
-    local path = lfs.writedir() .. "Missions\\" .. order.mission
+function orders.start()
+    local path = lfs.writedir() .. "Missions\\" .. MISSION
     if not lfs.attributes(path) then
-        error("The server has no " .. order.mission .. " in its Missions folder.", 0)
+        error("The server has no " .. MISSION .. " in its Missions folder.", 0)
     end
     if state == "stopped" then
         local settings = server_settings()
@@ -133,14 +121,6 @@ function orders.stop()
     end
 end
 
-function orders.pause()
-    sim.setPause(true)
-end
-
-function orders.resume()
-    sim.setPause(false)
-end
-
 local function take_order()
     local path = FOLDER .. "command.json"
     local file = io.open(path, "r")
@@ -162,7 +142,7 @@ local function take_order()
     -- Loading a mission may keep DCS busy for minutes, so say that the order arrived.
     last = { id = order.id, ok = true }
     write_status()
-    local done, problem = pcall(orders[order.action], order)
+    local done, problem = pcall(orders[order.action])
     if not done then
         report("Failed: " .. tostring(problem))
         last = { id = order.id, ok = false, problem = tostring(problem) }
@@ -174,13 +154,11 @@ local callbacks = {}
 
 function callbacks.onMissionLoadBegin()
     state = "loading"
-    idle = 0
     pcall(write_status)
 end
 
 function callbacks.onSimulationStart()
     state = "running"
-    run = os.time()
     pcall(write_status)
 end
 
@@ -196,9 +174,6 @@ function callbacks.onSimulationFrame()
         return
     end
     looked = now
-    if state == "loading" then
-        idle = idle + 1
-    end
     local fine, problem = pcall(take_order)
     if not fine then
         report("Error: " .. tostring(problem))

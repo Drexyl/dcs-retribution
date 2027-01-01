@@ -20,7 +20,7 @@ from game.commands.errors import (
     NotFoundError,
     StaleRevisionError,
 )
-from game.dcsserver import Action, DcsServer
+from game.dcsserver import DcsServer
 from game.debriefingreport import MissionReport, report_on
 from game.layout import LAYOUTS
 from game.migrator import Migrator
@@ -337,45 +337,17 @@ class CampaignHost(ABC):
         self._wait_for_results(loop)
         return problems
 
-    def runs_campaign_mission(self) -> bool:
-        """Whether the DCS server has the file that the campaign writes, old or new."""
-        return self.dcs_server.status().mission == MISSION_FILE
-
     def _set_phase(
         self, phase: MissionPhase, results: MissionReport | None = None
     ) -> None:
         self.mission = MissionProgress(phase, results)
         self.announce_panels()
 
-    def control_dcs_server(self, action: Action, run: int | None = None) -> None:
-        """Gives the DCS server an order, and expects the results of what it starts."""
-        mission = None
-        waiting = self.mission.phase in (MissionPhase.FLYING, MissionPhase.OVER)
-        if action is Action.START:
-            if not waiting:
-                raise InvalidCommandError("Take off first, so that there is a mission.")
-            mission = MISSION_FILE
-        elif action is Action.RESTART:
-            # It may be running something else.
-            waiting = waiting and self.runs_campaign_mission()
-        else:
-            waiting = False
-        order = self.dcs_server.give(action, mission, run)
-        loop = self.game_loop
-        if waiting and loop is not None:
-            # The mission that is running now reports that it is over, which must not
-            # count as the end of the one that is about to start.
-            self._stop_waiting()
-            self._set_phase(MissionPhase.FLYING)
-            self._wait_for_results(loop, lambda: self.dcs_server.has_started(order))
-
-    def _wait_for_results(
-        self, loop: GameLoop, started: Callable[[], bool | None] = lambda: False
-    ) -> None:
+    def _wait_for_results(self, loop: GameLoop) -> None:
         def on_results(debriefing: Debriefing) -> None:
             self.post(lambda: self._receive_results(poller, debriefing))
 
-        poller = PollDebriefingFileThread(on_results, loop.sim, started)
+        poller = PollDebriefingFileThread(on_results, loop.sim)
         self._poller = poller
         poller.start()
 

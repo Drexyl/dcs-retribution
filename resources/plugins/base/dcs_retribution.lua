@@ -68,8 +68,6 @@ function write_state()
         ["ejection_events"] = ejection_events,
         ["csar_rescued"] = csar_rescued,
         ["csar_rescued_details"] = csar_rescued_details,
-        -- So that the app can tell these results from those of another mission.
-        ["mission_id"] = dcsRetribution and dcsRetribution.missionId,
     }
     -- What the live battlefield reports. A fault there must not cost the losses above,
     -- so make sure that it can be written at all.

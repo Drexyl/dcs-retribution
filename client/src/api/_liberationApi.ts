@@ -2895,32 +2895,22 @@ export type ResultsRequest = {
     [key: string]: any;
   };
 };
-export type ServerState =
-  | "offline"
-  | "stopped"
-  | "loading"
-  | "running"
-  | "paused";
+export type ServerState = "offline" | "stopped" | "loading" | "running";
 export type HookState = "missing" | "outdated" | "installed";
-export type Action = "start" | "stop" | "restart" | "pause" | "resume";
+export type Action = "start" | "stop" | "restart";
 export type DcsServer = {
   state: ServerState;
   hook: HookState;
   hook_path: string;
   restart_needed: boolean;
   mission: string | null;
-  runs_campaign: boolean;
-  run: number;
-  stuck: boolean;
   seconds: number;
   players: number;
   waiting_for: Action | null;
   problem: string | null;
-  can_start: boolean;
 };
 export type ServerOrderRequest = {
   action: Action;
-  run?: number | null;
 };
 export type SimSpeedRequest = {
   speed: number;

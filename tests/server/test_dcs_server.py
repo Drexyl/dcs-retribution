@@ -164,13 +164,13 @@ def test_installing_the_hook(server: DcsServer) -> None:
     assert state() is HookState.INSTALLED
 
 
-def test_start_restart_pause_and_stop(server: DcsServer, dcs: Dcs) -> None:
+def test_start_restart_and_stop(server: DcsServer, dcs: Dcs) -> None:
     def state() -> ServerState:
         dcs.second()
         return server.status().state
 
     assert state() is ServerState.STOPPED
-    server.give(Action.START, MISSION)
+    server.give(Action.START)
     assert server.status().waiting_for is Action.START
     assert state() is ServerState.RUNNING
     status = server.status()
@@ -185,42 +185,34 @@ def test_start_restart_pause_and_stop(server: DcsServer, dcs: Dcs) -> None:
     assert [p.rsplit("\\", 1)[1] for p in settings["missionList"].values()] == [MISSION]
 
     dcs.lua.execute("dcs.players = { 1, 2, 3 }")
-    for action, expected in (
-        (Action.PAUSE, ServerState.PAUSED),
-        (Action.RESUME, ServerState.RUNNING),
-        (Action.RESTART, ServerState.RUNNING),
-        (Action.START, ServerState.RUNNING),
-    ):
-        mission = MISSION if action is Action.START else None
-        server.give(action, mission)
-        assert state() is expected
+    for action in (Action.RESTART, Action.START):
+        server.give(action)
+        assert state() is ServerState.RUNNING
     assert server.status().players == 2
-    assert server.status().run > status.run
     server.give(Action.STOP)
     assert state() is ServerState.STOPPED
     assert dcs.calls() == ["start_server", "load_mission", "load_mission", "stop_game"]
-    with pytest.raises(control.InvalidCommandError):
-        server.give(Action.RESTART)
+    server.give(Action.RESTART)
+    assert state() is ServerState.STOPPED
+    assert "No mission" in (server.status().problem or "")
 
 
 def test_the_password_stays_in_dcs(
     server: DcsServer, dcs: Dcs, saved_games: Path
 ) -> None:
     dcs.second()
-    server.give(Action.START, MISSION)
+    server.give(Action.START)
     dcs.second()
     for file in (saved_games / "Retribution" / "Server").iterdir():
         assert "s3cret" not in file.read_text()
 
 
-def test_only_known_missions_and_orders(
+def test_orders_that_make_no_sense(
     server: DcsServer, dcs: Dcs, saved_games: Path
 ) -> None:
     dcs.second()
     command = saved_games / "Retribution" / "Server" / "command.json"
     for order in (
-        {"id": "1", "action": "start", "mission": "..\\..\\evil.miz"},
-        {"id": "2", "action": "start"},
         {"id": "3", "action": "dostring"},
         {"id": "4"},
     ):
@@ -237,12 +229,11 @@ def test_only_known_missions_and_orders(
 def test_problems_are_reported(server: DcsServer, dcs: Dcs, saved_games: Path) -> None:
     dcs.second()
     (saved_games / "Missions" / MISSION).unlink()
-    order = server.give(Action.START, MISSION)
+    server.give(Action.START)
     dcs.second()
     assert MISSION in (server.status().problem or "")
-    assert server.has_started(order) is False
     (saved_games / "Missions" / MISSION).write_text("a mission")
-    server.give(Action.START, MISSION)
+    server.give(Action.START)
     dcs.second()
     assert server.status().problem is None
     dcs.lua.execute("dcs.refuse = true")
@@ -271,7 +262,7 @@ def test_a_server_that_goes_silent(
 ) -> None:
     dcs.second()
     assert server.status().state is ServerState.STOPPED
-    server.give(Action.START, MISSION)
+    server.give(Action.START)
     clock(control.ORDER_SECONDS + 1)
     status = server.status()
     assert status.state is ServerState.OFFLINE
@@ -280,16 +271,31 @@ def test_a_server_that_goes_silent(
     # It must not start minutes later, when nobody expects it anymore.
     assert not (saved_games / "Retribution" / "Server" / "command.json").exists()
     with pytest.raises(control.InvalidCommandError):
-        server.give(Action.START, MISSION)
+        server.give(Action.START)
     # Loading takes long, and nothing is heard meanwhile.
     dcs.lua.execute("dcs.slow = true")
     dcs.second()
-    server.give(Action.START, MISSION)
+    server.give(Action.START)
     dcs.second()
     clock(120)
     assert server.status().state is ServerState.LOADING
-    with pytest.raises(control.BusyError):
-        server.give(Action.STOP)
+    # If that fails, DCS may not say that anything stopped.
+    dcs.lua.execute("net.stop_game = function() end")
+    server.give(Action.STOP)
+    dcs.second()
+    assert server.status().state is ServerState.STOPPED
+
+
+def test_the_first_version_of_the_hook(
+    server: DcsServer, admin: TestClient, saved_games: Path
+) -> None:
+    folder = saved_games / "Retribution" / "Server"
+    folder.mkdir(parents=True)
+    status = {"version": 1, "beat": "1", "state": "paused"}
+    (folder / "status.json").write_text(json.dumps(status))
+    ok(admin.post("/api/host/dcs-server-hook"))
+    state = ok(admin.get("/api/host/dcs-server"))
+    assert state["state"] == "running" and state["restart_needed"]
 
 
 def test_an_old_status_is_not_a_server(
@@ -299,106 +305,6 @@ def test_an_old_status_is_not_a_server(
     status = saved_games / "Retribution" / "Server" / "status.json"
     os.utime(status, (time.time() - 3600, time.time() - 3600))
     assert server.status().state is ServerState.OFFLINE
-
-
-def test_a_server_that_fails_to_start(
-    server: DcsServer, dcs: Dcs, clock: Callable[[float], None]
-) -> None:
-    dcs.second()
-    dcs.lua.execute("dcs.refuse = true")
-    order = server.give(Action.START, MISSION)
-    dcs.second()
-    assert server.has_started(order) is False
-    assert "refused" in (server.status().problem or "")
-    # It says nothing at all.
-    dcs.lua.execute("net.start_server = function() end")
-    order = server.give(Action.START, MISSION)
-    dcs.second()
-    assert server.has_started(order) is None
-    clock(control.START_SECONDS + 1)
-    dcs.second()
-    assert server.has_started(order) is False
-    assert "didn't start" in (server.status().problem or "")
-
-
-def test_one_order_says_nothing_about_another(server: DcsServer, dcs: Dcs) -> None:
-    dcs.second()
-    server.give(Action.START, MISSION)
-    dcs.second()
-    dcs.lua.execute("net.load_mission = function() return true end")
-    restart = server.give(Action.RESTART)
-    dcs.second()
-    dcs.lua.execute('DCS.setPause = function() error("no") end')
-    pause = server.give(Action.PAUSE)
-    dcs.second()
-    assert server.has_started(pause) is False
-    assert server.has_started(restart) is None
-
-
-def test_a_failed_load_can_be_stopped(
-    server: DcsServer, dcs: Dcs, clock: Callable[[float], None]
-) -> None:
-    dcs.second()
-    dcs.lua.execute("dcs.slow = true")
-    server.give(Action.START, MISSION)
-    dcs.second()
-    assert server.status().state is ServerState.LOADING
-    clock(control.STUCK_SECONDS + 1)
-    dcs.second()
-    assert not server.status().stuck  # It was just busy.
-    for _ in range(control.STUCK_SECONDS):
-        dcs.second()
-    assert server.status().stuck
-    with pytest.raises(control.BusyError):
-        server.give(Action.START, MISSION)
-    dcs.lua.execute("net.stop_game = function() end")
-    server.give(Action.STOP)
-    dcs.second()
-    assert server.status().state is ServerState.STOPPED
-
-
-def test_somebody_else_was_faster(server: DcsServer, dcs: Dcs) -> None:
-    dcs.second()
-    seen = server.status().run
-    server.give(Action.START, MISSION, seen)
-    dcs.second()
-    with pytest.raises(control.StaleRevisionError):
-        server.give(Action.START, MISSION, seen)
-
-
-def test_another_folder_is_another_server(
-    server: DcsServer, dcs: Dcs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    dcs.second()
-    assert server.status().state is ServerState.STOPPED
-    other = tmp_path / "Other"
-    monkeypatch.setattr(persistency, "_dcs_saved_game_folder", str(other))
-    assert server.status().state is ServerState.OFFLINE
-    folder = other / "Retribution" / "Server"
-    folder.mkdir(parents=True)
-    status = folder / "status.json"
-    status.write_text('{"beat": "1", "state": "loading"}')
-    os.utime(status, (time.time() - 3600, time.time() - 3600))
-    assert server.status().state is ServerState.OFFLINE
-
-
-def test_the_folder_may_be_gone_for_a_moment(
-    server: DcsServer, dcs: Dcs, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    dcs.second()
-    before = server.status()
-    with monkeypatch.context() as gone:
-
-        def fail() -> Path:
-            raise FileNotFoundError("gone")
-
-        gone.setattr(persistency, "base_path", fail)
-        assert server.status() == before
-        assert server.hook_state() is HookState.MISSING
-        assert "can't be reached" in server.describe_hook_path()
-        with pytest.raises(control.InvalidCommandError):
-            server.give(Action.START, MISSION)
-    assert server.status().state is ServerState.STOPPED
 
 
 def test_the_app_may_be_reading(server: DcsServer, dcs: Dcs, saved_games: Path) -> None:
@@ -411,21 +317,6 @@ def test_the_app_may_be_reading(server: DcsServer, dcs: Dcs, saved_games: Path) 
     assert server.status().state is ServerState.STOPPED
     path.write_text('{"beat": "5", "sta')
     assert server.status().state is ServerState.STOPPED
-
-
-def test_whether_a_mission_started(
-    server: DcsServer, dcs: Dcs, clock: Callable[[float], None]
-) -> None:
-    dcs.second()
-    server.give(Action.START, MISSION)
-    dcs.second()
-    order = server.give(Action.RESTART)
-    assert server.has_started(order) is None
-    dcs.lua.execute("dcs.slow = true")
-    dcs.second()
-    assert server.has_started(order) is None
-    dcs.lua.execute("dcs.finish()")
-    assert server.has_started(order) is True
 
 
 # In a campaign
@@ -445,11 +336,8 @@ def results_file(
     monkeypatch.setattr(polldebriefingfilethread, "Path", lambda _: path)
     written = [0]
 
-    def write(ended: bool, mission_id: str | None = None) -> None:
-        results = {**empty_results(), "mission_ended": ended}
-        if mission_id is not None:
-            results["mission_id"] = mission_id
-        path.write_text(json.dumps(results))
+    def write(ended: bool) -> None:
+        path.write_text(json.dumps({**empty_results(), "mission_ended": ended}))
         # Later than the mission, and than what was written before.
         written[0] += 10
         os.utime(path, (time.time() + written[0],) * 2)
@@ -472,97 +360,32 @@ def order(admin: TestClient, action: str) -> Any:
     return admin.post("/api/host/dcs-server", json={"action": action})
 
 
-def test_restarting_does_not_end_the_mission(
+def test_a_mission_can_be_flown_once_more(
     admin: TestClient,
     host: FakeOwner,
     results_file: Callable[[bool], None],
     dcs: Dcs,
 ) -> None:
-    def phase() -> MissionPhase:
-        return host.mission.phase
-
-    dcs.second()
-    assert order(admin, "start").status_code == 400
     fly(admin, host)
     dcs.second()
     ok(order(admin, "start"))
     dcs.second()
-    wait_for(lambda: host.mission.results is not None, lambda: results_file(False))
-
-    dcs.lua.execute("dcs.slow = true")
     ok(order(admin, "restart"))
-    assert host.mission.results is None
-    dcs.second()
-    # Its last words.
-    results_file(True)
-    time.sleep(0.3)
-    assert phase() is MissionPhase.FLYING and host.mission.results is None
-    dcs.lua.execute("dcs.finish()")
-    time.sleep(0.3)
-    assert phase() is MissionPhase.FLYING and host.mission.results is None
-    wait_for(lambda: host.mission.results is not None, lambda: results_file(False))
-    assert phase() is MissionPhase.FLYING
-
-    dcs.second()
-    ok(order(admin, "stop"))
-    dcs.second()
-    wait_for(lambda: phase() is MissionPhase.OVER, lambda: results_file(True))
-    # Once more, instead of accepting the results.
-    dcs.lua.execute("dcs.slow = false")
-    dcs.second()
-    ok(order(admin, "start"))
-    assert phase() is MissionPhase.FLYING
-    dcs.second()
-    time.sleep(0.1)
-    assert phase() is MissionPhase.FLYING
+    # The first one reports its end, and the second one goes on.
+    for ended, phase in (
+        (True, MissionPhase.OVER),
+        (False, MissionPhase.FLYING),
+        (True, MissionPhase.OVER),
+    ):
+        wait_for(
+            lambda: host.mission.results is not None and host.mission.phase is phase,
+            lambda: results_file(ended),
+        )
     poller = host._poller
     assert poller is not None
-    host.shut_down()
+    ok(admin.post("/api/host/accept-results", json={"turn": host.game.turn}))  # type: ignore[union-attr]
     poller.join(5)
     assert not poller.is_alive()
-
-
-def test_results_still_count_if_the_server_refuses(
-    admin: TestClient,
-    host: FakeOwner,
-    results_file: Callable[[bool], None],
-    dcs: Dcs,
-) -> None:
-    fly(admin, host)
-    dcs.second()
-    ok(order(admin, "start"))
-    dcs.second()
-    dcs.lua.execute("dcs.refuse = true")
-    ok(order(admin, "restart"))
-    dcs.second()
-    wait_for(lambda: host.mission.results is not None, lambda: results_file(False))
-
-
-def test_a_mission_that_was_given_up_has_no_results(
-    admin: TestClient,
-    host: FakeOwner,
-    results_file: Callable[..., None],
-) -> None:
-    def mission_id() -> str:
-        assert host.game_loop is not None
-        found = host.game_loop.sim.mission_id
-        assert found is not None
-        return found
-
-    fly(admin, host)
-    given_up = mission_id()
-    ok(admin.post("/api/host/abort-mission"))
-    fly(admin, host)
-    assert mission_id() != given_up
-    # It still runs on a server.
-    for ended in (False, True):
-        results_file(ended, given_up)
-        time.sleep(0.3)
-        assert host.mission.results is None
-    wait_for(
-        lambda: host.mission.phase is MissionPhase.OVER,
-        lambda: results_file(True, mission_id()),
-    )
 
 
 def test_only_the_admin_runs_the_server(
@@ -578,6 +401,6 @@ def test_only_the_admin_runs_the_server(
         assert browser.post("/api/host/dcs-server-hook").status_code == 403
     state = ok(admin.get("/api/host/dcs-server"))
     assert state["state"] == "stopped" and state["hook"] == "missing"
-    assert not state["restart_needed"] and not state["can_start"]
+    assert not state["restart_needed"]
     ok(admin.post("/api/host/dcs-server-hook"))
     assert ok(admin.get("/api/host/dcs-server"))["hook"] == "installed"

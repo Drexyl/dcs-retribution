@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from game import APP_NAME, Game, VERSION
 from game.campaignhost import CampaignHost, MissionPhase, TakeOffProblems
-from game.dcsserver import Action, HookState, ServerState
+from game.dcsserver import Action, DcsServer, HookState, ServerState
 from game.dcsserver.control import shipped_version
 from game.debriefingreport import Loss, MissionReport, PilotNews, SideResults
 from game.game import TurnState
@@ -178,43 +178,30 @@ class DcsServerJs(BaseModel):
     #: DCS has loaded another version of the hook than the one that is installed.
     restart_needed: bool
     mission: str | None
-    #: It is the file that the campaign writes.
-    runs_campaign: bool
-    #: Changes whenever a mission starts.
-    run: int
-    #: Loading has failed, and only stopping the server helps.
-    stuck: bool
     #: How long the mission has been running.
     seconds: int
     players: int
     waiting_for: Action | None
     problem: str | None
-    #: There is a mission for this turn.
-    can_start: bool
 
     class Config:
         title = "DcsServer"
 
     @staticmethod
-    def of(host: CampaignHost) -> DcsServerJs:
-        server, phase = host.dcs_server, host.mission.phase
+    def of(server: DcsServer) -> DcsServerJs:
         status, hook = server.status(), server.hook_state()
         return DcsServerJs(
             state=status.state,
             hook=hook,
-            hook_path=server.describe_hook_path(),
+            hook_path=str(server.hook_path),
             restart_needed=status.state is not ServerState.OFFLINE
             and hook is HookState.INSTALLED
             and status.version != shipped_version(),
             mission=status.mission,
-            runs_campaign=host.runs_campaign_mission(),
-            run=status.run,
-            stuck=status.stuck,
             seconds=status.seconds,
             players=status.players,
             waiting_for=status.waiting_for,
             problem=status.problem,
-            can_start=phase in (MissionPhase.FLYING, MissionPhase.OVER),
         )
 
 

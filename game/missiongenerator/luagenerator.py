@@ -69,7 +69,6 @@ class LuaGenerator:
 
         install_path = lua_data.add_item("installPath")
         install_path.set_value(os.path.abspath("."))
-        lua_data.add_item("missionId").set_value(self.mission_data.mission_id)
 
         airbases_object = lua_data.add_item("Airbases")
         for runway in self.mission_data.runways:

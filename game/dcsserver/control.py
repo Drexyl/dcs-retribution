@@ -14,11 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 from game import persistency
-from game.commands.errors import (
-    BusyError,
-    InvalidCommandError,
-    StaleRevisionError,
-)
+from game.commands.errors import InvalidCommandError
 
 HOOK_FILE = "ReckoningServer.lua"
 HOOK_SOURCE = Path("resources/hooks") / HOOK_FILE
@@ -30,20 +26,11 @@ SILENCE_WHILE_LOADING_SECONDS = 300.0
 #: How long an order may lie there before it is taken back.
 ORDER_SECONDS = 20.0
 
-#: If the old mission still runs after this long, no other is going to start.
-START_SECONDS = 60.0
-
-#: DCS that is loading is too busy to do anything else. If it has been idle for this
-#: long meanwhile, loading has failed.
-STUCK_SECONDS = 60
-
 
 class Action(Enum):
     START = "start"
     STOP = "stop"
     RESTART = "restart"
-    PAUSE = "pause"
-    RESUME = "resume"
 
 
 class HookState(Enum):
@@ -59,30 +46,23 @@ class ServerState(Enum):
     STOPPED = "stopped"
     LOADING = "loading"
     RUNNING = "running"
-    PAUSED = "paused"
 
 
 @dataclass(frozen=True)
 class Order:
     id: str
     action: Action
-    #: Which mission the server was running, see ServerStatus.run.
-    run_before: int
     given_at: float
 
 
 @dataclass(frozen=True)
 class ServerStatus:
     state: ServerState
-    #: Changes whenever a mission starts.
-    run: int = 0
     mission: str | None = None
     seconds: int = 0
     players: int = 0
     #: The version of the hook that DCS has loaded.
     version: int = 0
-    #: Loading has failed, and only stopping the server helps.
-    stuck: bool = False
     #: An order that DCS hasn't taken yet.
     waiting_for: Action | None = None
     #: Why the latest order failed.
@@ -104,9 +84,6 @@ class DcsServer:
         self._beat_at = float("-inf")
         self._order: Order | None = None
         self._problem: str | None = None
-        #: Orders that came to nothing.
-        self._failed: set[str] = set()
-        self._folder_seen: Path | None = None
         #: What the hook wrote most recently.
         self._latest: dict[str, Any] = {}
 
@@ -115,12 +92,6 @@ class DcsServer:
     @property
     def hook_path(self) -> Path:
         return persistency.base_path() / "Scripts" / "Hooks" / HOOK_FILE
-
-    def describe_hook_path(self) -> str:
-        try:
-            return str(self.hook_path)
-        except OSError as ex:
-            return f"The Saved Games folder can't be reached: {ex}"
 
     @property
     def _folder(self) -> Path:
@@ -146,7 +117,6 @@ class DcsServer:
 
     def status(self) -> ServerStatus:
         with self._lock:
-            self._follow_folder()
             data = self._read()
             state = self._state_from(data)
             self._follow_order(data)
@@ -157,46 +127,26 @@ class DcsServer:
                 )
             return ServerStatus(
                 state,
-                run=_number(data, "run"),
                 mission=str(data["mission"]) if "mission" in data else None,
                 seconds=_number(data, "seconds"),
                 players=_number(data, "players"),
                 version=_number(data, "version"),
-                stuck=state is ServerState.LOADING
-                and _number(data, "idle") >= STUCK_SECONDS,
                 waiting_for=waiting_for,
                 problem=self._problem,
             )
 
-    def give(
-        self, action: Action, mission: str | None = None, run: int | None = None
-    ) -> Order:
-        """Returns at once. What comes of it shows in the status.
-
-        run is the one that the user was looking at.
-        """
+    def give(self, action: Action) -> None:
+        """Returns at once. What comes of it shows in the status."""
         with self._lock:
-            status = self.status()
-            if status.state is ServerState.OFFLINE:
+            if self.status().state is ServerState.OFFLINE:
                 raise InvalidCommandError("The DCS server isn't connected.")
-            if run is not None and run != status.run:
-                raise StaleRevisionError(
-                    "The DCS server has started another mission since you last looked."
-                )
-            may_free = status.stuck and action is Action.STOP
-            if status.state is ServerState.LOADING and not may_free:
-                raise BusyError("The DCS server is still loading a mission.")
-            if status.waiting_for is not None:
-                raise BusyError("The DCS server hasn't followed the last order yet.")
-            if status.state is ServerState.STOPPED and action is not Action.START:
-                raise InvalidCommandError("No mission is running on the DCS server.")
-            order = Order(uuid4().hex, action, status.run, time.monotonic())
-            content = {"id": order.id, "action": action.value}
-            if mission is not None:
-                content["mission"] = mission
+            order = Order(uuid4().hex, action, time.monotonic())
             try:
                 temporary = self._folder / "command.tmp"
-                temporary.write_text(json.dumps(content), encoding="utf-8")
+                temporary.write_text(
+                    json.dumps({"id": order.id, "action": action.value}),
+                    encoding="utf-8",
+                )
                 os.replace(temporary, self._folder / "command.json")
             except OSError as ex:
                 logging.exception("Could not write an order for the DCS server")
@@ -205,43 +155,6 @@ class DcsServer:
                 ) from ex
             self._order = order
             self._problem = None
-            return order
-
-    def has_started(self, order: Order) -> bool | None:
-        """Whether a mission started because of this order. None until that is known."""
-        with self._lock:
-            status = self.status()
-            playing = status.state in (ServerState.RUNNING, ServerState.PAUSED)
-            if playing and status.run != order.run_before:
-                return True
-            if order.id in self._failed:
-                return False
-            if (
-                status.state is not ServerState.LOADING
-                and time.monotonic() - order.given_at > START_SECONDS
-            ):
-                self._failed.add(order.id)
-                self._problem = "The DCS server didn't start the mission."
-                return False
-            return None
-
-    def _follow_folder(self) -> None:
-        """What one server did says nothing about another."""
-        try:
-            folder = self._folder
-        except OSError:
-            # A network share may be gone for a moment.
-            return
-        if folder == self._folder_seen:
-            return
-        self._folder_seen = folder
-        self._latest = {}
-        self._beat = None
-        self._beat_at = float("-inf")
-        self._problem = None
-        if self._order is not None:
-            self._failed.add(self._order.id)
-            self._order = None
 
     def _read(self) -> dict[str, Any]:
         try:
@@ -266,8 +179,10 @@ class DcsServer:
             else:
                 self._beat_at = now
             self._beat = beat
+        name = data.get("state")
         try:
-            state = ServerState(data.get("state"))
+            # The first version of the hook told them apart.
+            state = ServerState("running" if name == "paused" else name)
         except ValueError:
             return ServerState.OFFLINE
         patience = (
@@ -291,13 +206,12 @@ class DcsServer:
         if isinstance(last, dict) and last.get("id") == order.id:
             self._order = None
             if not last.get("ok"):
-                self._failed.add(order.id)
                 self._problem = str(last.get("problem") or "DCS reported an error.")
         elif time.monotonic() - order.given_at > ORDER_SECONDS:
             self._order = None
-            self._failed.add(order.id)
             self._problem = "The DCS server didn't respond."
             try:
+                # Or it would be followed much later, when nobody expects it anymore.
                 (self._folder / "command.json").unlink(missing_ok=True)
             except OSError:
                 logging.exception("Could not take back an order for the DCS server")

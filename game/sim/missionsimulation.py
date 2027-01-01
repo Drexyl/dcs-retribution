@@ -35,7 +35,6 @@ class MissionSimulation:
         self.completed = False
         self.time = self.game.conditions.start_time
         self.miz_generated_at: float = 0.0
-        self.mission_id: str | None = None
 
     def begin_simulation(self) -> None:
         self.time = self.game.conditions.start_time
@@ -79,19 +78,12 @@ class MissionSimulation:
 
     def generate_miz(self, output: Path) -> None:
         with logged_duration("Mission generation"):
-            generator = MissionGenerator(self.game, self.time)
-            self.unit_map = generator.generate_miz(output)
-        self.mission_id = generator.mission_data.mission_id
+            self.unit_map = MissionGenerator(self.game, self.time).generate_miz(output)
         self.miz_generated_at = time.time()
 
-    def debrief_current_state(self, state_path: Path) -> Debriefing | None:
-        """Returns None if the file holds the results of another mission."""
+    def debrief_current_state(self, state_path: Path) -> Debriefing:
         with state_path.open("r", encoding="utf-8") as state_file:
-            data = json.load(state_file)
-        # A mission that was given up may still be running on a server.
-        if data.get("mission_id", self.mission_id) != self.mission_id:
-            return None
-        return self.debrief(data)
+            return self.debrief(json.load(state_file))
 
     def debrief(self, data: dict[str, Any]) -> Debriefing:
         if self.unit_map is None:

@@ -371,17 +371,17 @@
 
 .work > .panel {
   z-index: 1;
-  background: rgb(20 33 45 / 62%);
+  background: rgb(20 33 45 / 42%);
   border-color: rgb(120 150 175 / 45%);
-  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+  text-shadow: 0 0 3px rgb(0 0 0 / 90%), 0 1px 2px rgb(0 0 0 / 90%);
 }
 
 .work > .panel h2 {
-  background: rgb(26 42 56 / 65%);
+  background: rgb(26 42 56 / 45%);
 }
 
 .work > .panel :is(.messages, fieldset) {
-  background: rgb(16 24 31 / 35%);
+  background: rgb(16 24 31 / 20%);
   border-color: rgb(120 150 175 / 35%);
 }
 

@@ -1,4 +1,3 @@
-import { selectHost } from "../../api/campaignSlice";
 import {
   Action,
   DcsServer,
@@ -6,7 +5,6 @@ import {
   useGetDcsServerQuery,
   useInstallDcsServerHookMutation,
 } from "../../api/liberationApi";
-import { useAppSelector } from "../../app/hooks";
 import Dialog, { Confirm } from "../screens/Dialog";
 import { Icon } from "./icons";
 import { useState } from "react";
@@ -17,8 +15,6 @@ const WAITING: Record<Action, string> = {
   start: "Starting...",
   stop: "Stopping...",
   restart: "Restarting...",
-  pause: "Pausing...",
-  resume: "Resuming...",
 };
 
 function clock(seconds: number) {
@@ -42,13 +38,9 @@ function describe(server: DcsServer) {
     case "stopped":
       return "No mission running";
     case "loading":
-      return server.stuck
-        ? "Stuck while loading. Stop it."
-        : "Loading a mission...";
-    default: {
-      const state = server.state === "paused" ? "Paused" : "Running";
-      return `${state} ${clock(server.seconds)}, ${playersOn(server.players)}`;
-    }
+      return "Loading a mission...";
+    default:
+      return `Running ${clock(server.seconds)}, ${playersOn(server.players)}`;
   }
 }
 
@@ -101,65 +93,36 @@ function SetUp(props: { server: DcsServer; onClose: () => void }) {
   );
 }
 
-/** What to ask before doing it, if anybody would lose something. */
-function warning(action: Action, server: DcsServer, over: boolean) {
-  const running = server.state === "running" || server.state === "paused";
-  const lost: string[] = [];
-  if (running && action !== "stop") {
-    lost.push("The mission that is running ends, and its results don't count.");
-  } else if (running) {
-    lost.push("The mission that is running ends.");
-  }
-  if (running && server.players > 0) {
-    lost.push(`${playersOn(server.players)} on the server will be affected.`);
-  }
-  if (
-    over &&
-    (action === "start" || (action === "restart" && server.runs_campaign))
-  ) {
-    lost.push("The results that are waiting to be accepted are thrown away.");
-  }
-  return lost;
-}
-
 /** Runs missions on the DCS server. Only for the admin. */
 export default function ServerCard() {
   const { data: server } = useGetDcsServerQuery(undefined, {
     pollingInterval: POLL_MS,
   });
-  const over = useAppSelector(selectHost)?.phase === "over";
   const [control, { isLoading }] = useControlDcsServerMutation();
   const [settingUp, setSettingUp] = useState(false);
-  const [asking, setAsking] = useState<{ action: Action; run: number } | null>(
-    null,
-  );
+  const [asking, setAsking] = useState<Action | null>(null);
   if (!server) {
     return null;
   }
 
   const { state } = server;
-  const running = state === "running" || state === "paused";
+  const running = state === "running";
+  const loading = state === "loading";
   const ready =
-    !isLoading && !server.waiting_for && (running || state === "stopped");
-  // If another mission has started since the question was asked, it is refused.
-  const give = (action: Action, run = server.run) =>
-    control({ serverOrderRequest: { action, run } });
-  const request = (action: Action) => {
-    if (warning(action, server, over).length > 0) {
-      setAsking({ action, run: server.run });
-    } else {
-      give(action);
-    }
-  };
-  const dot = running ? "ok" : state === "loading" ? "warn" : "";
+    !isLoading &&
+    !server.waiting_for &&
+    !server.restart_needed &&
+    state !== "offline";
+  const give = (action: Action) => control({ serverOrderRequest: { action } });
+  const request = (action: Action) =>
+    running ? setAsking(action) : give(action);
+  const dot = running ? "ok" : loading ? "warn" : "";
   const needsSetUp = server.hook !== "installed";
-  const hint =
-    server.problem ??
-    (server.hook === "outdated"
+  const hint = server.restart_needed
+    ? "Restart the DCS server to load the new script."
+    : server.hook === "outdated"
       ? "The script on the server belongs to another version of this app."
-      : server.restart_needed
-        ? "Restart the DCS server to load the new script."
-        : null);
+      : server.problem;
 
   return (
     <section className="card server" aria-label="DCS Server">
@@ -181,19 +144,15 @@ export default function ServerCard() {
           <>
             <button
               className="go"
-              disabled={!ready || !server.can_start}
-              title={
-                server.can_start
-                  ? "Loads this turn's mission"
-                  : "Take off first, so that there is a mission"
-              }
+              disabled={!ready || loading}
+              title="Loads the mission that Take Off wrote last"
               onClick={() => request("start")}
             >
               START
             </button>
             <button
               className="stop"
-              disabled={!(ready && running) && !(server.stuck && !isLoading)}
+              disabled={!ready || state === "stopped"}
               onClick={() => request("stop")}
             >
               STOP
@@ -205,31 +164,26 @@ export default function ServerCard() {
             >
               RESTART
             </button>
-            {running && (
-              <button
-                disabled={!ready}
-                onClick={() => give(state === "paused" ? "resume" : "pause")}
-              >
-                {state === "paused" ? "RESUME" : "PAUSE"}
-              </button>
-            )}
           </>
         )}
       </div>
-      {hint && <p className={server.problem ? "problem" : "muted"}>{hint}</p>}
+      {hint && (
+        <p className={hint === server.problem ? "problem" : "muted"}>{hint}</p>
+      )}
       {settingUp && (
         <SetUp server={server} onClose={() => setSettingUp(false)} />
       )}
       {asking && (
         <Confirm
-          title={`${capitalized(asking.action)} the mission`}
-          action={capitalized(asking.action)}
+          title={`${capitalized(asking)} the mission`}
+          action={capitalized(asking)}
           onCancel={() => setAsking(null)}
-          onConfirm={() => give(asking.action, asking.run)}
+          onConfirm={() => give(asking)}
         >
-          {warning(asking.action, server, over).map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+          <p>
+            This ends the mission that is running, with{" "}
+            {playersOn(server.players)} on the server.
+          </p>
         </Confirm>
       )}
     </section>

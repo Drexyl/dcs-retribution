@@ -237,7 +237,6 @@ def test_losses_of_alert_fighters_count(mission: Mission) -> None:
     world.execute(f"mock.destroy(Group.getByName([[{name}]]):getUnit(1):getName())")
     world.advance(30)
     debriefing = mission.simulation.debrief_current_state(mission.folder / "state.json")
-    assert debriefing is not None
     assert len(debriefing.air_losses.player) == 1
 
 

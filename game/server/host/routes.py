@@ -174,13 +174,11 @@ def abort_mission(commands: CommandRunner = Depends(app_runner)) -> None:
 
 @router.get("/dcs-server", operation_id="get_dcs_server", response_model=DcsServerJs)
 def get_dcs_server(host: CampaignHost = Depends(GameContext.host)) -> DcsServerJs:
-    return DcsServerJs.of(host)
+    return DcsServerJs.of(host.dcs_server)
 
 
 class ServerOrderRequest(BaseModel):
     action: Action
-    #: The run that the user was looking at.
-    run: int | None = None
 
 
 @router.post("/dcs-server", operation_id="control_dcs_server", **NOTHING)
@@ -189,7 +187,7 @@ def control_dcs_server(
 ) -> None:
     commands.run_app(
         f"{body.action.value} the mission on the DCS server",
-        lambda host: host.control_dcs_server(body.action, body.run),
+        lambda host: host.dcs_server.give(body.action),
     )
 
 
