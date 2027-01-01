@@ -39,8 +39,10 @@ from dcs.task import (
     ActivateBeaconCommand,
     CAP,
     AttackGroup,
+    ControlledTask,
     Embarking,
     EmbarkToTransport,
+    EngageTargetsInZone,
     Escort,
     EscortTaskAction,
     FireAtPoint,
@@ -53,6 +55,8 @@ from dcs.task import (
     OptROE,
     OrbitAction,
     SetImmortalCommand,
+    Targets,
+    Task,
     OptVerticalTakeoffLanding,
     Transport,
 )
@@ -1340,27 +1344,47 @@ def make_performance_mission(folder: Path) -> Path:
     test.rename_units(rockets)
     rockets.points[0].tasks.append(FireAtPoint(shelled, 36))
 
-    target = test.airport("Mozdok").point_from_heading(0, 12000)
-    trucks = put("Target trucks", Unarmed.Ural_375, target, 4)
-    attackers = mission.flight_group_inflight(
-        test.usa,
-        "Attackers",
-        A_10A,
-        target.point_from_heading(0, 80000),
-        2500,
-        550,
-        GroundAttack,
-        group_size=2,
+    def bombers(name: str, target: Point, heading: int, task: Task) -> None:
+        group = mission.flight_group_inflight(
+            test.usa,
+            name,
+            A_10A,
+            target.point_from_heading(heading, 80000),
+            2500,
+            550,
+            GroundAttack,
+            group_size=2,
+        )
+        for unit in group.units:
+            for pylon in (3, 4, 8, 9):
+                stations = getattr(A_10A, f"Pylon{pylon}")
+                unit.load_pylon(stations.Mk_82___500lb_GP_Bomb_LD)
+        ingress = group.add_waypoint(
+            target.point_from_heading(heading, 60000), 2500, 550
+        )
+        ingress.tasks.append(OptROE(OptROE.Values.OpenFire))
+        ingress.tasks.append(task)
+        group.add_waypoint(target, 2500, 550)
+        group.add_waypoint(target.point_from_heading(heading, 90000), 3000, 550)
+
+    # All three get their orders 60 km away, before anybody would wake up. The campaign
+    # only orders attacks on groups that never sleep.
+    place = test.airport("Mozdok").point_from_heading(0, 12000)
+    trucks = put("Target trucks", Unarmed.Ural_375, place, 4)
+    bombers("Attackers", place, 0, AttackGroup(trucks.id))
+
+    place = test.airport("Senaki-Kolkhi").point_from_heading(270, 4000)
+    awake = mission.vehicle_group(
+        test.russia, "Planned target", Unarmed.Ural_375, place, group_size=4
     )
-    for unit in attackers.units:
-        for pylon in (3, 4, 8, 9):
-            stations = getattr(A_10A, f"Pylon{pylon}")
-            unit.load_pylon(stations.Mk_82___500lb_GP_Bomb_LD)
-    # The order is given before the trucks wake up.
-    ingress = attackers.add_waypoint(target.point_from_heading(0, 60000), 2500, 550)
-    ingress.tasks.append(OptROE(OptROE.Values.OpenFire))
-    ingress.tasks.append(AttackGroup(trucks.id))
-    attackers.add_waypoint(target.point_from_heading(0, 90000), 3000, 550)
+    test.rename_units(awake)
+    bombers("Attackers of planned target", place, 270, AttackGroup(awake.id))
+
+    # Like armed reconnaissance in the campaign, which may find groups that slept.
+    place = test.airport("Gudauta").point_from_heading(0, 3000)
+    put("Found trucks", Unarmed.Ural_375, place, 4)
+    search = EngageTargetsInZone(place, 18000, [Targets.All.GroundUnits])
+    bombers("Searchers", place, 225, ControlledTask(search))
 
     coast = test.airport("Anapa-Vityazevo").point_from_heading(0, 3000)
     site = mission.vehicle_group(

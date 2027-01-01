@@ -363,19 +363,21 @@ def test_performance_mission(tmp_path: Path) -> None:
     # At long range, while everything else sleeps.
     world.execute('shoot("Weasels", "S_EVENT_SHOT")')
     world.advance(20)
-    assert world.eval("{ RECKONING.sleepers:count() }")[1] == 65
+    assert world.eval("{ RECKONING.sleepers:count() }")[1] == 66
     assert "enemy tanks wake them" not in results(world)
     world.execute("""
         bring("Visitor", "Guns", 1000)
         bring("Raiders", "Ambushed", 12000)
-        bring("Attackers", "Target trucks", 8000)
+        bring("Attackers of planned target", "Planned target", 8000)
+        bring("Searchers", "Found trucks", 8000)
     """)
     world.advance(30)
-    assert world.eval("{ RECKONING.sleepers:count() }")[1] == 62
+    assert world.eval("{ RECKONING.sleepers:count() }")[1] == 63
     world.execute("""
         shoot("Guns", "S_EVENT_SHOOTING_START")
         shoot("Ambushed", "S_EVENT_SHOT")
-        shoot("Attackers", "S_EVENT_SHOT")
+        shoot("Attackers of planned target", "S_EVENT_SHOT")
+        shoot("Searchers", "S_EVENT_SHOT")
     """)
     world.advance(60)
     world.execute("""
@@ -385,7 +387,7 @@ def test_performance_mission(tmp_path: Path) -> None:
     world.advance(1900)
     passed = results(world)
     assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
-    assert len(passed) == 14
+    assert len(passed) == 16
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 

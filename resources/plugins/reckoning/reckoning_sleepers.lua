@@ -11,7 +11,8 @@
 --   * the front line, and everything that is created during the mission
 --
 -- It also wakes groups when enemy vehicles, troops or ships come near, and when they are
--- hit. A group that a player drives is left alone for good. MOOSE itself isn't changed, only the one object that is created here.
+-- hit. A group that a player drives is left alone for good. MOOSE itself isn't changed,
+-- only the one object that is created here.
 
 RECKONING.sleepers = { records = {}, cells = {} }
 

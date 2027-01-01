@@ -56,8 +56,8 @@ F-15C (scramble call when the raid comes close), an A-10A (FAC(A) menu), a C-130
 engineers over Senaki) and a Hornet (killbox on the F10 map). All have a "My mission" menu.
 
 `reckoning-test-11-performance` takes 36 minutes. It shows whether groups that sleep
-(MOOSE's Tiresias) wake up in time to shoot at aircraft and tanks, whether AI pilots still
-attack them, whether losses of sleeping groups count, and whether jets still fire
+(MOOSE's Tiresias) wake up in time to shoot at aircraft and tanks, whether AI pilots who
+search an area still find them, whether planned targets are attacked as usual, whether losses of sleeping groups count, and whether jets still fire
 anti-radiation missiles at a missile site from far away. Then it wakes everybody, and
 "measured" compares how many steps of the simulation DCS makes per second. Keep the time
 acceleration and the view the same all the time, or those two numbers mean nothing.
@@ -75,3 +75,7 @@ Seen in DCS 2.9.34.31370:
   those created by script. Each walked to the helicopter, which left after 54 to 82
   seconds although its orders allow 300, and none were seen on the map afterwards.
   Scripts can't tell: the soldier still exists, alive, at the place where he boarded.
+- Two jets that were ordered from 60 km away to attack a group that was asleep never fired.
+  There was no group to compare it with in that run. The campaign doesn't give such orders.
+- Letting 65 groups with 380 vehicles sleep gave 985 instead of 922 simulation steps per
+  second, 7% more.

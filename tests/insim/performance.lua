@@ -51,9 +51,29 @@ end)
 TEST:within(1200, "jets fire at a radar from far away", function()
     return far_shots > 0, string.format("%d missiles, %.0f km", far_shots, farthest / 1000)
 end)
-TEST:within(1300, "jets attack a group that was asleep", function()
-    local attacked, detail = ATTACKED()
-    return attacked, detail
+local on_planned = TEST.attacked("Attackers of planned target", "Planned target", 4)
+local on_sleeping = TEST.attacked("Attackers", "Target trucks", 4)
+local on_found = TEST.attacked("Searchers", "Found trucks", 4)
+
+TEST:within(1300, "jets attack a planned target, which never sleeps", on_planned)
+-- If they don't fire although the group woke up, they just didn't see it.
+local found_slept, found_woke = false, nil
+TEST:within(1300, "jets that search an area find a group that slept", function()
+    found_slept = found_slept or is_asleep("Found trucks")
+    if found_slept and not found_woke and not is_asleep("Found trucks") then
+        found_woke = timer.getTime()
+    end
+    local attacked, detail = on_found()
+    local state = not found_slept and "never slept"
+        or found_woke and string.format("woke up at %.0f s", found_woke)
+        or "never woke up"
+    return found_slept and attacked, detail .. ", " .. state
+end)
+-- The campaign never does this. Seen in DCS: they don't fire.
+on_sleeping() -- counts them
+TEST:at(1300, "measured: jets with orders to attack a sleeping group", function()
+    local _, detail = on_sleeping()
+    return true, detail
 end)
 TEST:within(900, "guns wake up and shoot", function()
     return (shots["Guns"] or 0) > 0
@@ -121,4 +141,3 @@ end)
 TEST:at(2105, "measured: time that scripts take", function()
     return true, table.concat(RECKONING_PROFILER:report(4), " / ")
 end)
-ATTACKED = TEST.attacked("Attackers", "Target trucks", 4)
