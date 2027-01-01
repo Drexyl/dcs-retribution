@@ -28,6 +28,10 @@ RECKONING.module({
                 #placement.moved,
                 #placement.stuck
             )
+            if RECKONING.sleepers.tiresias then
+                lines[#lines + 1] =
+                    string.format("Ground groups asleep: %d of %d", RECKONING.sleepers:count())
+            end
             lines[#lines + 1] =
                 "Voice: " .. (RECKONING.radio:has_voice() and "SRS" or "text only")
             return table.concat(lines, "\n")
@@ -45,6 +49,27 @@ RECKONING.module({
                 })
             end)
         end
+    end,
+})
+
+-- Shows what reckoning_profiler.lua has measured.
+RECKONING.module({
+    name = "profiler",
+    enabled = function()
+        return RECKONING_PROFILER ~= nil
+    end,
+    start = function(self)
+        for _, side in ipairs({ coalition.side.BLUE, coalition.side.RED }) do
+            RECKONING.menus:command(self, side, "Performance", "Script load", function()
+                local lines = RECKONING_PROFILER:report(10)
+                trigger.action.outTextForCoalition(side, table.concat(lines, "\n"), 30)
+            end)
+        end
+        local function write()
+            RECKONING_PROFILER:write()
+        end
+        self:every(RECKONING_PROFILER.INTERVAL, write)
+        self:on(world.event.S_EVENT_MISSION_END, write)
     end,
 })
 

@@ -551,6 +551,15 @@ class LuaGenerator:
 
     def inject_plugins(self) -> None:
         engine = AirDefenceEngine.from_settings(self.game.settings)
+        plugins = self.game.settings.plugins
+        profiled = bool(
+            plugins.get("reckoning") and plugins.get("reckoning.profiler", False)
+        )
+        if profiled:
+            # Before everything else, because it can only time what starts after it.
+            self.inject_plugin_script(
+                "reckoning", "reckoning_profiler.lua", "reckoning_profiler"
+            )
         for plugin in LuaPluginManager.plugins():
             if (
                 plugin.identifier == "skynetiads"
@@ -559,9 +568,18 @@ class LuaGenerator:
                 # Two scripts would fight over the same radars.
                 continue
             if plugin.enabled:
+                if profiled:
+                    self.inject_lua_trigger(
+                        f'RECKONING_PROFILER:loading("{plugin.identifier}")',
+                        f"Time the {plugin.identifier} plugin",
+                    )
                 plugin.inject_scripts(self)
                 plugin.inject_configuration(self)
                 plugin.inject_other_resource_files(self)
+        if profiled:
+            self.inject_lua_trigger(
+                "RECKONING_PROFILER:loading(nil)", "Everything is loaded"
+            )
 
 
 class LuaValue:

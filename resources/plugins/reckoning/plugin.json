@@ -147,6 +147,21 @@
             "defaultValue": false
         },
         {
+            "nameInUI": "Vehicles, convoys that have arrived and guns without radar sleep until enemies come near (MOOSE's Tiresias)",
+            "mnemonic": "sleepers",
+            "defaultValue": "Off",
+            "choices": [
+                "Off",
+                "Wake up 25 NM from aircraft and 10 NM from helicopters",
+                "Wake up 40 NM from aircraft and 20 NM from helicopters"
+            ]
+        },
+        {
+            "nameInUI": "Measure how much time the scripts take (F10 menu and dcs.log)",
+            "mnemonic": "profiler",
+            "defaultValue": false
+        },
+        {
             "nameInUI": "Diagnostics menu and detailed log",
             "mnemonic": "diagnostics",
             "defaultValue": false
@@ -236,6 +251,10 @@
         {
             "file": "reckoning_missions.lua",
             "mnemonic": "reckoning_missions"
+        },
+        {
+            "file": "reckoning_sleepers.lua",
+            "mnemonic": "reckoning_sleepers"
         }
     ],
     "configurationWorkOrders": [

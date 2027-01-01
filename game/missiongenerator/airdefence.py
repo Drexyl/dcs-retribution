@@ -53,6 +53,18 @@ class AirDefenceData:
             group = self.groups.get(node.dcs_name)
             yield node.dcs_name if group is None else group.group_name
 
+    def all_group_names(self) -> set[str]:
+        """Like group_names, with point defences, power, communications and command."""
+        names = set(self.group_names())
+        for node in self.nodes:
+            for connected in node.connections.values():
+                names.update(
+                    self.groups[name].group_name
+                    for name in connected
+                    if name in self.groups
+                )
+        return names
+
     @staticmethod
     def _supply(node: SkynetNode) -> dict[str, Any]:
         return {

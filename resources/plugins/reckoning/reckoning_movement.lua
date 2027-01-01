@@ -151,12 +151,19 @@ local function search(grid, a, b, surfaces, passable, avoid)
     local astar = ASTAR:New()
     astar:SetStartCoordinate(start)
     astar:SetEndCoordinate(goal)
+    -- MOOSE asks this for each place of the grid, which takes a while to make.
+    astar.CheckValidSurfaceType = function(...)
+        RECKONING.breathe()
+        return ASTAR.CheckValidSurfaceType(...)
+    end
     -- A little longer than the way.
     astar:CreateGrid(surfaces, length * grid.width, cell * 2, cell, cell)
     -- The two ends, wherever the grid is.
     astar:AddNodeFromCoordinate(start)
     astar:AddNodeFromCoordinate(goal)
     astar:SetValidNeighbourFunction(function(one, other)
+        -- MOOSE asks this tens of thousands of times.
+        RECKONING.breathe()
         local p = { x = one.coordinate.x, y = one.coordinate.z }
         local q = { x = other.coordinate.x, y = other.coordinate.z }
         if distance(p, q) > cell * 1.5 then
@@ -186,7 +193,7 @@ local function search(grid, a, b, surfaces, passable, avoid)
     return way
 end
 
---- A way from a to b, with MOOSE's pathfinder.
+--- A way from a to b, with MOOSE's pathfinder. Takes long, see RECKONING.breathe.
 -- @param passable whether a group can go straight from one place to another
 -- @param avoid a list of places to stay away from
 -- @return the places in between and b, or nil.
@@ -207,9 +214,15 @@ end
 
 --- Gives a group a new route.
 -- @param way the places to go to before the rest of the old route, may be empty
-function movement:send(mover, here, way, first_action)
+function movement:send(mover, way, first_action)
     local group = GROUP:FindByName(mover.name)
-    if not group then
+    -- Somebody may have taken it while this looked for a way.
+    if not group or not self:may_move(mover.name) then
+        return false
+    end
+    -- Nor did it stand still meanwhile.
+    local here = foremost(living_units(mover.name), mover.points[mover.next])
+    if not here then
         return false
     end
     local speed = mover.speed * 3.6
@@ -341,7 +354,7 @@ function remedies.go_around(mover, here)
         if to == goal then
             way[#way] = nil
         end
-        return movement:send(mover, here, way)
+        return movement:send(mover, way)
     end
     local target = road_ahead(here, goal)
     if not target then
@@ -357,19 +370,19 @@ function remedies.go_around(mover, here)
         is_drivable,
         mover.blocked
     )
-    return way ~= nil and movement:send(mover, here, way, "Off Road")
+    return way ~= nil and movement:send(mover, way, "Off Road")
 end
 
 function remedies.take_the_road(mover, here)
     if mover.is_ship then
         -- There are none at sea, but a fresh order gets some ships going.
-        return movement:send(mover, here, {})
+        return movement:send(mover, {})
     end
     local road = nearest_road(here)
     if not road or distance(road, here) < 10 then
-        return movement:send(mover, here, {})
+        return movement:send(mover, {})
     end
-    return movement:send(mover, here, { road }, "Off Road")
+    return movement:send(mover, { road }, "Off Road")
 end
 
 local ORDER = { "go_around", "take_the_road" }
@@ -465,7 +478,7 @@ function movement:look_at(mover, now)
         end
     end
     if mover.changed then
-        mover.changed = not self:send(mover, here, {})
+        mover.changed = not self:send(mover, {})
     end
 
     local has_moved = false
@@ -530,6 +543,7 @@ function movement:load(data)
                 side = entry.side,
                 speed = entry.speed,
                 points = points,
+                can_sleep = entry.can_sleep,
                 next = 1,
                 sounded = 0,
                 legs = {},
@@ -563,18 +577,30 @@ RECKONING.module({
             mover.state = movement:look_at(mover, timer.getTime())
             if mover.state == "gone" or mover.state == "arrived" or mover.state == "taken" then
                 RECKONING.claims:release(mover.name, "movement")
+                if mover.state == "arrived" and mover.can_sleep then
+                    RECKONING.sleepers:add(mover.name, false)
+                end
                 table.remove(movement.movers, turn)
                 turn = turn - 1
             end
         end
         -- A few groups at a time, so that the mission never stands still for long.
-        self:every(INTERVAL, function()
+        local function look()
             for _ = 1, math.ceil(#movement.movers * INTERVAL / ROUND) do
                 if #movement.movers > 0 then
                     look_at_next()
                 end
             end
-            return #movement.movers > 0
+        end
+        local busy = false
+        self:every(INTERVAL, function()
+            if not busy then
+                busy = true
+                self:in_steps(look, function()
+                    busy = false
+                end)
+            end
+            return busy or #movement.movers > 0
         end)
         self:on(world.event.S_EVENT_HIT, function(event)
             local target = event.target

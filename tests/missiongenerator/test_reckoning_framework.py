@@ -447,3 +447,66 @@ def test_state_file_without_the_plugin(tmp_path: Path) -> None:
     world.advance(20)
     assert "reckoning" not in state(tmp_path)
     assert world.errors == []
+
+
+#: Time passes with each look at the clock.
+SLOW_CLOCK = "local t = 0 os.clock = function() t = t + 0.001 return t end"
+
+
+@pytest.mark.parametrize("before", [SLOW_CLOCK, "os.clock = nil", ""])
+def test_long_work_is_done_in_steps(tmp_path: Path, before: str) -> None:
+    world = start(tmp_path, before)
+    world.execute("""
+        steps, finished = {}, 0
+        module = RECKONING.module({ name = "a", start = function(self)
+            self:in_steps(function()
+                for i = 1, 1000 do
+                    steps[timer.getTime()] = true
+                    RECKONING.breathe()
+                end
+                worked = true
+            end, function() finished = finished + 1 end)
+        end })
+        """)
+    world.advance(60)
+    assert world.eval("worked") is True
+    assert world.eval("finished") == 1
+    if before:
+        assert len(list(world.eval("steps"))) > 3
+    # Outside of it, this does nothing.
+    world.execute("RECKONING.breathe()")
+    assert world.errors == []
+
+
+def test_work_that_fails_between_steps(tmp_path: Path) -> None:
+    world = start(tmp_path, SLOW_CLOCK)
+    world.execute("""
+        finished = 0
+        module = RECKONING.module({ name = "a", start = function(self)
+            self:in_steps(function()
+                for i = 1, 100 do RECKONING.breathe() end
+                error("broken")
+            end, function() finished = finished + 1 end)
+        end })
+        """)
+    world.advance(60)
+    assert world.eval("finished") == 1
+    assert world.eval("module.errors") == 1
+    assert world.eval("module.state") == "running"
+    assert len(world.errors) == 1 and "broken" in world.errors[0]
+
+
+def test_work_ends_with_its_module(tmp_path: Path) -> None:
+    world = start(tmp_path, SLOW_CLOCK)
+    world.execute("""
+        count = 0
+        module = RECKONING.module({ name = "a", start = function(self)
+            self:in_steps(function()
+                while true do count = count + 1 RECKONING.breathe() end
+            end, function() end)
+        end })
+        """)
+    world.advance(10)
+    world.execute("module:shut_down('stopped') before = count")
+    world.advance(10)
+    assert world.eval("before > 0 and count == before")

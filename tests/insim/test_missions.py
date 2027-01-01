@@ -22,6 +22,7 @@ from .make_missions import (
     make_cohorts_mission,
     make_missions_mission,
     make_movement_mission,
+    make_performance_mission,
     make_pickups_mission,
     make_placement_mission,
     make_recon_mission,
@@ -342,6 +343,49 @@ def test_logistics_mission(tmp_path: Path) -> None:
     passed = results(world)
     assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
     assert len(passed) == 12
+    assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
+
+
+def test_performance_mission(tmp_path: Path) -> None:
+    world = DcsWorld(make_performance_mission(tmp_path), tmp_path)
+    world.execute("""
+        -- Nothing moves here by itself.
+        function bring(name, target, away)
+            local a, b = Group.getByName(name), Group.getByName(target):getUnit(1)
+            for _, unit in ipairs(a.units) do unit.x, unit.y = b.x + away, b.y end
+        end
+        function shoot(name, kind)
+            local unit = Group.getByName(name):getUnit(1)
+            mock.event({ id = world.event[kind], initiator = unit })
+        end
+    """)
+    world.advance(200)
+    # At long range, while everything else sleeps.
+    world.execute('shoot("Weasels", "S_EVENT_SHOT")')
+    world.advance(20)
+    assert world.eval("{ RECKONING.sleepers:count() }")[1] == 65
+    assert "enemy tanks wake them" not in results(world)
+    world.execute("""
+        bring("Visitor", "Guns", 1000)
+        bring("Raiders", "Ambushed", 12000)
+        bring("Attackers", "Target trucks", 8000)
+    """)
+    world.advance(30)
+    assert world.eval("{ RECKONING.sleepers:count() }")[1] == 62
+    world.execute("""
+        shoot("Guns", "S_EVENT_SHOOTING_START")
+        shoot("Ambushed", "S_EVENT_SHOT")
+        shoot("Attackers", "S_EVENT_SHOT")
+    """)
+    world.advance(60)
+    world.execute("""
+        local unit = Unit.getByName("Shelled-2")
+        mock.event({ id = world.event.S_EVENT_HIT, target = unit })
+    """)
+    world.advance(1900)
+    passed = results(world)
+    assert [n for n, ok in passed.items() if not ok] == [], world.lines_with("FAIL")
+    assert len(passed) == 14
     assert not [e for e in world.errors if "script error" in e or "RECKONING|" in e]
 
 

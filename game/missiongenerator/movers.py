@@ -9,8 +9,10 @@ from typing import Any, TYPE_CHECKING
 
 from dcs import Mission
 from dcs.unitgroup import MovingGroup
+from dcs.vehicles import vehicle_map
 
 from game.missiongenerator.scriptedgroups import SIDE_IDS
+from game.missiongenerator.sleepers import may_sleep
 from game.theater.theatergroundobject import GenericCarrierGroundObject
 
 if TYPE_CHECKING:
@@ -33,6 +35,8 @@ class Mover:
     points: list[tuple[float, float]]
     #: In metres per second.
     speed: float
+    #: Whether nobody misses it when it has arrived. See sleepers.py.
+    can_sleep: bool = False
 
     @classmethod
     def from_group(cls, group: MovingGroup[Any], kind: MoverKind, side: int) -> Mover:
@@ -42,6 +46,11 @@ class Mover:
             side,
             [(p.position.x, p.position.y) for p in group.points[1:]],
             max(p.speed for p in group.points[1:]),
+            kind is MoverKind.CONVOY
+            and all(
+                u.type in vehicle_map and may_sleep(vehicle_map[u.type])
+                for u in group.units
+            ),
         )
 
     def as_lua(self) -> dict[str, Any]:
@@ -50,6 +59,7 @@ class Mover:
             "side": self.side,
             "speed": self.speed,
             "points": [{"x": x, "y": y} for x, y in self.points],
+            "can_sleep": self.can_sleep,
         }
 
 

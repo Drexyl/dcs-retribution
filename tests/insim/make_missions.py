@@ -43,10 +43,12 @@ from dcs.task import (
     EmbarkToTransport,
     Escort,
     EscortTaskAction,
+    FireAtPoint,
     GroundAttack,
     Hold,
     Land,
     Reconnaissance,
+    SEAD,
     AFAC,
     OptROE,
     OrbitAction,
@@ -59,7 +61,7 @@ from dcs.triggers import TriggerOnce, TriggerStart, Event
 from dcs.action import DoScript, DoScriptFile
 from dcs.translation import String
 from dcs.unitgroup import FlyingGroup, MovingGroup, VehicleGroup
-from dcs.vehicles import AirDefence, Armor, Infantry, Unarmed
+from dcs.vehicles import AirDefence, Armor, Artillery, Infantry, Unarmed
 from dcs.weather import Wind
 
 from game import Game
@@ -1264,6 +1266,148 @@ def make_missions_mission(folder: Path) -> Path:
     return path
 
 
+def make_performance_mission(folder: Path) -> Path:
+    test = TestMission()
+    mission = test.mission
+    sleepers: list[dict[str, Any]] = []
+
+    def put(
+        name: str, kind: Any, position: Point, size: int, guns: bool = False
+    ) -> VehicleGroup:
+        group = mission.vehicle_group(
+            test.russia, name, kind, position, group_size=size
+        )
+        test.rename_units(group)
+        sleepers.append({"group": name, "guns": guns})
+        return group
+
+    def immortal(group: MovingGroup[Any], roe: int | None) -> None:
+        group.points[0].tasks.append(SetImmortalCommand(True))
+        if roe is not None:
+            group.points[0].tasks.append(OptROE(roe))
+
+    # Everything is more than 25 NM from everything else. First a lot of tanks that
+    # nobody comes near.
+    plain = test.airport("Maykop-Khanskaya").point_from_heading(0, 4000)
+    for number in range(60):
+        place = test.point(
+            plain.x + 600 * (number // 10), plain.y + 600 * (number % 10 - 5)
+        )
+        put(f"Tanks {number + 1}", Armor.T_90, place, 6)
+
+    guns = test.airport("Krasnodar-Center").point_from_heading(0, 10000)
+    put("Guns", AirDefence.ZU_23_Emplacement, guns, 4, guns=True)
+    visitor = mission.flight_group_inflight(
+        test.usa,
+        "Visitor",
+        A_10A,
+        guns.point_from_heading(0, 90000),
+        1200,
+        550,
+        GroundAttack,
+        group_size=1,
+    )
+    immortal(visitor, OptROE.Values.WeaponHold)
+    visitor.add_waypoint(guns, 1000, 550)
+    visitor.add_waypoint(guns.point_from_heading(0, 90000), 1200, 550)
+
+    fields = test.airport("Mineralnye Vody").point_from_heading(0, 15000)
+    put("Ambushed", Armor.T_90, fields, 3)
+    raiders = mission.vehicle_group(
+        test.usa,
+        "Raiders",
+        Armor.M_1_Abrams,
+        fields.point_from_heading(20, 18500),
+        group_size=3,
+    )
+    test.rename_units(raiders)
+    immortal(raiders, OptROE.Values.WeaponHold)
+    raiders.add_waypoint(
+        fields.point_from_heading(20, 1200), PointAction.OffRoad, speed=50
+    )
+
+    put("Bombed", Armor.T_90, test.airport("Nalchik").point_from_heading(20, 5000), 3)
+
+    shelled = test.airport("Beslan").point_from_heading(20, 5000)
+    put("Shelled", Armor.T_90, shelled, 6)
+    rockets = mission.vehicle_group(
+        test.usa,
+        "Rockets",
+        Artillery.MLRS,
+        shelled.point_from_heading(0, 24000),
+        group_size=3,
+    )
+    test.rename_units(rockets)
+    rockets.points[0].tasks.append(FireAtPoint(shelled, 36))
+
+    target = test.airport("Mozdok").point_from_heading(0, 12000)
+    trucks = put("Target trucks", Unarmed.Ural_375, target, 4)
+    attackers = mission.flight_group_inflight(
+        test.usa,
+        "Attackers",
+        A_10A,
+        target.point_from_heading(0, 80000),
+        2500,
+        550,
+        GroundAttack,
+        group_size=2,
+    )
+    for unit in attackers.units:
+        for pylon in (3, 4, 8, 9):
+            stations = getattr(A_10A, f"Pylon{pylon}")
+            unit.load_pylon(stations.Mk_82___500lb_GP_Bomb_LD)
+    # The order is given before the trucks wake up.
+    ingress = attackers.add_waypoint(target.point_from_heading(0, 60000), 2500, 550)
+    ingress.tasks.append(OptROE(OptROE.Values.OpenFire))
+    ingress.tasks.append(AttackGroup(trucks.id))
+    attackers.add_waypoint(target.point_from_heading(0, 90000), 3000, 550)
+
+    coast = test.airport("Anapa-Vityazevo").point_from_heading(0, 3000)
+    site = mission.vehicle_group(
+        test.russia, "Radar site", AirDefence.Kub_1S91_str, coast
+    )
+    launcher = mission.vehicle("Launcher", AirDefence.Kub_2P25_ln)
+    launcher.position = coast.point_from_heading(90, 60)
+    site.add_unit(launcher)
+    test.rename_units(site)
+    weasels = mission.flight_group_inflight(
+        test.usa,
+        "Weasels",
+        FA_18C_hornet,
+        coast.point_from_heading(225, 150000),
+        9000,
+        850,
+        SEAD,
+        group_size=2,
+    )
+    for unit in weasels.units:
+        for number in (2, 3, 7, 8):
+            stations = getattr(FA_18C_hornet, f"Pylon{number}")
+            unit.load_pylon(stations.AGM_88C_HARM___High_Speed_Anti_Radiation_Missile_)
+    immortal(weasels, None)
+    fire = weasels.add_waypoint(coast.point_from_heading(225, 130000), 9000, 850)
+    fire.tasks.append(OptROE(OptROE.Values.OpenFire))
+    fire.tasks.append(AttackGroup(site.id))
+    weasels.add_waypoint(coast.point_from_heading(225, 150000), 9000, 850)
+
+    path = folder / "reckoning-test-11-performance.miz"
+    test.save(
+        path,
+        "performance.lua",
+        before="\n".join(
+            [
+                lua_table(sleepers, "dcsRetribution.Reckoning.sleepers"),
+                f"SLEEPERS = {len(sleepers)}",
+            ]
+        ),
+        options={
+            "sleepers": "Wake up 25 NM from aircraft and 10 NM from helicopters",
+            "profiler": True,
+        },
+    )
+    return path
+
+
 def main(folder: Path = OUTPUT) -> None:
     for make in (
         make_scripted_groups_mission,
@@ -1276,6 +1420,7 @@ def main(folder: Path = OUTPUT) -> None:
         make_logistics_mission,
         make_airfields_mission,
         make_missions_mission,
+        make_performance_mission,
     ):
         print(make(folder))
 

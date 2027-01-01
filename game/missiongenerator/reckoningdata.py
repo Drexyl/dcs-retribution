@@ -25,7 +25,8 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
     intel       by side, only with fog: by site id: level, x, y, radius, age. A module
                 must not tell a side about any other enemy site
     movers      by group name: kind ("convoy", "cargo ship" or "fleet"), side, speed
-                (m/s), points. See reckoning_movement.lua
+                (m/s), points, and for convoys can_sleep (after they have arrived).
+                See reckoning_movement.lua
     front_groups list: names of the front line groups that move. See
                 reckoning_frontline.lua
     air_defence engine ("skynet", "moose" or nothing), and by side:
@@ -49,6 +50,9 @@ Positions are x (north) and y (east), as in the mission file. Sides are coalitio
                 frequency, modulation, tacan (text), start, finish (of the lane that is
                 free of land), course (true), speed (m/s), and windows: list of from and
                 to (seconds), when aircraft launch or land. See reckoning_carriers.lua
+    sleepers    only if they are switched on: list of group and guns (whether it is
+                anti-aircraft guns), for groups that may sleep while nothing is near.
+                See reckoning_sleepers.lua
     owners      by group name: who controls it. See reckoning_claims.lua
 """
 
@@ -80,10 +84,12 @@ from game.missiongenerator.airoperations import (
 )
 from game.missiongenerator.airdefence import AirDefenceData, AirDefenceEngine
 from game.missiongenerator.luatables import lua_table
+from game.missiongenerator.sleepers import SleeperData, blue_takes_orders
 from game.radio.radios import RadioFrequency, RadioRegistry
 from game.reservepools import aircraft_pool_id, vehicle_pool_id
 from game.theater import Player
 from game.theater.theatergroup import SceneryUnit
+from game.transfers import MultiGroupTransport
 
 if TYPE_CHECKING:
     from game import Game
@@ -142,6 +148,10 @@ class ReckoningData:
             data["intel"] = self._intel()
         if supplies_enabled(self.game):
             data["supply"] = self._supply()
+        if str(settings.plugins.get("reckoning.sleepers", "Off")) != "Off":
+            data["sleepers"] = SleeperData(
+                self.game, self.mission_data, self.air_defence.all_group_names()
+            ).as_lua()
         return data
 
     @staticmethod
@@ -357,7 +367,20 @@ class ReckoningData:
         return intel
 
     def _movers(self) -> dict[str, Any]:
-        return {m.group_name: m.as_lua() for m in self.mission_data.movers}
+        # Pilots who have orders to attack a convoy must be able to see it.
+        targets = {
+            f.package.target.name
+            for f in self.mission_data.flights
+            if isinstance(f.package.target, MultiGroupTransport)
+        }
+        ordered_around = {2} if blue_takes_orders(self.game.settings) else set()
+        movers = {}
+        for mover in self.mission_data.movers:
+            data = mover.as_lua()
+            if mover.group_name in targets or mover.side in ordered_around:
+                data["can_sleep"] = False
+            movers[mover.group_name] = data
+        return movers
 
     def _air_defence(self) -> dict[Any, Any]:
         engine = AirDefenceEngine.from_settings(self.game.settings)

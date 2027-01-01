@@ -12,6 +12,9 @@
 --       stop = function(self) ... end,                               -- optional
 --   })
 --
+-- Work that may take long goes through self:in_steps, and calls RECKONING.breathe() again
+-- and again, so that the mission doesn't stand still.
+--
 -- Everything a module does goes through self:every, self:after, self:on or
 -- RECKONING.menus, which catch errors. A module that keeps failing is switched off,
 -- and the mission and the other modules carry on.
@@ -95,7 +98,20 @@ function Module:run(f, ...)
     if self.state ~= "running" then
         return false
     end
-    local results = { RECKONING.guard("Module " .. self.name, f, ...) }
+    local results
+    if RECKONING_PROFILER then
+        results = {
+            RECKONING_PROFILER:measure(
+                "reckoning: " .. self.name,
+                RECKONING.guard,
+                "Module " .. self.name,
+                f,
+                ...
+            ),
+        }
+    else
+        results = { RECKONING.guard("Module " .. self.name, f, ...) }
+    end
     if not results[1] then
         self.errors = self.errors + 1
         if self.errors >= RECKONING.MAX_ERRORS then
@@ -130,6 +146,47 @@ function Module:every(seconds, f, first)
         end
         return timer.getTime() + seconds
     end, nil, timer.getTime() + (first or seconds))
+end
+
+-- Seconds that long work may take at a time, and between two times.
+local SLICE, PAUSE = 0.004, 0.02
+-- Calls of breathe at a time, if there is no clock.
+local CALLS = 300
+
+local clock = os and os.clock
+local job
+
+--- Lets DCS go on if the work has taken long enough for now. Long work must call this
+-- often, but not inside pcall or RECKONING.guard, which Lua can't interrupt. Does nothing
+-- outside of in_steps.
+function RECKONING.breathe()
+    if not job or coroutine.running() ~= job.thread then
+        return
+    end
+    job.calls = job.calls + 1
+    if clock and clock() - job.started >= SLICE or not clock and job.calls >= CALLS then
+        coroutine.yield()
+    end
+end
+
+--- Calls f, with pauses in between, and then done, also if f failed.
+function Module:in_steps(f, done)
+    local this = { thread = coroutine.create(f) }
+    local function continue()
+        local outer = job
+        job, this.calls, this.started = this, 0, clock and clock()
+        local ok, message = coroutine.resume(this.thread)
+        job = outer
+        if ok and coroutine.status(this.thread) ~= "dead" then
+            self:after(PAUSE, continue)
+            return
+        end
+        self:run(done)
+        if not ok then
+            error(debug and debug.traceback(this.thread, tostring(message)) or message, 0)
+        end
+    end
+    continue()
 end
 
 --- Calls f with every DCS event of one kind.

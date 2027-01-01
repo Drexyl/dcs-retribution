@@ -55,6 +55,13 @@ shells at a mark and stops. For players at Kutaisi: a Huey (medevac, with green 
 F-15C (scramble call when the raid comes close), an A-10A (FAC(A) menu), a C-130J (drop
 engineers over Senaki) and a Hornet (killbox on the F10 map). All have a "My mission" menu.
 
+`reckoning-test-11-performance` takes 36 minutes. It shows whether groups that sleep
+(MOOSE's Tiresias) wake up in time to shoot at aircraft and tanks, whether AI pilots still
+attack them, whether losses of sleeping groups count, and whether jets still fire
+anti-radiation missiles at a missile site from far away. Then it wakes everybody, and
+"measured" compares how many steps of the simulation DCS makes per second. Keep the time
+acceleration and the view the same all the time, or those two numbers mean nothing.
+
 Seen in DCS 2.9.34.31370:
 
 - Groups created by script keep their group and unit ids, and attack and escort orders in

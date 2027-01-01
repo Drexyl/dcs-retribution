@@ -15,7 +15,7 @@
 --
 -- A test can set these fields of a unit: x, y, alt, heading, speed (m/s), player_name,
 -- ammo and on_ground (aircraft fly otherwise). A group's field emitting says whether its
--- radars were switched on or off.
+-- radars were switched on or off, and its field ai_on whether its AI was.
 --
 -- It proves that scripts run and call DCS in the right way. It can't prove how DCS
 -- behaves: that needs a mission in the simulator.
@@ -207,6 +207,7 @@ controller_mt.__index = function(_, _) return noop end
 local function new_controller(group)
     return setmetatable({
         setOption = function(_, id, value) group.options[id] = value end,
+        setOnOff = function(_, on) group.ai_on = on end,
         setTask = function(_, task) group.current_task = task end,
         pushTask = function(_, task) group.current_task = task end,
         setCommand = function(_, command)
