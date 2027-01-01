@@ -93,8 +93,12 @@ function SetUp(props: { server: DcsServer; onClose: () => void }) {
   );
 }
 
-/** Runs missions on the DCS server. Only for the admin. */
-export default function ServerCard() {
+/** Runs missions on the DCS server. Only for the admin.
+ *
+ * It is a card on the main screen, and a strip in the window that covers it while a
+ * mission is being flown.
+ */
+export default function ServerCard({ strip = false }: { strip?: boolean }) {
   const { data: server } = useGetDcsServerQuery(undefined, {
     pollingInterval: POLL_MS,
   });
@@ -125,7 +129,10 @@ export default function ServerCard() {
       : server.problem;
 
   return (
-    <section className="card server" aria-label="DCS Server">
+    <section
+      className={strip ? "server-strip" : "card server"}
+      aria-label="DCS Server"
+    >
       <h2>
         <Icon name="server" />
         DCS Server

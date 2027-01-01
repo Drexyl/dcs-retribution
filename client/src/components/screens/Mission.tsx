@@ -12,9 +12,10 @@ import {
   useSubmitResultsMutation,
   useTakeOffMutation,
 } from "../../api/liberationApi";
-import { noticeShown } from "../../api/sessionSlice";
+import { noticeShown, selectCan } from "../../api/sessionSlice";
 import { screenOpened } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import ServerCard from "../shell/ServerCard";
 import { Icon } from "../shell/icons";
 import { PLANNING_HELP, SERVER_HELP } from "../shell/links";
 import Dialog, { Confirm } from "./Dialog";
@@ -131,9 +132,9 @@ function Instructions() {
       <h2>Flying it</h2>
       <p>
         Start the mission <code>retribution_nextturn</code> in DCS, in single
-        player or multiplayer, or press Start on the DCS Server card. A
-        dedicated server, even on the same PC, can improve frame rates a lot,
-        but AI wingmen may taxi strangely.{" "}
+        player or multiplayer, or press Start above to run it on your DCS
+        server. A dedicated server, even on the same PC, can improve frame rates
+        a lot, but AI wingmen may taxi strangely.{" "}
         <a href={SERVER_HELP} target="_blank" rel="noreferrer">
           More about dedicated servers
         </a>
@@ -152,6 +153,7 @@ function Instructions() {
 export function MissionScreen(props: { onClose: () => void }) {
   const dispatch = useAppDispatch();
   const host = useAppSelector(selectHost);
+  const isAdmin = useAppSelector(selectCan("administer"));
   const [submit, submitting] = useSubmitResultsMutation();
   const [accept, accepting] = useAcceptResultsMutation();
   const [abort, aborting] = useAbortMissionMutation();
@@ -224,6 +226,7 @@ export function MissionScreen(props: { onClose: () => void }) {
     >
       {phase === "preparing" && <p>The mission is being made...</p>}
       {phase === "processing" && <p>The results are being worked out...</p>}
+      {waiting && isAdmin && <ServerCard strip />}
       {waiting && !host.results && <Instructions />}
       {host.results && (
         <>

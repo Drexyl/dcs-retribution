@@ -467,3 +467,35 @@ test("closing the new campaign asks first", async () => {
   click("Stop");
   await waitFor(() => expect(sent("DELETE", "/new-game")).toHaveLength(1));
 });
+
+test("the DCS server is run from the window that covers its card", async () => {
+  answers["GET /host/dcs-server"] = {
+    state: "stopped",
+    hook: "installed",
+    hook_path: "",
+    restart_needed: false,
+    mission: null,
+    seconds: 0,
+    players: 0,
+    waiting_for: null,
+    problem: null,
+  };
+  const { store, open } = start({ phase: "flying" }, <Screens />);
+  open("mission");
+  await screen.findByRole("region", { name: "DCS Server" });
+  click("START");
+  await waitFor(() =>
+    expect(sent("POST", "/host/dcs-server")[0]?.body).toEqual({
+      action: "start",
+    }),
+  );
+  // Also once there are results.
+  act(() => {
+    store.dispatch(
+      hostLoaded({ ...HOST, phase: "over", results: { turn: 3, sides: [] } }),
+    );
+  });
+  expect(
+    screen.getByRole("region", { name: "DCS Server" }),
+  ).toBeInTheDocument();
+});

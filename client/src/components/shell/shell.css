@@ -280,6 +280,32 @@
   max-width: 330px;
 }
 
+/* The same in the window of the mission. */
+.server-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.screen .server-strip > :is(h2, p) {
+  margin: 0;
+}
+
+.server-strip h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.server-strip .proceed-row {
+  margin-left: auto;
+}
+
 .path {
   overflow-wrap: anywhere;
 }
@@ -373,7 +399,9 @@
   z-index: 1;
   background: rgb(20 33 45 / 42%);
   border-color: rgb(120 150 175 / 45%);
-  text-shadow: 0 0 3px rgb(0 0 0 / 90%), 0 1px 2px rgb(0 0 0 / 90%);
+  text-shadow:
+    0 0 3px rgb(0 0 0 / 90%),
+    0 1px 2px rgb(0 0 0 / 90%);
 }
 
 .work > .panel h2 {
