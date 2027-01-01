@@ -20,6 +20,7 @@ from game.commands.errors import (
 )
 from game.commands.settings import ChangeNotes
 from game.commands.turn import SetAutomaticPlanning
+from game.dcsserver import Action
 from game.logbuffer import LogBuffer
 from game.sim.simspeedsetting import SimSpeedSetting
 from game.theater import Player
@@ -31,6 +32,7 @@ from .models import (
     AboutJs,
     ConditionsJs,
     CreditJs,
+    DcsServerJs,
     HostStateJs,
     MissionReportJs,
     PreferencesJs,
@@ -168,6 +170,34 @@ def accept_results(
 @router.post("/abort-mission", operation_id="abort_mission", **NOTHING)
 def abort_mission(commands: CommandRunner = Depends(app_runner)) -> None:
     commands.run_app("give up the mission", lambda host: host.abort_mission())
+
+
+@router.get("/dcs-server", operation_id="get_dcs_server", response_model=DcsServerJs)
+def get_dcs_server(host: CampaignHost = Depends(GameContext.host)) -> DcsServerJs:
+    return DcsServerJs.of(host)
+
+
+class ServerOrderRequest(BaseModel):
+    action: Action
+    #: The run that the user was looking at.
+    run: int | None = None
+
+
+@router.post("/dcs-server", operation_id="control_dcs_server", **NOTHING)
+def control_dcs_server(
+    body: ServerOrderRequest, commands: CommandRunner = Depends(app_runner)
+) -> None:
+    commands.run_app(
+        f"{body.action.value} the mission on the DCS server",
+        lambda host: host.control_dcs_server(body.action, body.run),
+    )
+
+
+@router.post("/dcs-server-hook", operation_id="install_dcs_server_hook", **NOTHING)
+def install_dcs_server_hook(commands: CommandRunner = Depends(app_runner)) -> None:
+    commands.run_app(
+        "install the DCS server control", lambda host: host.dcs_server.install_hook()
+    )
 
 
 class SimSpeedRequest(BaseModel):

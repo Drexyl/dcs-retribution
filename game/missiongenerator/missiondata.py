@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional, TYPE_CHECKING
+from uuid import uuid4
 
 from dcs.flyingunit import FlyingUnit
 from dcs.unitgroup import ShipGroup
@@ -152,6 +153,8 @@ class CsarPilotGroupInfo:
 
 @dataclass
 class MissionData:
+    #: Comes back in the results, which tells them from those of any other mission.
+    mission_id: str = field(default_factory=lambda: uuid4().hex)
     awacs: list[AwacsInfo] = field(default_factory=list)
     runways: list[RunwayData] = field(default_factory=list)
     carriers: list[CarrierInfo] = field(default_factory=list)

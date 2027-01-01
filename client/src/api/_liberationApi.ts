@@ -542,6 +542,25 @@ const injectedRtkApi = api.injectEndpoints({
     abortMission: build.mutation<AbortMissionApiResponse, AbortMissionApiArg>({
       query: () => ({ url: `/host/abort-mission`, method: "POST" }),
     }),
+    getDcsServer: build.query<GetDcsServerApiResponse, GetDcsServerApiArg>({
+      query: () => ({ url: `/host/dcs-server` }),
+    }),
+    controlDcsServer: build.mutation<
+      ControlDcsServerApiResponse,
+      ControlDcsServerApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/host/dcs-server`,
+        method: "POST",
+        body: queryArg.serverOrderRequest,
+      }),
+    }),
+    installDcsServerHook: build.mutation<
+      InstallDcsServerHookApiResponse,
+      InstallDcsServerHookApiArg
+    >({
+      query: () => ({ url: `/host/dcs-server-hook`, method: "POST" }),
+    }),
     setSimSpeed: build.mutation<SetSimSpeedApiResponse, SetSimSpeedApiArg>({
       query: (queryArg) => ({
         url: `/host/sim-speed`,
@@ -1598,6 +1617,16 @@ export type AcceptResultsApiArg = {
 };
 export type AbortMissionApiResponse = unknown;
 export type AbortMissionApiArg = void;
+export type GetDcsServerApiResponse =
+  /** status 200 Successful Response */ DcsServer;
+export type GetDcsServerApiArg = void;
+export type ControlDcsServerApiResponse =
+  /** status 204 Successful Response */ void;
+export type ControlDcsServerApiArg = {
+  serverOrderRequest: ServerOrderRequest;
+};
+export type InstallDcsServerHookApiResponse = unknown;
+export type InstallDcsServerHookApiArg = void;
 export type SetSimSpeedApiResponse = /** status 204 Successful Response */ void;
 export type SetSimSpeedApiArg = {
   simSpeedRequest: SimSpeedRequest;
@@ -1927,9 +1956,8 @@ export type AddKnownPlaceApiArg = {
   "if-match"?: string;
   addPlaceRequest: AddPlaceRequest;
 };
-export type PickFolderApiResponse = /** status 200 Successful Response */
-  | string
-  | null;
+export type PickFolderApiResponse =
+  /** status 200 Successful Response */ string | null;
 export type PickFolderApiArg = {
   pickFolderRequest: PickFolderRequest;
 };
@@ -2867,6 +2895,33 @@ export type ResultsRequest = {
     [key: string]: any;
   };
 };
+export type ServerState =
+  | "offline"
+  | "stopped"
+  | "loading"
+  | "running"
+  | "paused";
+export type HookState = "missing" | "outdated" | "installed";
+export type Action = "start" | "stop" | "restart" | "pause" | "resume";
+export type DcsServer = {
+  state: ServerState;
+  hook: HookState;
+  hook_path: string;
+  restart_needed: boolean;
+  mission: string | null;
+  runs_campaign: boolean;
+  run: number;
+  stuck: boolean;
+  seconds: number;
+  players: number;
+  waiting_for: Action | null;
+  problem: string | null;
+  can_start: boolean;
+};
+export type ServerOrderRequest = {
+  action: Action;
+  run?: number | null;
+};
 export type SimSpeedRequest = {
   speed: number;
 };
@@ -3598,6 +3653,9 @@ export const {
   useSubmitResultsMutation,
   useAcceptResultsMutation,
   useAbortMissionMutation,
+  useGetDcsServerQuery,
+  useControlDcsServerMutation,
+  useInstallDcsServerHookMutation,
   useSetSimSpeedMutation,
   useGetDebriefingQuery,
   useGeneratePretenseMutation,

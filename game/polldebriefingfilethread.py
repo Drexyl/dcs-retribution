@@ -27,11 +27,15 @@ class PollDebriefingFileThread(Thread):
         self,
         callback: Callable[[Debriefing], None],
         mission_sim: MissionSimulation,
+        started: Callable[[], bool | None] = lambda: False,
     ) -> None:
+        """While started returns None, a DCS server is about to start the mission, and
+        anything written belongs to the one before. Then it returns whether it did."""
         super().__init__()
         self._stop_event = Event()
         self.callback = callback
         self.mission_sim = mission_sim
+        self.started = started
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -39,11 +43,25 @@ class PollDebriefingFileThread(Thread):
     def stopped(self) -> bool:
         return self._stop_event.is_set()
 
+    def _has_started(self) -> bool | None:
+        try:
+            return self.started()
+        except Exception:
+            # Without this thread, the results would never arrive.
+            logging.exception("Could not ask whether the mission started")
+            return None
+
     def run(self) -> None:
         # Treat any state.json newer than this mission's .miz as the current
         # mission's result; an older file is a stale leftover from a previous
         # mission and is ignored until DCS rewrites it.
         last_modified = self.mission_sim.miz_generated_at
+        while (started := self._has_started()) is None:
+            if self.stopped():
+                return
+            time.sleep(POLL_INTERVAL_SECONDS)
+        if started and os.path.isfile("state.json"):
+            last_modified = max(last_modified, os.path.getmtime("state.json"))
         logging.info(
             "Watching state.json for writes after mission launch (mtime > %s)",
             last_modified,
@@ -54,11 +72,15 @@ class PollDebriefingFileThread(Thread):
                     os.path.isfile("state.json")
                     and os.path.getmtime("state.json") > last_modified
                 ):
+                    modified = os.path.getmtime("state.json")
                     debriefing = self.mission_sim.debrief_current_state(
                         Path("state.json")
                     )
+                    last_modified = modified
+                    if debriefing is None:
+                        logging.info("Ignored the results of another mission")
+                        continue
                     self.callback(debriefing)
-                    last_modified = os.path.getmtime("state.json")
                     if debriefing.state_data.mission_ended:
                         logging.info("Mission end detected; stopping poll")
                         break

@@ -14,6 +14,7 @@ import { selectCan } from "../../api/sessionSlice";
 import { AssetsTab, assetsOpened, pageOpened } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { TakeOffButton } from "../screens/Mission";
+import ServerCard from "./ServerCard";
 import { campaignDate, campaignTime, income, money } from "./format";
 import { Icon, IconName } from "./icons";
 import { useOpenScreen } from "./useHost";
@@ -248,6 +249,7 @@ export default function StatusRow() {
           <button onClick={() => openAssets("transfers")}>TRANSFERS</button>
         </div>
       </Card>
+      {isAdmin && <ServerCard />}
       <ProceedCard overview={overview} />
     </div>
   );

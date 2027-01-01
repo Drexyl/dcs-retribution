@@ -276,6 +276,19 @@
   border-color: var(--go-line);
 }
 
+.card.server {
+  max-width: 330px;
+}
+
+.path {
+  overflow-wrap: anywhere;
+}
+
+.card.server .proceed-row {
+  margin-top: 6px;
+  gap: 6px;
+}
+
 .ready .icon {
   width: 13px;
   height: 13px;
@@ -306,18 +319,18 @@
   height: 100%;
   padding: 0 12px;
   display: grid;
-  grid-template-columns: clamp(300px, 27vw, 410px) minmax(0, 1fr) 236px;
-  grid-template-rows: minmax(0, 1fr) clamp(100px, 17vh, 160px);
+  --layers-width: 236px;
+  --info-height: clamp(100px, 17vh, 160px);
+  /* Between the panels on the map and its edge. */
+  --inset: 10px;
+  grid-template-columns:
+    clamp(300px, 27vw, 410px) minmax(0, 1fr)
+    calc(var(--layers-width) + var(--inset));
+  grid-template-rows: minmax(0, 1fr) calc(var(--info-height) + var(--inset));
   grid-template-areas:
-    "ato map layers"
+    "ato . layers"
     "ato info info";
   gap: var(--gap);
-}
-
-.work.no-layers {
-  grid-template-areas:
-    "ato map map"
-    "ato info info";
 }
 
 /* Hidden rather than removed, so that the map keeps its place and size. */
@@ -334,8 +347,10 @@
   min-height: 0;
 }
 
+/* Fills everything beside the lists. The other panels lie on it. */
 .map-frame {
-  grid-area: map;
+  grid-row: 1 / -1;
+  grid-column: 2 / -1;
   position: relative;
   /* Keeps Leaflet's z-indexes, which go up to 1000, to itself. */
   isolation: isolate;
@@ -346,10 +361,41 @@
 
 .panel.layers {
   grid-area: layers;
+  margin: var(--inset) var(--inset) 0 0;
 }
 
 .panel.info {
   grid-area: info;
+  margin: 0 var(--inset) var(--inset);
+}
+
+.work > .panel {
+  z-index: 1;
+  background: rgb(20 33 45 / 62%);
+  border-color: rgb(120 150 175 / 45%);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+}
+
+.work > .panel h2 {
+  background: rgb(26 42 56 / 65%);
+}
+
+.work > .panel :is(.messages, fieldset) {
+  background: rgb(16 24 31 / 35%);
+  border-color: rgb(120 150 175 / 35%);
+}
+
+.work > .panel .muted {
+  color: #c3d0da;
+}
+
+/* The scale and the credits for the pictures stay in sight. */
+.map-frame .leaflet-bottom {
+  bottom: calc(var(--info-height) + var(--inset));
+}
+
+.work:not(.no-layers) .leaflet-bottom.leaflet-right {
+  right: calc(var(--layers-width) + var(--inset));
 }
 
 .panel {
@@ -680,6 +726,27 @@
   }
 }
 
+@media (max-width: 1750px) {
+  .card.server .proceed-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .shell .card.server button {
+    padding: 2px 8px;
+  }
+
+  .card.misc > div {
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .card {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+}
+
 @media (max-width: 1500px) {
   .shell .shell-header nav button {
     padding: 8px 12px;
@@ -724,7 +791,7 @@
   }
 
   .work {
-    grid-template-rows: minmax(0, 1fr) 104px;
+    --info-height: 104px;
     gap: 8px;
   }
 
@@ -755,6 +822,18 @@
 
   .ato-column {
     display: contents;
+  }
+
+  .map-frame .leaflet-bottom {
+    bottom: 0;
+  }
+
+  .work:not(.no-layers) .leaflet-bottom.leaflet-right {
+    right: 0;
+  }
+
+  .work > .panel {
+    margin: 0;
   }
 
   .panel.grow,

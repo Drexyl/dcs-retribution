@@ -178,6 +178,10 @@ POLICY: dict[str, Access] = {
     "submit_results": ADMIN,
     "accept_results": ADMIN,
     "abort_mission": ADMIN,
+    "get_dcs_server": ADMIN,
+    "control_dcs_server": ADMIN,
+    # Writes a script to the DCS folder of whoever runs the app.
+    "install_dcs_server_hook": ADMIN,
     "set_sim_speed": ADMIN,
     "generate_pretense": ADMIN,
     "get_conditions": ADMIN,

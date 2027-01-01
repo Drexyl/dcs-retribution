@@ -42,7 +42,9 @@ class Flown:
 
     def debrief(self) -> Debriefing:
         self.world.advance(20)
-        return self.simulation.debrief_current_state(self.folder / "state.json")
+        debriefing = self.simulation.debrief_current_state(self.folder / "state.json")
+        assert debriefing is not None
+        return debriefing
 
 
 def fly(game: Game, folder: Path, option: ScriptedGroupsOption) -> Flown:
@@ -109,6 +111,16 @@ def test_every_group_is_created(flown: Flown) -> None:
         assert exists, f"{name} is missing"
     for name in flown.simulation.unit_map.convoys:
         assert flown.world.eval("function(n) return Unit.getByName(n) ~= nil end")(name)
+
+
+def test_results_belong_to_their_mission(flown: Flown) -> None:
+    flown.world.advance(20)
+    path = flown.folder / "state.json"
+    assert json.loads(path.read_text())["mission_id"] == flown.simulation.mission_id
+    assert flown.simulation.debrief_current_state(path) is not None
+    other = flown.folder / "other.json"
+    other.write_text('{"mission_id": "of a mission that was given up"}')
+    assert flown.simulation.debrief_current_state(other) is None
 
 
 def test_moving_groups_are_looked_after(flown: Flown) -> None:

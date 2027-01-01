@@ -8,6 +8,7 @@ export enum Tags {
   // What the windows and pages show. Anything can change it, so all of what is open
   // is fetched again whenever the server says that something changed.
   SCREEN = "Screen",
+  DCS_SERVER = "DcsServer",
 }
 
 const screen = { providesTags: [Tags.SCREEN] };
@@ -75,6 +76,9 @@ export const liberationApi = _liberationApi.enhanceEndpoints({
     // /host/
     getStatistics: screen,
     getDebriefing: screen,
+    getDcsServer: { providesTags: [Tags.DCS_SERVER] },
+    controlDcsServer: { invalidatesTags: [Tags.DCS_SERVER] },
+    installDcsServerHook: { invalidatesTags: [Tags.DCS_SERVER] },
     // /waypoints/
     listAllWaypointsForFlight: {
       providesTags: (result, error, arg) => [

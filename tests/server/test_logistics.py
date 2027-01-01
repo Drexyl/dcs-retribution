@@ -817,6 +817,7 @@ def test_a_mission_with_logistics(game: Game, tmp_path: Path) -> None:
         stock_of(flight.departure).fuel, rel=0.01
     )
     report = simulation.debrief_current_state(tmp_path / "state.json")
+    assert report is not None
     assert "supply" in report.state_data.reckoning.working_modules
     # Somebody has taken off by now, and the campaign takes it from the stock.
     assert report.state_data.reckoning.sorties

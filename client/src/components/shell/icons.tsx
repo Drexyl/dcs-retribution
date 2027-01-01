@@ -34,6 +34,7 @@ const PATHS = {
   ruler:
     "M4 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM9.5 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM14.5 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM20 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 15.2 8.5 9.8M11 9.3l2 3.2M15.5 12.3 19 7.7",
   check: "M4 13l5 5L20 6",
+  server: "M3 4h18v7H3ZM3 13h18v7H3ZM7 7.5h.5M7 16.5h.5M11 7.5h6M11 16.5h6",
 };
 
 export type IconName = keyof typeof PATHS;

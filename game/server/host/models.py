@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 
 from game import APP_NAME, Game, VERSION
 from game.campaignhost import CampaignHost, MissionPhase, TakeOffProblems
+from game.dcsserver import Action, HookState, ServerState
+from game.dcsserver.control import shipped_version
 from game.debriefingreport import Loss, MissionReport, PilotNews, SideResults
 from game.game import TurnState
 from game.intel.knowledge import knows_strength
@@ -165,6 +167,54 @@ class HostStateJs(BaseModel):
             show_sim_speed=is_admin and host.show_sim_speed,
             sim_speed=(0 if loop is None else loop.timer.simulation_speed.speed_factor),
             sim_speeds=[s.speed_factor for s in SimSpeedSetting],
+        )
+
+
+class DcsServerJs(BaseModel):
+    state: ServerState
+    hook: HookState
+    #: Where the hook is, or will be.
+    hook_path: str
+    #: DCS has loaded another version of the hook than the one that is installed.
+    restart_needed: bool
+    mission: str | None
+    #: It is the file that the campaign writes.
+    runs_campaign: bool
+    #: Changes whenever a mission starts.
+    run: int
+    #: Loading has failed, and only stopping the server helps.
+    stuck: bool
+    #: How long the mission has been running.
+    seconds: int
+    players: int
+    waiting_for: Action | None
+    problem: str | None
+    #: There is a mission for this turn.
+    can_start: bool
+
+    class Config:
+        title = "DcsServer"
+
+    @staticmethod
+    def of(host: CampaignHost) -> DcsServerJs:
+        server, phase = host.dcs_server, host.mission.phase
+        status, hook = server.status(), server.hook_state()
+        return DcsServerJs(
+            state=status.state,
+            hook=hook,
+            hook_path=server.describe_hook_path(),
+            restart_needed=status.state is not ServerState.OFFLINE
+            and hook is HookState.INSTALLED
+            and status.version != shipped_version(),
+            mission=status.mission,
+            runs_campaign=host.runs_campaign_mission(),
+            run=status.run,
+            stuck=status.stuck,
+            seconds=status.seconds,
+            players=status.players,
+            waiting_for=status.waiting_for,
+            problem=status.problem,
+            can_start=phase in (MissionPhase.FLYING, MissionPhase.OVER),
         )
 
 

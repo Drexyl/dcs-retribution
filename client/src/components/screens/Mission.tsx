@@ -131,8 +131,9 @@ function Instructions() {
       <h2>Flying it</h2>
       <p>
         Start the mission <code>retribution_nextturn</code> in DCS, in single
-        player or multiplayer. A dedicated server, even on the same PC, can
-        improve frame rates a lot, but AI wingmen may taxi strangely.{" "}
+        player or multiplayer, or press Start on the DCS Server card. A
+        dedicated server, even on the same PC, can improve frame rates a lot,
+        but AI wingmen may taxi strangely.{" "}
         <a href={SERVER_HELP} target="_blank" rel="noreferrer">
           More about dedicated servers
         </a>
