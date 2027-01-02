@@ -110,4 +110,10 @@ async def event_stream(websocket: WebSocket) -> None:
             finally:
                 sender.cancel()
                 receiver.cancel()
-                await asyncio.gather(sender, receiver, return_exceptions=True)
+                # Not gather, which swaps a cancellation that arrives meanwhile for one
+                # of its own, so that whoever cancelled this doesn't recognize it.
+                await asyncio.wait({sender, receiver})
+                for task in (sender, receiver):
+                    if not task.cancelled():
+                        # Without this, asyncio logs errors that don't matter any more.
+                        task.exception()
