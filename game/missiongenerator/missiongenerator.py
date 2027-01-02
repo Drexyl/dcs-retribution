@@ -147,6 +147,8 @@ class MissionGenerator:
         ForcedOptionsGenerator(self.mission, self.game).generate()
         VisualsGenerator(self.mission, self.game).generate()
         self.mission_data.movers = find_movers(self.mission, self.unit_map)
+        # Before scripts take over some of them.
+        self.unit_map.add_mission_units(self.mission)
         # Must run after everything that creates groups or refers to them.
         self.mission_data.scripted_groups = ScriptedGroupExtractor(
             self.mission, self.unit_map

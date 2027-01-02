@@ -19,6 +19,7 @@ from game.theater import Airfield, ControlPoint, TheaterUnit
 from game.theater.theatergroup import SceneryUnit
 
 if TYPE_CHECKING:
+    from dcs.mission import Mission
     from game.transfers import CargoShip, Convoy, TransferOrder
 
 
@@ -58,6 +59,15 @@ class AirliftUnits:
     transfer: TransferOrder
 
 
+@dataclass(frozen=True)
+class MissionUnit:
+    """Any unit of the mission, also those that the campaign doesn't track."""
+
+    name: str
+    #: DCS's id of its type.
+    type_id: str
+
+
 class UnitMap:
     def __init__(self) -> None:
         #: Tells the data of this mission from that of others, even of the same turn.
@@ -71,6 +81,23 @@ class UnitMap:
         self.convoys: Dict[str, ConvoyUnit] = {}
         self.cargo_ships: Dict[str, CargoShip] = {}
         self.airlifts: Dict[str, AirliftUnits] = {}
+        #: By the unit ids in the mission file, which DCS's own log uses.
+        self.mission_units: dict[int, MissionUnit] = {}
+
+    def add_mission_units(self, mission: Mission) -> None:
+        for coalition in mission.coalition.values():
+            for country in coalition.countries.values():
+                for group in itertools.chain[Any](
+                    country.plane_group,
+                    country.helicopter_group,
+                    country.vehicle_group,
+                    country.ship_group,
+                    country.static_group,
+                ):
+                    for unit in group.units:
+                        self.mission_units[unit.id] = MissionUnit(
+                            str(unit.name), unit.type
+                        )
 
     def add_aircraft(self, group: FlyingGroup[Any], flight: Flight) -> None:
         for pilot, unit in zip(flight.roster.iter_pilots(), group.units):

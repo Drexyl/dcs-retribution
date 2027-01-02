@@ -21,6 +21,7 @@ from game.commands.errors import (
     StaleRevisionError,
 )
 from game.dcsserver import DcsServer, MISSION_FILE
+from game.debrieflog import DebriefLogThread, MissionRecord, MissionRoster
 from game.debriefingreport import MissionReport, report_on
 from game.layout import LAYOUTS
 from game.livemission import LiveDataThread, LivePicture, LiveTracker
@@ -60,6 +61,9 @@ BOTH_SIDES = frozenset({Player.BLUE, Player.RED})
 
 PRETENSE_FILE = "pretense_campaign.miz"
 
+#: How long to look for DCS's own log after the results were accepted.
+LATE_LOG_SECONDS = 300.0
+
 #: While the simulation runs, the clock and flights change many times a second.
 PANEL_INTERVAL_SECONDS = 1.0
 
@@ -91,6 +95,11 @@ class CampaignHost(ABC):
         #: The latest from the mission being flown, once DCS has sent something.
         self.live: LiveTracker | None = None
         self._live_thread: LiveDataThread | None = None
+        #: What DCS's own log tells about the mission of `last_report`, if it was found.
+        self.last_record: MissionRecord | None = None
+        #: The same for a mission whose results haven't been accepted yet.
+        self._record: MissionRecord | None = None
+        self._log_thread: DebriefLogThread | None = None
         self._panels_announced = 0.0
         #: The names used by the open campaign, while a generated draft uses its own.
         self._used_names: dict[str, Any] | None = None
@@ -145,11 +154,13 @@ class CampaignHost(ABC):
         from game.server.eventstream import EventStream
 
         self._stop_waiting()
+        self._stop_reading_log()
         self._start_loop(game)
         self._used_names = None
         self.game = game
         self.mission = MissionProgress()
         self.last_report = None
+        self.last_record = None
         self.ending = None
         self.notice = None if game is None else motorpool_warning(game)
         EventStream.drain()
@@ -159,6 +170,7 @@ class CampaignHost(ABC):
     def shut_down(self) -> None:
         """Stops the threads that would keep the app running."""
         self._stop_waiting()
+        self._stop_reading_log()
         if self.game_loop is not None:
             self.game_loop.pause()
 
@@ -293,9 +305,12 @@ class CampaignHost(ABC):
             self._start_loop(game)
             self.announce_panels()
             return
-        report = self.last_report
+        report, record = self.last_report, self.last_record
+        # The log of the last mission may still be on its way.
+        log_thread, self._log_thread = self._log_thread, None
         self.use_game(None)
-        self.last_report = report
+        self.last_report, self.last_record = report, record
+        self._log_thread = log_thread
         self.ending = state
         self.announce_panels()
 
@@ -356,6 +371,7 @@ class CampaignHost(ABC):
         self._poller = poller
         poller.start()
         self._follow_mission(loop)
+        self._read_log(loop)
 
     def _follow_mission(self, loop: GameLoop) -> None:
         assert loop.sim.unit_map is not None
@@ -381,6 +397,47 @@ class CampaignHost(ABC):
         )
         self._live_thread.start()
 
+    def _read_log(self, loop: GameLoop) -> None:
+        self._stop_reading_log()
+        try:
+            self._start_reading_log(loop)
+        except Exception:
+            # The mission can be flown without it.
+            logging.exception("Can't look for DCS's debrief.log")
+
+    def _start_reading_log(self, loop: GameLoop) -> None:
+        unit_map = loop.sim.unit_map
+        assert unit_map is not None
+
+        def on_record(record: MissionRecord) -> None:
+            """Called on the thread that reads the file."""
+            self.post(lambda: self._receive_record(thread, record))
+
+        thread = DebriefLogThread(
+            on_record,
+            MissionRoster.of(unit_map, loop.sim.time),
+            persistency.mission_path_for(MISSION_FILE).stat().st_mtime,
+        )
+        self._log_thread = thread
+        thread.start()
+
+    def _receive_record(self, thread: DebriefLogThread, record: MissionRecord) -> None:
+        if thread is not self._log_thread:
+            # It belongs to a mission that was given up in the meantime.
+            return
+        if self.mission.in_progress:
+            self._record = record
+            return
+        # The results were accepted before DCS wrote this.
+        self.last_record = record
+        self._stop_reading_log()
+
+    def _stop_reading_log(self) -> None:
+        if self._log_thread is not None:
+            self._log_thread.stop()
+        self._log_thread = None
+        self._record = None
+
     def _stop_waiting(self) -> None:
         if self._poller is not None:
             self._poller.stop()
@@ -403,6 +460,9 @@ class CampaignHost(ABC):
             return
         self._debriefing = debriefing
         ended = debriefing.state_data.mission_ended
+        if not ended and self.mission.phase is MissionPhase.OVER:
+            # It is being flown once more, so the log is of the time before.
+            self._record = None
         self._set_phase(
             MissionPhase.OVER if ended else MissionPhase.FLYING,
             report_on(debriefing, self.game.turn, detailed=False),
@@ -444,6 +504,16 @@ class CampaignHost(ABC):
                 game.pass_turn()
             # Pilots are also captured while the turn ends.
             self.last_report = report_on(debriefing, turn, detailed=True)
+            self.last_record = self._record
+            if self.last_record is not None:
+                # A server may fly the mission once more, which isn't what was accepted.
+                self._stop_reading_log()
+            elif self._log_thread is not None:
+                self._log_thread.stop_after(LATE_LOG_SECONDS)
+        except Exception:
+            # What comes now would be taken for the log of the previous mission.
+            self._stop_reading_log()
+            raise
         finally:
             self.mission = MissionProgress()
             self.announce_panels()
@@ -455,6 +525,7 @@ class CampaignHost(ABC):
 
     def _reset_mission(self, game: Game) -> None:
         self._stop_waiting()
+        self._stop_reading_log()
         self._start_loop(game)
         events = GameUpdateEvents()
         for flight in game.db.flights.objects.values():

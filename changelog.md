@@ -85,6 +85,7 @@
 * **[Campaign]** New campaign: Germany - Northern Shield 1988 (Cold War Germany map), by RetLab, built on Starfire's Crossing the Rubicon, SAM sites from Carsten's Cold War Germany Framework and S3ntry's Germany CW Template, drawn as FIXED sites
 * **[Plugins]** While a mission runs on the same PC as the app, it reports every few seconds where aircraft, ships, convoys and front line units are, and what was lost (see the live map). Each side is only sent its own units and the enemies that its sensors detect. Can be switched off (Settings > Plugins > Reckoning battlefield).
 * **[UX]** Live map: while a mission is flown, "Go live" on the map or in the Mission window shows aircraft, ships, vehicles and losses where they are in DCS, with the mission's time and a list of what was lost. "Mission status" goes back to the Mission window, and "Planning map" to the plan. Each side sees its own units and the enemies that it detects. In the app and in browsers.
+* **[UX]** When a mission ends, the app reads DCS's own log (`Logs/debrief.log`) if DCS runs on the same PC, and works out which of the campaign's pilots and units fired what at whom, for the coming detailed debriefing. Logs of other missions are recognized and left alone. The campaign's results don't depend on it.
 
 ## Fixes
 * **[Mission Generator]** Parked idle aircraft no longer use up their squadron's pilots when pilot limits are on.
