@@ -23,6 +23,7 @@ from game.commands.errors import (
 from game.dcsserver import DcsServer, MISSION_FILE
 from game.debriefingreport import MissionReport, report_on
 from game.layout import LAYOUTS
+from game.livemission import LiveDataThread, LivePicture, LiveTracker
 from game.migrator import Migrator
 from game.polldebriefingfilethread import PollDebriefingFileThread
 from game.profiling import logged_duration
@@ -87,6 +88,9 @@ class CampaignHost(ABC):
         self.show_sim_speed = False
         self._debriefing: Debriefing | None = None
         self._poller: PollDebriefingFileThread | None = None
+        #: The latest from the mission being flown, once DCS has sent something.
+        self.live: LiveTracker | None = None
+        self._live_thread: LiveDataThread | None = None
         self._panels_announced = 0.0
         #: The names used by the open campaign, while a generated draft uses its own.
         self._used_names: dict[str, Any] | None = None
@@ -351,11 +355,42 @@ class CampaignHost(ABC):
         poller = PollDebriefingFileThread(on_results, loop.sim)
         self._poller = poller
         poller.start()
+        self._follow_mission(loop)
+
+    def _follow_mission(self, loop: GameLoop) -> None:
+        assert loop.sim.unit_map is not None
+        tracker = LiveTracker(loop.sim.unit_map)
+
+        def on_picture(picture: LivePicture) -> None:
+            """Called on the thread that reads the file."""
+            tracker.update(picture)
+            if self.live is tracker:
+                self.publish(GameUpdateEvents(live_changed=True))
+
+        def on_silence() -> None:
+            tracker.silent = True
+            if self.live is tracker:
+                self.publish(GameUpdateEvents(live_changed=True))
+
+        self.live = tracker
+        self._live_thread = LiveDataThread(
+            on_picture,
+            on_silence,
+            loop.sim.unit_map.mission_id,
+            loop.sim.miz_generated_at,
+        )
+        self._live_thread.start()
 
     def _stop_waiting(self) -> None:
         if self._poller is not None:
             self._poller.stop()
         self._poller = None
+        if self._live_thread is not None:
+            self._live_thread.stop()
+        self._live_thread = None
+        if self.live is not None:
+            self.live = None
+            self.publish(GameUpdateEvents(live_changed=True))
         self._debriefing = None
 
     def _receive_results(

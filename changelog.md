@@ -83,6 +83,7 @@
 * **[Campaign]** New campaign: Germany - Fulda Gap 1985 (Cold War Germany map), by RetLab, built on Starfire's Crossing the Rubicon, SAM sites from Carsten's Cold War Germany Framework and S3ntry's Germany CW Template, drawn as FIXED sites
 * **[Campaign]** New campaign: Afghanistan - Red Bear 1985, by RetLab, with scenery targets from Starfire's Graveyard of Empires and Clash of the Titans
 * **[Campaign]** New campaign: Germany - Northern Shield 1988 (Cold War Germany map), by RetLab, built on Starfire's Crossing the Rubicon, SAM sites from Carsten's Cold War Germany Framework and S3ntry's Germany CW Template, drawn as FIXED sites
+* **[Plugins]** While a mission runs on the same PC as the app, it reports every few seconds where aircraft, ships, convoys and front line units are, and what was lost, for the coming live map. Each side is only sent its own units and the enemies that its sensors detect. Can be switched off (Settings > Plugins > Reckoning battlefield).
 
 ## Fixes
 * **[Mission Generator]** Parked idle aircraft no longer use up their squadron's pilots when pilot limits are on.

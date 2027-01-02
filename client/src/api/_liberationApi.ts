@@ -658,6 +658,12 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({ url: `/iads-network/for-tgo/${queryArg.tgoId}` }),
     }),
+    getLiveMission: build.query<
+      GetLiveMissionApiResponse,
+      GetLiveMissionApiArg
+    >({
+      query: () => ({ url: `/live` }),
+    }),
     getTerrainZones: build.query<
       GetTerrainZonesApiResponse,
       GetTerrainZonesApiArg
@@ -1686,6 +1692,9 @@ export type GetIadsConnectionsForTgoApiResponse =
 export type GetIadsConnectionsForTgoApiArg = {
   tgoId: string;
 };
+export type GetLiveMissionApiResponse =
+  /** status 200 Successful Response */ LiveMission | null;
+export type GetLiveMissionApiArg = void;
 export type GetTerrainZonesApiResponse =
   /** status 200 Successful Response */ MapZones;
 export type GetTerrainZonesApiArg = void;
@@ -1957,7 +1966,8 @@ export type AddKnownPlaceApiArg = {
   addPlaceRequest: AddPlaceRequest;
 };
 export type PickFolderApiResponse =
-  /** status 200 Successful Response */ string | null;
+  /** status 200 Successful Response */
+  string | null;
 export type PickFolderApiArg = {
   pickFolderRequest: PickFolderRequest;
 };
@@ -2093,11 +2103,7 @@ export type AccountId =
   | "red-officer";
 export type Role = "admin" | "commander" | "general" | "officer";
 export type Permission =
-  | "view"
-  | "plan_missions"
-  | "command_side"
-  | "mark_ready"
-  | "administer";
+  "view" | "plan_missions" | "command_side" | "mark_ready" | "administer";
 export type Session = {
   account: AccountId;
   role: Role;
@@ -2110,6 +2116,8 @@ export type ValidationError = {
   loc: (string | number)[];
   msg: string;
   type: string;
+  input?: any;
+  ctx?: object;
 };
 export type HttpValidationError = {
   detail?: ValidationError[];
@@ -2822,11 +2830,7 @@ export type Game = {
   map_zones: MapZones;
 };
 export type MissionPhase =
-  | "planning"
-  | "preparing"
-  | "flying"
-  | "over"
-  | "processing";
+  "planning" | "preparing" | "flying" | "over" | "processing";
 export type Loss = {
   name: string;
   count: number;
@@ -2896,11 +2900,7 @@ export type ResultsRequest = {
   };
 };
 export type ServerState =
-  | "offline"
-  | "stopped"
-  | "loading"
-  | "running"
-  | "paused";
+  "offline" | "stopped" | "loading" | "running" | "paused";
 export type HookState = "missing" | "outdated" | "installed";
 export type Action = "start" | "stop" | "restart" | "resume";
 export type DcsServer = {
@@ -3000,6 +3000,40 @@ export type Preferences2 = {
   setup_on_every_start: boolean;
   server_port: number;
   without_dcs?: boolean;
+};
+export type LiveUnitKind =
+  "plane" | "helicopter" | "vehicle" | "ship" | "building";
+export type LiveUnit = {
+  id: string;
+  side: Player;
+  kind: LiveUnitKind;
+  position: LatLng;
+  heading: number;
+  altitude_ft: number;
+  speed_kts: number;
+  in_air: boolean;
+  type: string | null;
+  label: string | null;
+  flight_id: string | null;
+  is_player: boolean;
+};
+export type LiveLoss = {
+  id: string;
+  time: number;
+  side: Player;
+  kind: LiveUnitKind;
+  position: LatLng;
+  type: string | null;
+  label: string | null;
+  killer: string | null;
+};
+export type LiveMission = {
+  time: number;
+  clock: number;
+  ended: boolean;
+  silent: boolean;
+  units: LiveUnit[];
+  losses: LiveLoss[];
 };
 export type TimePeriod = {
   name: string;
@@ -3149,11 +3183,7 @@ export type SideReadyRequest = {
   ready: boolean;
 };
 export type TargetKind =
-  | "front-line"
-  | "tgo"
-  | "control-point"
-  | "downed-pilot"
-  | "transport";
+  "front-line" | "tgo" | "control-point" | "downed-pilot" | "transport";
 export type NewPackageRequest = {
   side: Player;
   kind: TargetKind;
@@ -3670,6 +3700,7 @@ export const {
   useSetPreferencesMutation,
   useGetIadsNetworkQuery,
   useGetIadsConnectionsForTgoQuery,
+  useGetLiveMissionQuery,
   useGetTerrainZonesQuery,
   useListUnculledZonesQuery,
   useGetThreatZonesQuery,

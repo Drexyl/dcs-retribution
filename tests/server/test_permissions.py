@@ -71,6 +71,7 @@ EXPECTED = {
     "get_navmesh": EVERYONE,
     "list_supply_routes": EVERYONE,
     "get_overview": EVERYONE,
+    "get_live_mission": EVERYONE,
     "list_messages": EVERYONE,
     "list_atos": EVERYONE,
     "get_base": EVERYONE,

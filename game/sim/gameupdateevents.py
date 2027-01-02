@@ -54,6 +54,8 @@ class GameUpdateEvents:
     #: By the side that they belonged to.
     deleted_iads_connections: dict[UUID, Player] = field(default_factory=dict)
     updated_supply_routes: bool = False
+    #: There is newer data from the mission that is being flown.
+    live_changed: bool = False
     reset_on_map_center: LatLng | None = None
     game_unloaded: bool = False
     new_turn: bool = False

@@ -71,7 +71,7 @@ class MissionGenerator:
         self.mission = Mission(game.theater.terrain)
         self.unit_map = UnitMap()
 
-        self.mission_data = MissionData()
+        self.mission_data = MissionData(mission_id=self.unit_map.mission_id)
 
         self.radio_registry = RadioRegistry()
         self.tacan_registry = TacanRegistry()

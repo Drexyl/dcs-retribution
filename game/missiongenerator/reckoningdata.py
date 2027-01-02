@@ -125,6 +125,7 @@ class ReckoningData:
         settings = self.game.settings
         data: dict[str, Any] = {
             "turn": self.game.turn,
+            "mission_id": self.mission_data.mission_id,
             "theater": self.game.theater.terrain.name,
             "fog": settings.fog_of_war.name.lower(),
             "radio": self._radio(),

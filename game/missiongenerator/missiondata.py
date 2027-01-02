@@ -183,3 +183,5 @@ class MissionData:
     atis: dict[str, RadioFrequency] = field(default_factory=dict)
     #: Groups that the mission script helps if they get stuck.
     movers: list[Mover] = field(default_factory=list)
+    #: The same as in the unit map.
+    mission_id: str = ""

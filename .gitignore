@@ -18,6 +18,7 @@ env/
 /kneeboards
 /liberation_preferences.json
 /state.json
+/live.json
 /serverconfig.env
 
 /dcs-test-missions/

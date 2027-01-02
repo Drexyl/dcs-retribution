@@ -6,6 +6,7 @@ import itertools
 import math
 from dataclasses import dataclass
 from typing import Dict, Optional, Any, TYPE_CHECKING
+from uuid import uuid4
 
 from dcs.triggers import TriggerZone
 from dcs.unit import Unit
@@ -59,6 +60,8 @@ class AirliftUnits:
 
 class UnitMap:
     def __init__(self) -> None:
+        #: Tells the data of this mission from that of others, even of the same turn.
+        self.mission_id = uuid4().hex
         self.aircraft: Dict[str, FlyingUnit] = {}
         self.airfields: Dict[str, Airfield] = {}
         self.front_line_units: Dict[str, FrontLineUnit] = {}

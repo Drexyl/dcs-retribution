@@ -52,6 +52,8 @@ class GameUpdateEventsJs(BaseModel):
     ato_changed: bool
     #: The viewer should fetch their status cards and messages again.
     status_changed: bool
+    #: The viewer should fetch the live picture of the mission again.
+    live_changed: bool
 
     @classmethod
     def from_events(
@@ -182,4 +184,5 @@ class GameUpdateEventsJs(BaseModel):
             or (events.admin_picture_changed and viewer.is_admin),
             ato_changed=any(viewer.on_side(s) for s in events.ato_changed),
             status_changed=any(viewer.on_side(s) for s in events.status_changed),
+            live_changed=events.live_changed,
         )

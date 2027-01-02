@@ -54,6 +54,11 @@
             ]
         },
         {
+            "nameInUI": "Live data for the map in DCS:Reckoning, if DCS runs on the same PC",
+            "mnemonic": "liveData",
+            "defaultValue": true
+        },
+        {
             "nameInUI": "Report and mark what aircraft find (fog of war)",
             "mnemonic": "liveIntel",
             "defaultValue": true
@@ -255,6 +260,10 @@
         {
             "file": "reckoning_sleepers.lua",
             "mnemonic": "reckoning_sleepers"
+        },
+        {
+            "file": "reckoning_live.lua",
+            "mnemonic": "reckoning_live"
         }
     ],
     "configurationWorkOrders": [

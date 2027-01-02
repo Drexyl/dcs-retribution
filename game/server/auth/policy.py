@@ -87,6 +87,7 @@ POLICY: dict[str, Access] = {
     "get_navmesh": VIEW,
     "list_supply_routes": VIEW,
     "get_overview": VIEW,
+    "get_live_mission": VIEW,
     "list_messages": VIEW,
     "list_atos": VIEW,
     "get_base": VIEW,
