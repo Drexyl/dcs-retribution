@@ -109,7 +109,7 @@ def only_reckoning(options: dict[str, Any]) -> Iterator[Settings]:
             settings.plugins[identifier] = identifier in ("base", "reckoning")
     settings.plugins["reckoning.diagnostics"] = True
     for name, value in options.items():
-        cast(dict[str, Any], settings.plugins)[f"reckoning.{name}"] = value
+        settings.plugins[f"reckoning.{name}"] = value
     LuaPluginManager.load_settings(settings)
     try:
         yield settings

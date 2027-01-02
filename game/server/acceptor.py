@@ -57,7 +57,8 @@ class _Connection:
         if not isinstance(self.transport, asyncio.Transport):
             # Still in the TLS handshake, which has its own time limit.
             return False
-        if self.transport.get_protocol() is not self.protocol:
+        current: Any = self.transport.get_protocol()
+        if current is not self.protocol:
             # Now a websocket, which checks for itself that the client is there.
             return False
         unsent = (self.transport.get_write_buffer_size(), self.protocol.refills)

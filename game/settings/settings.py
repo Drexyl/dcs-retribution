@@ -1888,7 +1888,7 @@ class Settings:
     enable_enemy_buy_sell: bool = False
 
     # LUA Plugins system
-    plugins: Dict[str, bool] = field(default_factory=dict)
+    plugins: Dict[str, Any] = field(default_factory=dict)
 
     only_player_takeoff: bool = True  # Legacy parameter do not use
 

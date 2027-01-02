@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 from uuid import uuid4
@@ -213,8 +214,17 @@ SESSION_ROUTES = {"get_session", "login", "redeem_desktop_token", "logout"}
 NUMBERS = {"waypoint_idx", "waypoint", "member", "pylon", "unit_id", "pilot"}
 
 
+def every_route(routes: Iterable[Any] = api.routes) -> Iterator[Any]:
+    for route in routes:
+        router = getattr(route, "original_router", None)
+        if router is None:
+            yield route
+        else:
+            yield from every_route(router.routes)
+
+
 def api_routes() -> dict[str, APIRoute]:
-    return {str(operation_id(r)): r for r in api.routes if isinstance(r, APIRoute)}
+    return {str(operation_id(r)): r for r in every_route() if isinstance(r, APIRoute)}
 
 
 def call(client: Any, route: APIRoute) -> Any:
@@ -224,13 +234,15 @@ def call(client: Any, route: APIRoute) -> Any:
         path = path.replace(f"{{{name}}}", "0" if name in NUMBERS else str(uuid4()))
     # An unusable value, so that the test never contacts Let's Encrypt.
     query = "?staging=unusable" if route.operation_id == "get_acme_terms" else ""
-    [method] = route.methods
+    (method,) = route.methods or {"GET"}
     return client.request(method, f"/api{path}{query}")
 
 
 def test_every_route_has_a_rule() -> None:
-    websockets = {r.name for r in api.routes if isinstance(r, APIWebSocketRoute)}
-    others = [r for r in api.routes if not isinstance(r, (APIRoute, APIWebSocketRoute))]
+    websockets = {r.name for r in every_route() if isinstance(r, APIWebSocketRoute)}
+    others = [
+        r for r in every_route() if not isinstance(r, (APIRoute, APIWebSocketRoute))
+    ]
     assert not others, "routes outside FastAPI bypass the permission check"
     assert websockets == {"event_stream"}
     assert set(POLICY) == set(api_routes()) | websockets

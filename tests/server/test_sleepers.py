@@ -168,7 +168,7 @@ def fly(game: Game, folder: Path, **options: Any) -> DcsWorld:
     game.settings.plugins["reckoning"] = True
     game.settings.plugins["skynetiads"] = True
     for name, value in options.items():
-        cast(dict[str, Any], game.settings.plugins)[f"reckoning.{name}"] = value
+        game.settings.plugins[f"reckoning.{name}"] = value
     LuaPluginManager.load_settings(game.settings)
     simulation = MissionSimulation(game)
     simulation.begin_simulation()

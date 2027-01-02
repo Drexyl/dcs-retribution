@@ -70,7 +70,7 @@ def test_stuck_convoy_goes_around(tmp_path: Path) -> None:
     world.advance(250)
     points = route(world, "Convoy")
     assert len(points) > 3
-    assert points[-1] == (9000, 0, "On Road")
+    assert points[-1:] == [(9000, 0, "On Road")]
     # Every leg off the road keeps out of the lake.
     way = [(x, y) for x, y, _ in points[:-1]]
     for (ax, ay), (bx, by) in zip(way, way[1:]):
