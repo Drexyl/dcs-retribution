@@ -278,7 +278,12 @@ function Names({ names }: { names: string[] }) {
 }
 
 /** Makes the mission, after asking about anything wrong with the plan. */
-export function TakeOffButton(props: { turn: number; disabled: boolean }) {
+export function TakeOffButton(props: {
+  turn: number;
+  disabled: boolean;
+  /** The sides that are still planning. */
+  unready: string[];
+}) {
   const dispatch = useAppDispatch();
   const starting = useAppSelector(selectHost)?.phase === "preparing";
   const [takeOff, { isLoading }] = useTakeOffMutation();
@@ -315,7 +320,12 @@ export function TakeOffButton(props: { turn: number; disabled: boolean }) {
     <>
       <button
         className="go"
-        disabled={props.disabled || isLoading}
+        disabled={props.disabled || isLoading || props.unready.length > 0}
+        title={
+          props.unready.length > 0
+            ? `Still planning: ${props.unready.join(" and ")}. Mark both sides as ready first.`
+            : undefined
+        }
         onClick={() => attempt(false)}
       >
         <Icon name="aircraft" />

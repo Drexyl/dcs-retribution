@@ -178,6 +178,10 @@ class DcsServerJs(BaseModel):
     #: DCS has loaded another version of the hook than the one that is installed.
     restart_needed: bool
     mission: str | None
+    #: It is the mission that Take Off writes.
+    our_mission: bool
+    #: Take Off has written another one since it was loaded.
+    replaced: bool
     #: How long the mission has been running.
     seconds: int
     players: int
@@ -198,6 +202,8 @@ class DcsServerJs(BaseModel):
             and hook is HookState.INSTALLED
             and status.version != shipped_version(),
             mission=status.mission,
+            our_mission=status.has_our_mission,
+            replaced=status.replaced,
             seconds=status.seconds,
             players=status.players,
             waiting_for=status.waiting_for,

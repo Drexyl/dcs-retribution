@@ -146,6 +146,9 @@ function ProceedCard(props: { overview: Overview }) {
             <TakeOffButton
               turn={overview.turn}
               disabled={blocked || starting}
+              unready={overview.ready
+                .filter((side) => !side.ready)
+                .map((side) => side.side)}
             />
           )}
         </div>

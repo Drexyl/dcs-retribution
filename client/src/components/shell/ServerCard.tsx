@@ -15,6 +15,7 @@ const WAITING: Record<Action, string> = {
   start: "Starting...",
   stop: "Stopping...",
   restart: "Restarting...",
+  resume: "Resuming...",
 };
 
 function clock(seconds: number) {
@@ -40,7 +41,7 @@ function describe(server: DcsServer) {
     case "loading":
       return "Loading a mission...";
     default:
-      return `Running ${clock(server.seconds)}, ${playersOn(server.players)}`;
+      return `${server.state === "paused" ? "Paused" : "Running"} ${clock(server.seconds)}, ${playersOn(server.players)}`;
   }
 }
 
@@ -110,7 +111,8 @@ export default function ServerCard({ strip = false }: { strip?: boolean }) {
   }
 
   const { state } = server;
-  const running = state === "running";
+  const paused = state === "paused";
+  const running = state === "running" || paused;
   const loading = state === "loading";
   const ready =
     !isLoading &&
@@ -120,7 +122,7 @@ export default function ServerCard({ strip = false }: { strip?: boolean }) {
   const give = (action: Action) => control({ serverOrderRequest: { action } });
   const request = (action: Action) =>
     running ? setAsking(action) : give(action);
-  const dot = running ? "ok" : loading ? "warn" : "";
+  const dot = state === "running" ? "ok" : loading || paused ? "warn" : "";
   const needsSetUp = server.hook !== "installed";
   const hint = server.restart_needed
     ? "Restart the DCS server to load the new script."
@@ -149,14 +151,35 @@ export default function ServerCard({ strip = false }: { strip?: boolean }) {
         )}
         {(!needsSetUp || state !== "offline") && (
           <>
-            <button
-              className="go"
-              disabled={!ready || loading}
-              title="Loads the mission that Take Off wrote last"
-              onClick={() => request("start")}
-            >
-              START
-            </button>
+            {running && server.our_mission && !(paused && server.replaced) ? (
+              paused ? (
+                <button
+                  className="resume"
+                  disabled={!ready}
+                  title="Lets the mission run, even if nobody is on the server"
+                  onClick={() => give("resume")}
+                >
+                  RESUME
+                </button>
+              ) : (
+                <button
+                  className="go"
+                  disabled
+                  title="Stop it before you start another"
+                >
+                  RUNNING
+                </button>
+              )
+            ) : (
+              <button
+                className="go"
+                disabled={!ready || loading}
+                title="Loads the mission that Take Off wrote last"
+                onClick={() => request("start")}
+              >
+                START
+              </button>
+            )}
             <button
               className="stop"
               disabled={!ready || state === "stopped"}
@@ -188,7 +211,7 @@ export default function ServerCard({ strip = false }: { strip?: boolean }) {
           onConfirm={() => give(asking)}
         >
           <p>
-            This ends the mission that is running, with{" "}
+            This ends the mission that is loaded, with{" "}
             {playersOn(server.players)} on the server.
           </p>
         </Confirm>

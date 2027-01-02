@@ -68,6 +68,11 @@
   border-color: var(--go-line);
 }
 
+.shell button.resume {
+  background: var(--resume);
+  border-color: var(--resume-line);
+}
+
 .shell button.stop {
   background: var(--stop);
   border-color: var(--stop-line);

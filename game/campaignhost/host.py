@@ -20,7 +20,7 @@ from game.commands.errors import (
     NotFoundError,
     StaleRevisionError,
 )
-from game.dcsserver import DcsServer
+from game.dcsserver import DcsServer, MISSION_FILE
 from game.debriefingreport import MissionReport, report_on
 from game.layout import LAYOUTS
 from game.migrator import Migrator
@@ -57,7 +57,6 @@ if TYPE_CHECKING:
 
 BOTH_SIDES = frozenset({Player.BLUE, Player.RED})
 
-MISSION_FILE = "retribution_nextturn.miz"
 PRETENSE_FILE = "pretense_campaign.miz"
 
 #: While the simulation runs, the clock and flights change many times a second.
@@ -307,6 +306,8 @@ class CampaignHost(ABC):
         assert loop is not None
         if game.turn == 0:
             raise InvalidCommandError("Begin the campaign first.")
+        if not all(c.is_ready for c in game.coalitions):
+            raise InvalidCommandError("Mark both sides as ready first.")
         now = loop.current_time_in_sim
         late = late_packages(game, now)
         problems = TakeOffProblems(

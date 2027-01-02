@@ -209,7 +209,10 @@ test("taking off asks about each problem in turn", async () => {
     no_players: true,
     late_packages: ["CAS Homs"],
   };
-  const { store } = start({}, <TakeOffButton turn={3} disabled={false} />);
+  const { store } = start(
+    {},
+    <TakeOffButton turn={3} disabled={false} unready={[]} />,
+  );
   click("TAKE OFF");
   await screen.findByText("No player flights");
   answers["POST /host/take-off"] = { ...problems, late_packages: ["CAS Homs"] };
@@ -229,7 +232,7 @@ test("taking off asks about each problem in turn", async () => {
 
 test("flights without pilots can't take off", async () => {
   answers["POST /host/take-off"] = { ...problems, missing_pilots: ["Two CAS"] };
-  start({}, <TakeOffButton turn={3} disabled={false} />);
+  start({}, <TakeOffButton turn={3} disabled={false} unready={[]} />);
   click("TAKE OFF");
   await screen.findByText("Two CAS");
   expect(screen.queryByRole("button", { name: /anyway|without/ })).toBeNull();
@@ -475,6 +478,8 @@ test("the DCS server is run from the window that covers its card", async () => {
     hook_path: "",
     restart_needed: false,
     mission: null,
+    our_mission: false,
+    replaced: false,
     seconds: 0,
     players: 0,
     waiting_for: null,

@@ -16,6 +16,9 @@ from uuid import uuid4
 from game import persistency
 from game.commands.errors import InvalidCommandError
 
+#: What Take Off writes, and the only mission that START loads.
+MISSION_FILE = "retribution_nextturn.miz"
+
 HOOK_FILE = "ReckoningServer.lua"
 HOOK_SOURCE = Path("resources/hooks") / HOOK_FILE
 
@@ -31,6 +34,7 @@ class Action(Enum):
     START = "start"
     STOP = "stop"
     RESTART = "restart"
+    RESUME = "resume"
 
 
 class HookState(Enum):
@@ -46,6 +50,7 @@ class ServerState(Enum):
     STOPPED = "stopped"
     LOADING = "loading"
     RUNNING = "running"
+    PAUSED = "paused"
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,8 @@ class Order:
 class ServerStatus:
     state: ServerState
     mission: str | None = None
+    #: The file of that mission has been written again since it was loaded.
+    replaced: bool = False
     seconds: int = 0
     players: int = 0
     #: The version of the hook that DCS has loaded.
@@ -67,6 +74,10 @@ class ServerStatus:
     waiting_for: Action | None = None
     #: Why the latest order failed.
     problem: str | None = None
+
+    @property
+    def has_our_mission(self) -> bool:
+        return self.mission is not None and self.mission.lower() == MISSION_FILE
 
 
 def shipped_version() -> int:
@@ -128,6 +139,7 @@ class DcsServer:
             return ServerStatus(
                 state,
                 mission=str(data["mission"]) if "mission" in data else None,
+                replaced=data.get("replaced") is True,
                 seconds=_number(data, "seconds"),
                 players=_number(data, "players"),
                 version=_number(data, "version"),
@@ -181,8 +193,7 @@ class DcsServer:
             self._beat = beat
         name = data.get("state")
         try:
-            # The first version of the hook told them apart.
-            state = ServerState("running" if name == "paused" else name)
+            state = ServerState(name)
         except ValueError:
             return ServerState.OFFLINE
         patience = (

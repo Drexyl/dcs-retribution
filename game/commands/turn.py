@@ -16,7 +16,8 @@ if TYPE_CHECKING:
 class SetSideReady(Command):
     """Declares that a side has finished planning, or that it hasn't after all.
 
-    It only informs the admin, who still decides when the turn ends.
+    The admin can only take off when both sides are ready. Passing the turn doesn't
+    wait for them.
     """
 
     permission = Permission.MARK_READY

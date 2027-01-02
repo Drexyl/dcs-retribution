@@ -293,12 +293,21 @@ def test_passing_a_turn(admin: TestClient, host: FakeOwner) -> None:
     assert len(ok(admin.get("/api/host/statistics"))) >= 1
 
 
+def mark_ready(admin: TestClient, game: Game, side: str) -> None:
+    headers = {"If-Match": str(game.turn)}
+    ok(admin.put(f"/api/sides/{side}/ready", json={"ready": True}, headers=headers))
+
+
 def fly(admin: TestClient, host: FakeOwner) -> None:
     game = host.game
     assert game is not None
     if game.turn == 0:
         ok(admin.post("/api/host/pass-turn", json={"turn": 0}))
     game.settings.fast_forward_stop_condition = FastForwardStopCondition.DISABLED
+    for side in game.coalitions:
+        refused = admin.post("/api/host/take-off", json={"turn": game.turn})
+        assert refused.status_code == 400 and "both sides" in refused.text
+        mark_ready(admin, game, side.player.value)
     first = ok(admin.post("/api/host/take-off", json={"turn": game.turn}))
     assert first["no_players"]
     assert phase_of(host) is MissionPhase.PLANNING

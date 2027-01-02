@@ -50,7 +50,7 @@ lfs = {
     attributes = function(path)
         local file = io.open(path, "r")
         if file then file:close() end
-        return file and {} or nil
+        return file and { modification = modified_at(real(path)) } or nil
     end,
 }
 net = {
@@ -90,6 +90,7 @@ DCS = {
 function dcs.load(path)
     dcs.loaded = path
     callbacks.onMissionLoadBegin()
+    dcs.paused = false
     if not dcs.slow then dcs.finish() end
 end
 function dcs.finish()
@@ -104,6 +105,7 @@ class Dcs:
         self.lua = lua51.LuaRuntime(unpack_returned_tuples=True)
         names = self.lua.globals()
         names.make_folder = lambda path: os.makedirs(path, exist_ok=True)
+        names.modified_at = lambda path: int(os.path.getmtime(path))
         names.to_json = lambda value: json.dumps(self.to_python(value))
         names.from_json = lambda text: self.lua.table_from(json.loads(text))
         self.lua.execute(DCS_WORLD, str(folder))
@@ -175,7 +177,7 @@ def test_start_restart_and_stop(server: DcsServer, dcs: Dcs) -> None:
     assert state() is ServerState.RUNNING
     status = server.status()
     assert status.waiting_for is None and status.problem is None
-    assert status.mission == MISSION
+    assert status.mission == MISSION and status.has_our_mission
     assert status.seconds == 61
     assert status.players == 0
     # The server keeps its own settings, except for what it loads.
@@ -195,6 +197,76 @@ def test_start_restart_and_stop(server: DcsServer, dcs: Dcs) -> None:
     server.give(Action.RESTART)
     assert state() is ServerState.STOPPED
     assert "No mission" in (server.status().problem or "")
+
+
+def resume_mode(saved_games: Path, mode: int) -> None:
+    (saved_games / "Config" / "serverSettings.lua").write_text(
+        f'cfg = {{ ["advanced"] = {{ ["resume_mode"] = {mode} }} }}'
+    )
+
+
+def test_a_server_that_waits_for_players_can_be_resumed(
+    server: DcsServer, dcs: Dcs, saved_games: Path
+) -> None:
+    resume_mode(saved_games, 2)
+    dcs.second()
+    server.give(Action.START)
+    dcs.second()
+    dcs.lua.execute("dcs.paused = true")
+    dcs.second()
+    assert server.status().state is ServerState.PAUSED
+    server.give(Action.RESUME)
+    assert server.status().waiting_for is Action.RESUME
+    dcs.second()
+    assert server.status().state is ServerState.RUNNING
+    assert not dcs.eval("dcs.paused")
+    # The last player has left.
+    dcs.lua.execute("dcs.paused = true")
+    dcs.second()
+    assert server.status().state is ServerState.PAUSED
+    assert not server.status().replaced
+    # The next Take Off.
+    os.utime(saved_games / "Missions" / MISSION, (time.time() + 60,) * 2)
+    dcs.second()
+    assert server.status().replaced
+    server.give(Action.START)
+    dcs.second()
+    assert not server.status().replaced
+    server.give(Action.STOP)
+    dcs.second()
+    server.give(Action.RESUME)
+    dcs.second()
+    assert "No mission" in (server.status().problem or "")
+
+
+def test_a_server_that_is_started_by_hand_runs_at_once(
+    server: DcsServer, dcs: Dcs, saved_games: Path
+) -> None:
+    resume_mode(saved_games, 0)
+    dcs.second()
+    # Loading takes a minute.
+    dcs.lua.execute(
+        "local finish = dcs.finish; dcs.finish = function() now = now + 60; finish() end"
+    )
+    for action in (Action.START, Action.RESTART):
+        server.give(action)
+        dcs.second()
+        # DCS stood still for a while, and pauses it a moment after it has loaded.
+        dcs.lua.execute("dcs.paused = true; now = now + 1")
+        dcs.lua.execute("callbacks.onSimulationFrame()")
+        assert server.status().state is not ServerState.PAUSED
+        dcs.second()
+        assert server.status().state is ServerState.RUNNING
+        # Later, somebody pauses it on purpose.
+        dcs.lua.execute("now = now + 60; dcs.paused = true")
+        dcs.second()
+        assert server.status().state is ServerState.PAUSED
+
+    # Nobody asked for a mission that DCS loads by itself.
+    dcs.lua.execute(r"dcs.load('C:\\Missions\\other.miz'); dcs.paused = true")
+    dcs.second()
+    status = server.status()
+    assert status.state is ServerState.PAUSED and not status.has_our_mission
 
 
 def test_the_password_stays_in_dcs(
@@ -295,7 +367,7 @@ def test_the_first_version_of_the_hook(
     (folder / "status.json").write_text(json.dumps(status))
     ok(admin.post("/api/host/dcs-server-hook"))
     state = ok(admin.get("/api/host/dcs-server"))
-    assert state["state"] == "running" and state["restart_needed"]
+    assert state["state"] == "paused" and state["restart_needed"]
 
 
 def test_an_old_status_is_not_a_server(

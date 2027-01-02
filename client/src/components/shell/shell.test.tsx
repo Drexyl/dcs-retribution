@@ -282,6 +282,30 @@ test("the admin ends turns, naming the turn they mean", async () => {
   expect(screen.getByRole("button", { name: "BEGIN CAMPAIGN" })).toBeEnabled();
 });
 
+test("the admin takes off when both sides are ready", () => {
+  const store = start(ADMIN, [BLUE, RED]);
+  const ready = (blue: boolean, red: boolean) =>
+    act(() => {
+      store.dispatch(
+        overviewLoaded({
+          ...OVERVIEW,
+          ready: [
+            { side: "Blue", ready: blue, plans_automatically: true },
+            { side: "Red", ready: red, plans_automatically: true },
+          ],
+        }),
+      );
+    });
+  const button = () => screen.getByRole("button", { name: "TAKE OFF" });
+  ready(false, false);
+  expect(button()).toBeDisabled();
+  ready(true, false);
+  expect(button()).toBeDisabled();
+  expect(button().title).toMatch(/^Still planning: Red\./);
+  ready(true, true);
+  expect(button()).toBeEnabled();
+});
+
 test("the simulation speed is only shown when asked for", () => {
   const store = start(ADMIN, [BLUE, RED]);
   expect(screen.queryByRole("group", { name: "Simulation speed" })).toBeNull();

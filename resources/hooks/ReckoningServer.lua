@@ -5,7 +5,7 @@
 -- writes orders to command.json, and this writes what the server does to status.json.
 -- No port is opened, and only the mission that the app itself writes can be started.
 
-local VERSION = 2
+local VERSION = 3
 local INTERVAL = 1 -- seconds
 
 local FOLDER = lfs.writedir() .. "Retribution\\Server\\"
@@ -14,10 +14,19 @@ local MISSION = "retribution_nextturn.miz"
 -- Newer versions of DCS call it Sim.
 local sim = Sim or DCS
 
+-- "Resume mode" in the server's settings: 0 waits for somebody to start the clock by hand.
+-- Otherwise it starts on load, or while there are players.
+local MANUAL = 0
+
 local state = "stopped"
 local beat = 0
 local looked = 0
 local last -- the latest order, and what came of it
+-- Start the clock of the mission that loads next. DCS pauses it at some point after it has
+-- loaded, so that is undone until this time.
+local unpause_next, unpause_until = false, 0
+local saved_at -- when our mission was written, as of the latest load
+local UNPAUSE_SECONDS = 10
 
 local function report(message)
     log.write("RECKONING", log.INFO, message)
@@ -25,6 +34,15 @@ end
 
 local function base_name(path)
     return path and string.match(path, "([^\\/]+)$") or nil
+end
+
+local function our_mission()
+    return lfs.writedir() .. "Missions\\" .. MISSION
+end
+
+local function written_at()
+    local attributes = lfs.attributes(our_mission())
+    return attributes and attributes.modification
 end
 
 local function players()
@@ -41,9 +59,13 @@ local function write_status()
     beat = beat + 1
     local status = { version = VERSION, beat = os.time() .. "-" .. beat, state = state, last = last }
     if state == "running" then
+        if sim.getPause() then
+            status.state = os.time() < unpause_until and "loading" or "paused"
+        end
         -- Any of these may fail while a mission comes or goes.
         pcall(function()
             status.mission = base_name(sim.getMissionFilename())
+            status.replaced = saved_at ~= nil and written_at() ~= saved_at
             status.seconds = math.floor(sim.getModelTime())
         end)
         pcall(function()
@@ -83,13 +105,21 @@ local function server_settings()
     return merge(settings, env.cfg or {})
 end
 
+--- Whoever presses Start wants it to run, even if the server waits to be started by hand.
+local function starts_by_hand()
+    local read, settings = pcall(server_settings)
+    return read and type(settings.advanced) == "table"
+        and tonumber(settings.advanced.resume_mode) == MANUAL
+end
+
 local orders = {}
 
 function orders.start()
-    local path = lfs.writedir() .. "Missions\\" .. MISSION
+    local path = our_mission()
     if not lfs.attributes(path) then
         error("The server has no " .. MISSION .. " in its Missions folder.", 0)
     end
+    unpause_next = starts_by_hand()
     if state == "stopped" then
         local settings = server_settings()
         settings.missionList = { path }
@@ -107,12 +137,21 @@ function orders.restart()
     if state == "stopped" then
         error("No mission is running.", 0)
     end
+    unpause_next = starts_by_hand()
     if net.load_mission(sim.getMissionFilename()) == false then
         error("DCS refused to load the mission.", 0)
     end
 end
 
+function orders.resume()
+    if state ~= "running" then
+        error("No mission is running.", 0)
+    end
+    sim.setPause(false)
+end
+
 function orders.stop()
+    unpause_next = false
     local failed = state == "loading"
     net.stop_game()
     if failed then
@@ -145,6 +184,7 @@ local function take_order()
     local done, problem = pcall(orders[order.action])
     if not done then
         report("Failed: " .. tostring(problem))
+        unpause_next = false
         last = { id = order.id, ok = false, problem = tostring(problem) }
         write_status()
     end
@@ -154,16 +194,20 @@ local callbacks = {}
 
 function callbacks.onMissionLoadBegin()
     state = "loading"
+    saved_at = written_at()
     pcall(write_status)
 end
 
 function callbacks.onSimulationStart()
     state = "running"
+    unpause_until = unpause_next and math.huge or 0
+    unpause_next = false
     pcall(write_status)
 end
 
 function callbacks.onSimulationStop()
     state = "stopped"
+    unpause_until = 0
     pcall(write_status)
 end
 
@@ -177,6 +221,13 @@ function callbacks.onSimulationFrame()
     local fine, problem = pcall(take_order)
     if not fine then
         report("Error: " .. tostring(problem))
+    end
+    now = os.time() -- an order may have loaded a mission meanwhile
+    if state == "running" and unpause_until == math.huge then
+        unpause_until = now + UNPAUSE_SECONDS
+    end
+    if state == "running" and now < unpause_until and sim.getPause() then
+        sim.setPause(false)
     end
     pcall(write_status)
 end
