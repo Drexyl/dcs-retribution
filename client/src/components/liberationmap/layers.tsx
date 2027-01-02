@@ -8,6 +8,7 @@ import DownedPilotsLayer from "../downedpilotslayer";
 import FlightPlansLayer from "../flightplanslayer";
 import FrontLinesLayer from "../frontlineslayer";
 import Iadsnetworklayer from "../iadsnetworklayer";
+import { LiveLosses, LiveUnits } from "../live/LiveLayer";
 import NavMeshLayer from "../navmesh/NavMeshLayer";
 import SupplyRoutesLayer from "../supplyrouteslayer";
 import TerrainZones from "../terrainzones/TerrainZonesLayers";
@@ -28,6 +29,10 @@ export interface Layer {
   shown: boolean | ((isRed: boolean) => boolean);
   // Listed apart from the others, for working out why the planner did something.
   planning?: true;
+  // Only for the mission being flown.
+  live?: true;
+  // Shows where things were planned to be, which misleads during the mission.
+  outdated?: true;
 }
 
 const layer = (
@@ -36,11 +41,20 @@ const layer = (
   draw: Layer["draw"],
 ): Layer => ({ name, shown, draw });
 
+const outdated = (layer: Layer): Layer => ({ ...layer, outdated: true });
+
 const planning = (name: string, draw: Layer["draw"]): Layer => ({
   name,
   shown: false,
   draw,
   planning: true,
+});
+
+const live = (name: string, draw: Layer["draw"]): Layer => ({
+  name,
+  shown: true,
+  draw,
+  live: true,
 });
 
 const threatZones = (blue: boolean) =>
@@ -58,9 +72,13 @@ const threatZones = (blue: boolean) =>
   );
 
 export const LAYERS: Layer[] = [
+  live("Live aircraft", () => <LiveUnits kinds={["plane", "helicopter"]} />),
+  live("Live ships", () => <LiveUnits kinds={["ship"]} />),
+  live("Live vehicles", () => <LiveUnits kinds={["vehicle"]} />),
+  live("Live losses", () => <LiveLosses />),
   layer("Control points", true, () => <ControlPointsLayer />),
-  layer("Aircraft", true, () => <AircraftLayer />),
-  layer("Active combat", true, () => <CombatLayer />),
+  outdated(layer("Aircraft", true, () => <AircraftLayer />)),
+  outdated(layer("Active combat", true, () => <CombatLayer />)),
   layer("Downed pilots (blue)", true, () => <DownedPilotsLayer blue={true} />),
   layer("Downed pilots (red)", true, () => <DownedPilotsLayer blue={false} />),
   layer("Air defenses", true, () => <TgosLayer categories={["aa"]} />),
@@ -68,7 +86,7 @@ export const LAYERS: Layer[] = [
     layer(task, false, () => <TgosLayer categories={["aa"]} task={task} />),
   ),
   layer("Factories", true, () => <TgosLayer categories={["factory"]} />),
-  layer("Ships", true, () => <TgosLayer categories={["ship"]} />),
+  outdated(layer("Ships", true, () => <TgosLayer categories={["ship"]} />)),
   layer("Other ground objects", true, () => (
     <TgosLayer categories={["aa", "factory", "ship"]} exclude />
   )),
@@ -122,10 +140,24 @@ export const LAYERS: Layer[] = [
     : []),
 ];
 
+// Named "Ships (planned)" in PLANNED_SHIPS too.
+/** Switched apart from the same layer on the planning map. */
+export const layerId = ({ name, outdated }: Layer, isLive: boolean) =>
+  isLive && outdated ? `${name} (planned)` : name;
+
 export function isLayerOn(
-  { name, shown }: Layer,
+  layer: Layer,
   switched: Record<string, boolean>,
   isRed: boolean,
+  isLive = false,
 ): boolean {
-  return switched[name] ?? (typeof shown === "boolean" ? shown : shown(isRed));
+  const { shown } = layer;
+  if (layer.live && !isLive) {
+    return false;
+  }
+  const choice = switched[layerId(layer, isLive)];
+  if (isLive && layer.outdated) {
+    return choice ?? false;
+  }
+  return choice ?? (typeof shown === "boolean" ? shown : shown(isRed));
 }

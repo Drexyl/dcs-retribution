@@ -1,4 +1,5 @@
 import { _liberationApi } from "./_liberationApi";
+import type { Dispatch } from "@reduxjs/toolkit";
 
 // See https://redux-toolkit.js.org/rtk-query/usage/automated-refetching for an
 // explanation of tag behavior.
@@ -9,6 +10,7 @@ export enum Tags {
   // is fetched again whenever the server says that something changed.
   SCREEN = "Screen",
   DCS_SERVER = "DcsServer",
+  LIVE = "Live",
 }
 
 const screen = { providesTags: [Tags.SCREEN] };
@@ -79,6 +81,23 @@ export const liberationApi = _liberationApi.enhanceEndpoints({
     getDcsServer: { providesTags: [Tags.DCS_SERVER] },
     controlDcsServer: { invalidatesTags: [Tags.DCS_SERVER] },
     installDcsServerHook: { invalidatesTags: [Tags.DCS_SERVER] },
+    // Also a screen, so that it is fetched again after a lost connection.
+    getLiveMission: {
+      providesTags: [Tags.SCREEN, Tags.LIVE],
+      // The next time it is wanted may be in another mission.
+      keepUnusedDataFor: 0,
+      onQueryStarted: async (_, { dispatch, queryFulfilled }) => {
+        liveIsOutdated = false;
+        try {
+          await queryFulfilled;
+        } catch {
+          // The next event brings another attempt.
+        }
+        if (liveIsOutdated) {
+          dispatch(refreshLive());
+        }
+      },
+    },
     // /waypoints/
     listAllWaypointsForFlight: {
       providesTags: (result, error, arg) => [
@@ -95,5 +114,15 @@ export const liberationApi = _liberationApi.enhanceEndpoints({
 
 export const refreshScreens = () =>
   liberationApi.util.invalidateTags([Tags.SCREEN]);
+
+// Whether something new was announced while the answer was still on its way. Nothing
+// else would ask for it, because a query isn't sent again before it is answered.
+let liveIsOutdated = false;
+
+export const refreshLive = () => (dispatch: Dispatch) => {
+  // Cleared again if this starts a query.
+  liveIsOutdated = true;
+  dispatch(liberationApi.util.invalidateTags([Tags.LIVE]));
+};
 
 export * from "./_liberationApi";

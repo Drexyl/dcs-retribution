@@ -529,7 +529,11 @@ test("the end of a campaign is told from each side's view", () => {
 test("the map layers are listed and can be switched", () => {
   const store = start(session([]), [BLUE]);
   const layers = panel("Map Layers");
-  expect(layers.getAllByRole("checkbox")).toHaveLength(LAYERS.length);
+  // Those of the live map only come with it.
+  expect(layers.getAllByRole("checkbox")).toHaveLength(
+    LAYERS.filter((layer) => !layer.live).length,
+  );
+  expect(layers.queryByLabelText("Live aircraft")).toBeNull();
   expect(layers.getByLabelText("All blue flight plans")).toBeChecked();
   expect(layers.getByLabelText("All red flight plans")).not.toBeChecked();
   click(layers.getByLabelText("LORAD"));

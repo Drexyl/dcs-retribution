@@ -2,6 +2,7 @@ import { selectMapCenter } from "../../api/mapSlice";
 import { selectIsRedSide } from "../../api/sessionSlice";
 import { selectUi } from "../../api/uiSlice";
 import { useAppSelector } from "../../app/hooks";
+import { useHasLiveData } from "../live/useLive";
 import LeafletRuler from "../ruler/Ruler";
 import "./LiberationMap.css";
 import { LAYERS, isLayerOn } from "./layers";
@@ -67,6 +68,7 @@ function FollowSize() {
 export default function LiberationMap() {
   const isRed = useAppSelector(selectIsRedSide);
   const { basemap, layers } = useAppSelector(selectUi);
+  const isLive = useHasLiveData();
   return (
     <MapContainer zoom={DEFAULT_ZOOM} zoomControl={false}>
       <Recenter />
@@ -74,7 +76,7 @@ export default function LiberationMap() {
       <ScaleControl />
       <LeafletRuler />
       <BasemapLayer key={basemap} name={basemap} />
-      {LAYERS.filter((layer) => isLayerOn(layer, layers, isRed)).map(
+      {LAYERS.filter((layer) => isLayerOn(layer, layers, isRed, isLive)).map(
         (layer) => (
           <Fragment key={layer.name}>{layer.draw(isRed)}</Fragment>
         ),

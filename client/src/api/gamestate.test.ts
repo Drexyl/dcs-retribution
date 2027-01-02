@@ -56,6 +56,7 @@ const events = (changes: Partial<GameUpdateEvents>): GameUpdateEvents => ({
   new_turn: false,
   ato_changed: false,
   status_changed: false,
+  live_changed: false,
   ...changes,
 });
 

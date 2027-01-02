@@ -1,14 +1,12 @@
 import type { RootState } from "../app/store";
 import { gameUnloaded } from "./actions";
+import type { MissionPhase } from "./_liberationApi";
+import { hostLoaded } from "./campaignSlice";
 import { PayloadAction, createSlice } from "@reduxjs/toolkit";
 
 export type Page = "mission" | "packages" | "intel" | "assets" | "settings";
 export type AssetsTab =
-  | "squadrons"
-  | "airframes"
-  | "transfers"
-  | "finances"
-  | "faction";
+  "squadrons" | "airframes" | "transfers" | "finances" | "faction";
 export type MapTool = "select" | "ruler";
 export type Basemap = "ImageryClarity" | "ImageryFirefly" | "Topographic";
 
@@ -47,6 +45,8 @@ interface UiState {
   // Only the layers that somebody switched. The rest follow their defaults, which
   // depend on the viewer's side.
   layers: Record<string, boolean>;
+  // Whether the map should show the mission being flown.
+  live: boolean;
 }
 
 const initialState: UiState = {
@@ -59,7 +59,12 @@ const initialState: UiState = {
   basemap: "ImageryClarity",
   layersOpen: true,
   layers: {},
+  live: false,
 };
+
+/** False while the mission is only made, and when its results were accepted. */
+export const isFlown = (phase: MissionPhase | undefined) =>
+  phase === "flying" || phase === "over";
 
 const uiSlice = createSlice({
   name: "ui",
@@ -103,6 +108,15 @@ const uiSlice = createSlice({
       }
       state.screens.push(opened);
     },
+    // Nothing may lie over the map any more.
+    liveMapOpened(state) {
+      state.live = true;
+      state.page = "mission";
+      state.screens = [];
+    },
+    liveMapClosed(state) {
+      state.live = false;
+    },
     screenClosed(state) {
       state.screens.pop();
     },
@@ -120,6 +134,13 @@ const uiSlice = createSlice({
       // The last mission can end the campaign, and its results are still there.
       state.screens = state.screens.filter((s) => s.kind === "debriefing");
       state.selectedPackage = null;
+      state.live = false;
+    });
+    builder.addCase(hostLoaded, (state, action) => {
+      // The next mission starts with the plan again.
+      if (!isFlown(action.payload.phase)) {
+        state.live = false;
+      }
     });
   },
 });
@@ -133,6 +154,8 @@ export const {
   basemapChosen,
   layersPanelToggled,
   layerSwitched,
+  liveMapOpened,
+  liveMapClosed,
   screenOpened,
   screenClosed,
   screenReplaced,

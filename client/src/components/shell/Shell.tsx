@@ -12,6 +12,9 @@ import { selectCan, selectIsRedSide } from "../../api/sessionSlice";
 import { opforShown, packageSelected, selectUi } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import LiberationMap from "../liberationmap";
+import LiveBar from "../live/LiveBar";
+import LossesPanel from "../live/LossesPanel";
+import { useIsLive } from "../live/useLive";
 import { useFollowMission } from "../screens/Mission";
 import NewGame from "../screens/NewGame";
 import Screens from "../screens/Screens";
@@ -97,6 +100,7 @@ export default function Shell() {
   const { page, layersOpen } = useAppSelector(selectUi);
   const checked = useAppSelector(selectCampaignChecked);
   const overview = useAppSelector(selectOverview);
+  const isLive = useIsLive();
   const noCampaign = checked && overview === null;
   const covered = page !== "mission" || noCampaign;
 
@@ -123,9 +127,10 @@ export default function Shell() {
           <main className="map-frame">
             <LiberationMap />
             <ToolStrip />
+            <LiveBar />
           </main>
           <LayersPanel />
-          <InfoPanel />
+          {isLive ? <LossesPanel /> : <InfoPanel />}
         </div>
         {page === "mission" && noCampaign ? <NoCampaign /> : <CurrentPage />}
       </div>

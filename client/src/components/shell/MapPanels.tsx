@@ -10,7 +10,8 @@ import {
   toolChosen,
 } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
-import { LAYERS, Layer, isLayerOn } from "../liberationmap/layers";
+import { LAYERS, Layer, isLayerOn, layerId } from "../liberationmap/layers";
+import { useHasLiveData } from "../live/useLive";
 import Panel from "./Panel";
 import { Icon } from "./icons";
 
@@ -59,17 +60,17 @@ function LayerSwitch(props: { layer: Layer }) {
   const dispatch = useAppDispatch();
   const isRed = useAppSelector(selectIsRedSide);
   const { layers } = useAppSelector(selectUi);
+  const isLive = useHasLiveData();
   const { layer } = props;
+  const id = layerId(layer, isLive);
   return (
     <label className="check">
       <input
         type="checkbox"
-        checked={isLayerOn(layer, layers, isRed)}
-        onChange={(e) =>
-          dispatch(layerSwitched({ id: layer.name, on: e.target.checked }))
-        }
+        checked={isLayerOn(layer, layers, isRed, isLive)}
+        onChange={(e) => dispatch(layerSwitched({ id, on: e.target.checked }))}
       />
-      {layer.name}
+      {id}
     </label>
   );
 }
@@ -107,6 +108,7 @@ function IntelPicture() {
 export function LayersPanel() {
   const dispatch = useAppDispatch();
   const { basemap, layersOpen } = useAppSelector(selectUi);
+  const isLive = useHasLiveData();
   if (!layersOpen) {
     return null;
   }
@@ -127,7 +129,9 @@ export function LayersPanel() {
           ))}
         </fieldset>
         <IntelPicture />
-        {LAYERS.filter((layer) => !layer.planning).map((layer) => (
+        {LAYERS.filter(
+          (layer) => !layer.planning && (isLive || !layer.live),
+        ).map((layer) => (
           <LayerSwitch key={layer.name} layer={layer} />
         ))}
         <details>

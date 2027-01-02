@@ -13,7 +13,7 @@ import {
   useTakeOffMutation,
 } from "../../api/liberationApi";
 import { noticeShown, selectCan } from "../../api/sessionSlice";
-import { screenOpened } from "../../api/uiSlice";
+import { liveMapOpened, screenOpened } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import ServerCard from "../shell/ServerCard";
 import { Icon } from "../shell/icons";
@@ -196,6 +196,7 @@ export function MissionScreen(props: { onClose: () => void }) {
       footer={
         waiting && (
           <>
+            <button onClick={() => dispatch(liveMapOpened())}>Go live</button>
             <button
               className="stop"
               disabled={busy}

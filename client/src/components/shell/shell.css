@@ -597,6 +597,61 @@
   border-color: #4c97dc;
 }
 
+/* While a mission is flown. */
+.live-bar {
+  position: absolute;
+  z-index: 1001;
+  top: 8px;
+  left: 56px;
+  max-width: calc(100% - 64px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 8px 6px 14px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.live-bar.is-live {
+  border-color: var(--go-line);
+}
+
+.work:not(.no-layers) .live-bar {
+  max-width: calc(100% - var(--layers-width) - var(--inset) - 64px);
+}
+
+.live-bar .dot {
+  margin-right: -6px;
+}
+
+.live-bar .clock {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-bar button {
+  padding: 4px 10px;
+}
+
+.messages .side {
+  font-weight: 600;
+}
+
+.messages .side.Blue {
+  color: #6fc0ff;
+}
+
+.messages .side.Red {
+  color: #ff8a80;
+}
+
+.messages .side.Neutral {
+  color: #a5e08f;
+}
+
 .layer-list {
   overflow: auto;
   padding: 8px 10px;
@@ -863,6 +918,10 @@
 
   .work:not(.no-layers) .leaflet-bottom.leaflet-right {
     right: 0;
+  }
+
+  .work:not(.no-layers) .live-bar {
+    max-width: calc(100% - 64px);
   }
 
   .work > .panel {

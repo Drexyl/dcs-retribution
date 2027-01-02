@@ -7,6 +7,7 @@ import {
   setHoveredEmitter,
 } from "../../api/mapSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import { useShowsPlannedShips, isAtSea } from "../live/useLive";
 import { Fragment } from "react";
 import { Circle, CircleMarker, LayerGroup } from "react-leaflet";
 
@@ -116,7 +117,11 @@ interface AirDefenseRangeLayerProps {
 
 export const AirDefenseRangeLayer = (props: AirDefenseRangeLayerProps) => {
   const tgos = Object.values(useAppSelector(selectTgos).tgos);
-  var tgosForSide = tgos.filter((tgo) => tgo.blue === props.blue);
+  const withShips = useShowsPlannedShips();
+  const tgosForSide = tgos.filter(
+    (tgo) =>
+      tgo.blue === props.blue && (withShips || !isAtSea(tgo.sidc))
+  );
 
   return (
     <LayerGroup>

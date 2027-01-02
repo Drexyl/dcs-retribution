@@ -25,6 +25,7 @@ import {
   Tgo,
   ThreatZones,
   UnculledZone,
+  refreshLive,
   refreshScreens,
 } from "./liberationApi";
 import { navMeshUpdated } from "./navMeshSlice";
@@ -60,6 +61,7 @@ export interface GameUpdateEvents {
   new_turn: boolean;
   ato_changed: boolean;
   status_changed: boolean;
+  live_changed: boolean;
 }
 
 /** Applies changes to the store. CampaignFeed handles the ones needing a reload. */
@@ -143,6 +145,10 @@ export const handleStreamedEvents = (
 
   if (events.updated_supply_routes.length > 0) {
     dispatch(supplyRoutesUpdated(events.updated_supply_routes));
+  }
+
+  if (events.live_changed) {
+    dispatch(refreshLive());
   }
 
   if (events.game_unloaded) {
