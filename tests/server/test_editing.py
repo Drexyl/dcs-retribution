@@ -101,6 +101,15 @@ def test_edits_reach_the_right_browsers_live(
     _wait_for_subscribers(0)
 
 
+def test_connections_end_quietly(browsers: Browsers) -> None:
+    """A server that stops while a connection ends must not see another cancellation."""
+    client = browsers.signed_in(AccountId.BLUE_GENERAL)
+    for _ in range(200):
+        with client.websocket_connect(EVENTS, headers=ORIGIN):
+            pass
+    _wait_for_subscribers(0)
+
+
 def _wait_for_subscribers(count: int) -> None:
     done = threading.Event()
     for _ in range(500):
