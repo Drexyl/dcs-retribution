@@ -431,6 +431,7 @@ class CampaignHost(ABC):
         # The results were accepted before DCS wrote this.
         self.last_record = record
         self._stop_reading_log()
+        self.announce_panels()
 
     def _stop_reading_log(self) -> None:
         if self._log_thread is not None:

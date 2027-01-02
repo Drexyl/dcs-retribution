@@ -92,6 +92,8 @@ function Report({ report }: { report: MissionReport }) {
 
 /** What happened in the last mission. */
 export function DebriefingScreen(props: { onClose: () => void }) {
+  const dispatch = useAppDispatch();
+  const host = useAppSelector(selectHost);
   const { data, isError } = useGetDebriefingQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
@@ -103,7 +105,23 @@ export function DebriefingScreen(props: { onClose: () => void }) {
       onClose={props.onClose}
     >
       {data ? (
-        <Report report={data} />
+        <>
+          {host?.has_details && (
+            <div className="row">
+              <button
+                onClick={() =>
+                  dispatch(screenOpened({ kind: "detailed-debriefing" }))
+                }
+              >
+                Detailed debrief
+              </button>
+              <span className="hint">
+                Who shot what, from DCS&apos;s own log
+              </span>
+            </div>
+          )}
+          <Report report={data} />
+        </>
       ) : (
         <p>
           {isError

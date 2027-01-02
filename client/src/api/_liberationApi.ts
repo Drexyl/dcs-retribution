@@ -571,6 +571,12 @@ const injectedRtkApi = api.injectEndpoints({
     getDebriefing: build.query<GetDebriefingApiResponse, GetDebriefingApiArg>({
       query: () => ({ url: `/host/debriefing` }),
     }),
+    getDetailedDebriefing: build.query<
+      GetDetailedDebriefingApiResponse,
+      GetDetailedDebriefingApiArg
+    >({
+      query: () => ({ url: `/host/debriefing/details` }),
+    }),
     generatePretense: build.mutation<
       GeneratePretenseApiResponse,
       GeneratePretenseApiArg
@@ -1640,6 +1646,9 @@ export type SetSimSpeedApiArg = {
 export type GetDebriefingApiResponse =
   /** status 200 Successful Response */ MissionReport | null;
 export type GetDebriefingApiArg = void;
+export type GetDetailedDebriefingApiResponse =
+  /** status 200 Successful Response */ DetailedDebriefing | null;
+export type GetDetailedDebriefingApiArg = void;
 export type GeneratePretenseApiResponse =
   /** status 200 Successful Response */ string;
 export type GeneratePretenseApiArg = void;
@@ -2861,6 +2870,7 @@ export type HostState = {
   phase: MissionPhase;
   results: MissionReport | null;
   has_debriefing: boolean;
+  has_details: boolean;
   ending: string | null;
   file_name: string | null;
   new_game: string;
@@ -2921,6 +2931,59 @@ export type ServerOrderRequest = {
 };
 export type SimSpeedRequest = {
   speed: number;
+};
+export type DebriefParty = {
+  side: Player | null;
+  kind: string;
+  type: string | null;
+  group: string | null;
+  flight_id: string | null;
+  task: string | null;
+  squadron: string | null;
+  pilot: string | null;
+  player: string | null;
+};
+export type DebriefStruck = {
+  time: number;
+  target: number;
+  hits: number;
+  destroyed: boolean;
+};
+export type DebriefAttack = {
+  time: number;
+  actor: number | null;
+  weapon: string | null;
+  target: number | null;
+  at_air: boolean;
+  shots: number;
+  rounds: number;
+  struck: DebriefStruck[];
+};
+export type DebriefLoss = {
+  time: number;
+  victim: number;
+  killer: number | null;
+  weapon: string | null;
+  was_hit: boolean;
+  confirmed: boolean;
+};
+export type DebriefIncident = {
+  time: number;
+  kind: string;
+  who: number;
+  place: string | null;
+  comment: string | null;
+};
+export type DetailedDebriefing = {
+  turn: number;
+  side: Player;
+  complete: boolean;
+  start_clock: number;
+  duration: number;
+  parties: DebriefParty[];
+  attacks: DebriefAttack[];
+  losses: DebriefLoss[];
+  incidents: DebriefIncident[];
 };
 export type WeatherKind = "Clear" | "Clouds" | "Rain" | "Thunderstorm";
 export type WeatherChoice = {
@@ -3685,6 +3748,7 @@ export const {
   useInstallDcsServerHookMutation,
   useSetSimSpeedMutation,
   useGetDebriefingQuery,
+  useGetDetailedDebriefingQuery,
   useGeneratePretenseMutation,
   useGetConditionsQuery,
   useSetConditionsMutation,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cached_property
 
+from .attacks import Attack, attacks_in
 from .events import (
     DebriefLog,
     Deed,
@@ -80,6 +81,11 @@ class MissionRecord:
             )
 
         return tuple(result(shot) for shot in self.log.shots)
+
+    @cached_property
+    def attacks(self) -> tuple[Attack, ...]:
+        """Everything that was fired, together with what it hit."""
+        return attacks_in(self.log)
 
     @cached_property
     def losses(self) -> tuple[Loss, ...]:

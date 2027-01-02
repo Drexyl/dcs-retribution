@@ -22,6 +22,7 @@ export type PlainScreen =
   | "about"
   | "preferences"
   | "debriefing"
+  | "detailed-debriefing"
   | "mission";
 
 /** Something opened in a window over the map. */
@@ -132,7 +133,9 @@ const uiSlice = createSlice({
   extraReducers: (builder) => {
     builder.addCase(gameUnloaded, (state) => {
       // The last mission can end the campaign, and its results are still there.
-      state.screens = state.screens.filter((s) => s.kind === "debriefing");
+      state.screens = state.screens.filter((s) =>
+        ["debriefing", "detailed-debriefing"].includes(s.kind),
+      );
       state.selectedPackage = null;
       state.live = false;
     });

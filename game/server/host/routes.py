@@ -28,6 +28,7 @@ from ..auth import Viewer, current_viewer
 from ..commands import CommandRunner, app_runner, command_runner
 from ..dependencies import GameContext
 from ..lookups import find_coalition
+from .details import DetailedDebriefingJs
 from .models import (
     AboutJs,
     ConditionsJs,
@@ -227,6 +228,22 @@ def get_debriefing(
     if report is None:
         return None
     return MissionReportJs.for_viewer(report, game, viewer)
+
+
+@router.get(
+    "/debriefing/details",
+    operation_id="get_detailed_debriefing",
+    response_model=DetailedDebriefingJs | None,
+)
+def get_detailed_debriefing(
+    host: CampaignHost = Depends(GameContext.host),
+    viewer: Viewer = Depends(current_viewer),
+) -> DetailedDebriefingJs | None:
+    """Null if DCS's own log of the last mission wasn't found."""
+    report, record, game = host.last_report, host.last_record, host.game
+    if report is None or record is None:
+        return None
+    return DetailedDebriefingJs.for_viewer(record, report.turn, game, viewer)
 
 
 @router.post("/pretense", operation_id="generate_pretense", response_model=str)

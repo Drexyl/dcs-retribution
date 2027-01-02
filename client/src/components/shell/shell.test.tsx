@@ -121,6 +121,7 @@ const HOST: HostState = {
   phase: "planning",
   results: null,
   has_debriefing: false,
+  has_details: false,
   ending: null,
   file_name: "Test.retribution",
   new_game: "none",

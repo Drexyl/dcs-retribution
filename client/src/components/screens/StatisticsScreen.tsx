@@ -25,12 +25,18 @@ interface Line {
   values: (number | null)[];
 }
 
-function StrengthChart(props: {
+/** Two lines over turns, or whatever else `turns` counts. */
+export function StrengthChart(props: {
   title: string;
   turns: number[];
   lines: Line[];
+  by?: string;
+  // Where to read them, for those who can't see the chart.
+  numbers?: string;
+  nameOf?: (turn: number) => string;
 }) {
-  const { turns, title } = props;
+  const { turns, title, by = "turn", nameOf } = props;
+  const numbers = props.numbers ?? "The table below has the numbers.";
   // Fog of war hides the enemy's line for the whole campaign.
   const lines = props.lines.filter((l) => l.values.some((v) => v !== null));
   const [at, setAt] = useState<number | null>(null);
@@ -61,7 +67,9 @@ function StrengthChart(props: {
     <section className="strength-chart" aria-label={title}>
       <h2>{title}</h2>
       <div className="legend">
-        {at !== null && <strong>Turn {turns[at]}</strong>}
+        {at !== null && (
+          <strong>{nameOf ? nameOf(turns[at]) : `Turn ${turns[at]}`}</strong>
+        )}
         {lines.map((line) => (
           <span key={line.name}>
             <span className={`key ${line.className}`} />
@@ -73,7 +81,7 @@ function StrengthChart(props: {
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
-        aria-label={`${title} by turn. The table below has the numbers.`}
+        aria-label={`${title} by ${by}. ${numbers}`}
         tabIndex={0}
         onPointerMove={point}
         onPointerLeave={() => setAt(null)}
@@ -98,7 +106,7 @@ function StrengthChart(props: {
           (turn, i) =>
             i % every === 0 && (
               <text key={turn} x={x(i)} y={HEIGHT - 6} textAnchor="middle">
-                {turn}
+                {nameOf ? nameOf(turn) : turn}
               </text>
             ),
         )}

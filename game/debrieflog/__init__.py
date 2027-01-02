@@ -4,6 +4,7 @@ It tells who fired what at whom, which state.json doesn't. The campaign's result
 depend on it: the file is there only if DCS runs on this PC.
 """
 
+from .attacks import Attack, Struck
 from .events import (
     DebriefLog,
     Deed,
@@ -22,6 +23,7 @@ from .roster import MissionRoster, RosterEntry
 from .watcher import DebriefLogThread, debrief_log_path
 
 __all__ = [
+    "Attack",
     "DebriefLog",
     "DebriefLogError",
     "DebriefLogThread",
@@ -37,6 +39,7 @@ __all__ = [
     "Party",
     "RosterEntry",
     "Shot",
+    "Struck",
     "UnitClass",
     "debrief_log_path",
 ]

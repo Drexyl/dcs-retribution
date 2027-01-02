@@ -169,6 +169,7 @@ POLICY: dict[str, Access] = {
     # Running the campaign and the app.
     "get_host_state": VIEW,
     "get_debriefing": VIEW,
+    "get_detailed_debriefing": VIEW,
     "get_statistics": VIEW,
     "get_about": VIEW,
     "list_saves": ADMIN,

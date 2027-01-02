@@ -149,6 +149,7 @@ EXPECTED = {
     "clear_tgo_destination": COMMANDERS,
     "get_host_state": EVERYONE,
     "get_debriefing": EVERYONE,
+    "get_detailed_debriefing": EVERYONE,
     "get_statistics": EVERYONE,
     "get_about": EVERYONE,
     "list_saves": ADMIN,

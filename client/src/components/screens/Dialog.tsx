@@ -32,6 +32,8 @@ export default function Dialog(props: {
   // What screen readers call it.
   label: string;
   wide?: boolean;
+  // Takes up most of the window, whatever is in it.
+  full?: boolean;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
@@ -75,7 +77,7 @@ export default function Dialog(props: {
   return (
     <div className="screen-backdrop">
       <div
-        className={`screen ${props.wide ? "wide" : ""}`}
+        className={`screen ${props.full ? "full" : props.wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-label={props.label}

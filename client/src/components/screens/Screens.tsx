@@ -1,5 +1,6 @@
 import { PlainScreen, screenClosed, selectScreens } from "../../api/uiSlice";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
+import DetailedDebriefingScreen from "../debrief/DetailedDebriefing";
 import BaseScreen from "./BaseScreen";
 import ConditionsScreen from "./ConditionsScreen";
 import FlightScreen from "./FlightScreen";
@@ -26,6 +27,7 @@ const PLAIN: Record<PlainScreen, ComponentType<{ onClose: () => void }>> = {
   about: AboutScreen,
   preferences: PreferencesScreen,
   debriefing: DebriefingScreen,
+  "detailed-debriefing": DetailedDebriefingScreen,
   mission: MissionScreen,
 };
 

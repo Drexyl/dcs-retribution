@@ -121,6 +121,8 @@ class HostStateJs(BaseModel):
     results: MissionReportJs | None
     #: Whether there is a debriefing of an earlier mission.
     has_debriefing: bool
+    #: Whether DCS's own log of that mission was found.
+    has_details: bool
     #: "win" or "loss" (for Blue) after the campaign that was open has ended.
     ending: str | None
     #: The save that is open, without its folder.
@@ -154,6 +156,7 @@ class HostStateJs(BaseModel):
             phase=mission.phase,
             results=results,
             has_debriefing=host.last_report is not None,
+            has_details=host.last_record is not None,
             ending=(
                 None if ending is None else "win" if ending is TurnState.WIN else "loss"
             ),

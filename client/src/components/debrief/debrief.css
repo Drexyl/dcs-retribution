@@ -1,0 +1,108 @@
+.screen.full {
+  max-width: 1500px;
+  height: calc(100vh - 32px);
+}
+
+.screen.full > .screen-content {
+  flex: 1;
+}
+
+.debrief {
+  --own: #3987e5;
+  --enemy: #e66767;
+}
+
+.debrief .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+
+.debrief .tile {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.debrief .tile dt {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.debrief .tile dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.debrief .halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 8px 32px;
+}
+
+.debrief .halves > * {
+  min-width: 0;
+}
+
+.debrief .filters {
+  margin-bottom: 12px;
+}
+
+.debrief .filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.debrief .grid-table td {
+  vertical-align: top;
+}
+
+.debrief .time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The mark beside a name. The words next to it say the same. */
+.debrief .who::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.debrief .who.ours::before {
+  background: var(--own);
+}
+
+.debrief .who.enemy::before {
+  border-radius: 1px;
+  background: var(--enemy);
+}
+
+.debrief .meter {
+  display: inline-block;
+  width: 90px;
+  height: 8px;
+  margin-right: 8px;
+  overflow: hidden;
+  background: var(--line);
+  border-radius: 4px;
+}
+
+.debrief .meter > span {
+  display: block;
+  height: 100%;
+  background: var(--text-muted);
+  border-radius: 0 4px 4px 0;
+}
+
+.debrief .more {
+  margin-top: 12px;
+}

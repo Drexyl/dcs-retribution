@@ -44,6 +44,10 @@ class RosterEntry:
     target: str | None = None
     squadron: str | None = None
     pilot: str | None = None
+    #: For units of sites.
+    site_id: UUID | None = None
+    #: Both sides can see the front line.
+    at_front_line: bool = False
 
     @property
     def is_known(self) -> bool:
@@ -140,7 +144,8 @@ def _entry(unit_map: UnitMap, name: str, type_id: str) -> RosterEntry:
         )
     if (ship := unit_map.cargo_ship(name)) is not None:
         return RosterEntry(name, type_id, ship.player_owned, type_id, ship.name)
-    ground = unit_map.front_line_unit(name) or unit_map.motorpool_unit(name)
+    fighting = unit_map.front_line_unit(name)
+    ground = fighting or unit_map.motorpool_unit(name)
     if ground is not None:
         return RosterEntry(
             name,
@@ -148,11 +153,17 @@ def _entry(unit_map: UnitMap, name: str, type_id: str) -> RosterEntry:
             ground.origin.captured,
             ground.unit_type.display_name,
             f"Ground forces of {ground.origin.name}",
+            at_front_line=fighting is not None,
         )
     if (theater := unit_map.theater_units(name)) is not None:
         unit = theater.theater_unit
         site = unit.ground_object
         return RosterEntry(
-            name, type_id, site.control_point.captured, unit.type_name, site.name
+            name,
+            type_id,
+            site.control_point.captured,
+            unit.type_name,
+            site.name,
+            site_id=site.id,
         )
     return RosterEntry(name, type_id)

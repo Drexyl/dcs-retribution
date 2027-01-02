@@ -19,7 +19,7 @@ const LIST_ID = "LIST";
 
 function providesList<R extends { id: string | number }[], T extends string>(
   resultsWithIds: R | undefined,
-  tagType: T
+  tagType: T,
 ) {
   return resultsWithIds
     ? [
@@ -78,6 +78,7 @@ export const liberationApi = _liberationApi.enhanceEndpoints({
     // /host/
     getStatistics: screen,
     getDebriefing: screen,
+    getDetailedDebriefing: screen,
     getDcsServer: { providesTags: [Tags.DCS_SERVER] },
     controlDcsServer: { invalidatesTags: [Tags.DCS_SERVER] },
     installDcsServerHook: { invalidatesTags: [Tags.DCS_SERVER] },
