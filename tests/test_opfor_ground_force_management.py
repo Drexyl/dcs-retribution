@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-import typing
 from typing import Any, cast
 from unittest.mock import MagicMock
 
